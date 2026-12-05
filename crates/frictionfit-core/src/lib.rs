@@ -17,6 +17,9 @@ use agent_cli_runtime::Undo;
 use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
+mod evidence;
+pub use evidence::{EXCERPT_CHARS, Excerpt};
+
 /// The binary's name, as its messages write it.
 pub const BINARY: &str = "frictionfit";
 
