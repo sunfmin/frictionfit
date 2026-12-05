@@ -1,6 +1,7 @@
 //! The real binary: what it prints on stdout and how it exits, run against
 //! a home of its own (session records, clones made with the real git) and
-//! a stand-in for factorium.
+//! the stand-in for factorium (`tests/fakes/factorium`, its checkouts and
+//! issues kept in the world's directory).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -17,6 +18,13 @@ const DB: &str = "FRICTIONFIT_DB";
 /// The fixtures' own directory.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures");
 
+/// Where the stand-in for factorium is, first on the binary's PATH but for
+/// the world's own `bin`.
+const FAKES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fakes");
+
+/// The environment variable that says where the stand-in keeps its state.
+const STANDIN_STATE: &str = "FACTORIUM_STANDIN_STATE";
+
 /// The homes the fixtures' sessions ran under, and their date.
 const FIXTURE_HOMES: [&str; 2] = ["/Users/sunfmin", "/Users/felix"];
 const FIXTURE_DATE: &str = "2026-12-05T";
@@ -29,8 +37,8 @@ const AGENT_XCODE_HELP: [&str; 3] = [
 ];
 
 /// One test's world, in a directory removed when it ends: a home whose
-/// session records the binary reads, clones of the tools, a store, and a
-/// stand-in `factorium` first on the PATH.
+/// session records the binary reads, clones of the tools, a store, and the
+/// stand-in factorium's checkouts and issues.
 struct World(PathBuf);
 
 impl World {
@@ -40,9 +48,7 @@ impl World {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("home/.claude/projects/-work")).unwrap();
         std::fs::create_dir_all(dir.join("bin")).unwrap();
-        let world = World(dir);
-        world.checkouts(&[]);
-        world
+        World(dir)
     }
 
     fn home(&self) -> PathBuf {
@@ -71,21 +77,38 @@ impl World {
         git
     }
 
-    /// The stand-in factorium answers `checkout list` with `checkouts`,
-    /// each a name and a path, as factorium does.
+    /// The stand-in factorium, run with `args` in this world: its answer.
+    fn factorium(&self, args: &[&str]) -> Value {
+        let output = Command::new(format!("{FAKES}/factorium"))
+            .args(args)
+            .env(STANDIN_STATE, self.0.join("factorium"))
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+
+    /// Puts each of `checkouts`, a name and a path, on the stand-in
+    /// factorium's list.
     fn checkouts(&self, checkouts: &[(&str, &Path)]) {
-        let rows: Vec<Value> = checkouts
+        for (name, path) in checkouts {
+            self.factorium(&["checkout", "add", name, path.to_str().unwrap()]);
+        }
+    }
+
+    /// The issues of `checkout`, open and closed, each as `issue show`
+    /// answers it.
+    fn issues(&self, checkout: &str) -> Vec<Value> {
+        let listed = self.factorium(&["issue", "list", checkout, "--closed"]);
+        listed
+            .as_array()
+            .unwrap()
             .iter()
-            .map(|(name, path)| json!({ "name": name, "path": path, "base": "main", "proving": "proving", "role": null, "idle_off": false }))
-            .collect();
-        let script = format!(
-            "#!/bin/sh\n[ \"$1 $2\" = 'checkout list' ] || exit 2\nprintf '%s\\n' '{}'\n",
-            Value::Array(rows)
-        );
-        let path = self.0.join("bin/factorium");
-        std::fs::write(&path, script).unwrap();
-        let status = Command::new("chmod").arg("+x").arg(&path).status().unwrap();
-        assert!(status.success());
+            .map(|row| {
+                let number = row["number"].to_string();
+                self.factorium(&["issue", "show", checkout, &number])
+            })
+            .collect()
     }
 
     /// The tools of the fixtures: agent-xcode and slimfit, each a checkout
@@ -126,7 +149,7 @@ impl World {
     fn binary(&self, args: &[&str]) -> Command {
         let mut command = Command::new(BINARY);
         let path = format!(
-            "{}:{}",
+            "{}:{FAKES}:{}",
             self.0.join("bin").display(),
             std::env::var("PATH").unwrap()
         );
@@ -135,6 +158,7 @@ impl World {
             .env(DB, self.0.join("store.db"))
             .env("HOME", self.home())
             .env("PATH", path)
+            .env(STANDIN_STATE, self.0.join("factorium"))
             .env("GIT_CEILING_DIRECTORIES", &self.0)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1");
@@ -194,17 +218,18 @@ fn date(days: i64) -> String {
 }
 
 /// A world begun now, its tools in place, holding the fixture `name` run
-/// tomorrow: after `init`, within the last 30 days.
+/// tomorrow: after `init`, within the last 30 days. The record is written
+/// after `init`, so it is never last written before the scan's start.
 fn begun(test: &str, name: &str) -> World {
     let world = World::new(test);
     world.tools();
-    world.record(name, &date(1));
     let (started, code) = world.run(&["init"]);
     assert_eq!(
         (started["changed"].clone(), code),
         (json!(true), 0),
         "{started}"
     );
+    world.record(name, &date(1));
     world
 }
 
@@ -219,6 +244,7 @@ fn agent_xcode_s_runtime_read_by_ls_find_and_gh_api_is_frictions_with_its_help_b
             { "key": "agent-xcode:.", "frictions": 2, "sessions": 1 },
             { "key": runtime, "frictions": 1, "sessions": 1 },
         ],
+        "reports": { "filed": 0, "open": 0 },
     }]);
     assert_eq!(answer["tools"], expected, "{answer}");
     assert_eq!(answer["findings"], json!([]), "{answer}");
@@ -255,6 +281,7 @@ fn slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before() {
             { "key": "slimfit:.", "frictions": 2, "sessions": 1 },
             { "key": "slimfit:src/keep.rs", "frictions": 1, "sessions": 1 },
         ],
+        "reports": { "filed": 0, "open": 0 },
     }]);
     assert_eq!(answer["tools"], expected, "{answer}");
     let frictions = world.frictions();
@@ -412,6 +439,12 @@ fn doctor_without_factorium_s_checkouts_names_the_fix() {
         "#!/bin/sh\necho no >&2\nexit 1\n",
     )
     .unwrap();
+    let status = Command::new("chmod")
+        .arg("+x")
+        .arg(world.0.join("bin/factorium"))
+        .status()
+        .unwrap();
+    assert!(status.success());
     world.run(&["init"]);
     let answer = world.doctor(&[]);
     let finding = answer["findings"][0]["finding"].as_str().unwrap();
@@ -485,8 +518,210 @@ fn an_unknown_argument_is_refused_with_its_fix_and_exits_2() {
 fn db_export_answers_the_store_migrated() {
     let (answer, code) = World::new("export").run(&["db", "export"]);
     assert_eq!(code, 0, "{answer}");
-    assert_eq!(answer["version"], 1, "{answer}");
-    for table in ["started", "scanned", "friction", "working"] {
+    assert_eq!(answer["version"], 2, "{answer}");
+    for table in ["started", "scanned", "friction", "working", "reported"] {
         assert!(answer["tables"][table].is_array(), "{answer}");
     }
+}
+
+/// `next --all`'s answer, which exits 0.
+fn next(world: &World, args: &[&str]) -> Value {
+    let (answer, code) = world.run(&[&["next", "--all"][..], args].concat());
+    assert_eq!(code, 0, "{answer}");
+    answer
+}
+
+/// A world holding both real fixtures, run tomorrow, begun now.
+fn both(test: &str) -> World {
+    let world = begun(test, "agent-xcode-render-runtime.jsonl");
+    world.record("slimfit-keep-source.jsonl", &date(1));
+    world
+}
+
+/// The plan an answer holds, the numbers of reports filed left out.
+fn plan(answer: &Value) -> Value {
+    let mut filed = answer["filed"].clone();
+    for report in filed.as_array_mut().unwrap() {
+        report["issue"] = Value::Null;
+    }
+    json!({ "filed": filed, "commented": answer["commented"], "findings": answer["findings"] })
+}
+
+#[test]
+fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidence() {
+    let world = both("next");
+    let answer = next(&world, &[]);
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    let runtime = "agent-xcode:swift/AgentXcodeRuntime/Sources/AgentXcodeRenderTesting";
+    let filed: Vec<(&str, &str, u64)> = answer["filed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|report| {
+            assert_eq!(report["before"], Value::Null, "{report}");
+            (
+                report["tool"].as_str().unwrap(),
+                report["key"].as_str().unwrap(),
+                report["frictions"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        filed,
+        vec![
+            ("agent-xcode", "agent-xcode:.", 2),
+            ("agent-xcode", runtime, 1),
+            ("slimfit", "slimfit:.", 2),
+            ("slimfit", "slimfit:src/keep.rs", 1),
+        ],
+        "{answer}"
+    );
+    assert_eq!(answer["commented"], json!([]), "{answer}");
+    let agent_xcode = world.issues("agent-xcode");
+    let slimfit = world.issues("slimfit");
+    assert_eq!((agent_xcode.len(), slimfit.len()), (2, 2));
+    for (issue, key) in agent_xcode
+        .iter()
+        .chain(&slimfit)
+        .zip(filed.iter().map(|f| f.1))
+    {
+        let body = issue["body"].as_str().unwrap();
+        assert!(
+            body.lines()
+                .any(|line| line == format!("friction-key: {key}")),
+            "{body}"
+        );
+        assert!(issue["title"].as_str().unwrap().contains(key), "{issue}");
+        assert!(body.contains("## What to do"), "{body}");
+    }
+    let runtime_body = agent_xcode[1]["body"].as_str().unwrap();
+    assert!(
+        runtime_body.contains("gh api \"repos/sunfmin/agent-xcode/contents/"),
+        "{runtime_body}"
+    );
+    for help in AGENT_XCODE_HELP {
+        assert!(
+            runtime_body.contains(&format!("`{help}`")),
+            "{runtime_body}"
+        );
+    }
+    let keep_body = slimfit[1]["body"].as_str().unwrap();
+    assert!(
+        keep_body.contains("`src/keep.rs` of slimfit"),
+        "{keep_body}"
+    );
+    assert!(
+        keep_body.contains("> slimfit's `keep` won't record a Swift test"),
+        "{keep_body}"
+    );
+    for help in ["slimfit keep --help", "slimfit help"] {
+        assert!(keep_body.contains(&format!("`{help}`")), "{keep_body}");
+    }
+    // A rerun files and comments nothing.
+    let again = next(&world, &[]);
+    assert_eq!(
+        (again["filed"].clone(), again["commented"].clone()),
+        (json!([]), json!([])),
+        "{again}"
+    );
+    assert_eq!(world.issues("slimfit").len(), 2);
+    assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
+    // doctor answers each tool's reports, read from its issues.
+    world.factorium(&["issue", "close", "slimfit", "1"]);
+    let doctor = world.doctor(&[]);
+    let reports: Vec<(&str, Value)> = doctor["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| (tool["tool"].as_str().unwrap(), tool["reports"].clone()))
+        .collect();
+    assert_eq!(
+        reports,
+        vec![
+            ("agent-xcode", json!({ "filed": 2, "open": 2 })),
+            ("slimfit", json!({ "filed": 2, "open": 1 })),
+        ],
+        "{doctor}"
+    );
+}
+
+/// A friction of slimfit's src/keep.rs, in a session of its own, read
+/// tomorrow at `hour`.
+fn keep_read(world: &World, session: &str, hour: u32) {
+    let at = format!("{}T{hour:02}:00:00.000Z", date(1));
+    let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": session, "timestamp": at,
+        "message": { "role": "assistant", "content": [
+            { "type": "tool_use", "id": "t9", "name": "Read", "input": {
+                "file_path": world.home().join("Developments/slimfit/src/keep.rs") } } ] } });
+    world.write_record(&format!("{session}.jsonl"), &format!("{line}\n"));
+}
+
+#[test]
+fn a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_report_naming_it() {
+    let world = begun("comment", "slimfit-keep-source.jsonl");
+    next(&world, &[]);
+    let keep = world.issues("slimfit")[1]["number"].as_u64().unwrap();
+    keep_read(&world, "s-open", 10);
+    let answer = next(&world, &[]);
+    assert_eq!(answer["filed"], json!([]), "{answer}");
+    assert_eq!(
+        answer["commented"],
+        json!([{ "tool": "slimfit", "key": "slimfit:src/keep.rs", "issue": keep, "frictions": 1 }]),
+        "{answer}"
+    );
+    let issues = world.issues("slimfit");
+    assert_eq!(issues.len(), 2);
+    let comment = issues[1]["comments"][0]["text"].as_str().unwrap();
+    assert!(comment.contains("Session s-open"), "{comment}");
+    assert!(comment.contains("Read "), "{comment}");
+    // Its report closed, the key's next friction is a new report naming it.
+    world.factorium(&["issue", "close", "slimfit", &keep.to_string()]);
+    keep_read(&world, "s-closed", 11);
+    let answer = next(&world, &[]);
+    assert_eq!(answer["commented"], json!([]), "{answer}");
+    assert_eq!(answer["filed"][0]["key"], "slimfit:src/keep.rs", "{answer}");
+    assert_eq!(answer["filed"][0]["before"], keep, "{answer}");
+    let issues = world.issues("slimfit");
+    assert_eq!(issues.len(), 3);
+    let body = issues[2]["body"].as_str().unwrap();
+    assert!(
+        body.contains(&format!(
+            "Reported before as slimfit#{keep}; the help it added was not enough."
+        )),
+        "{body}"
+    );
+    assert!(body.contains("Session s-closed"), "{body}");
+    assert!(!body.contains("Session s-open"), "{body}");
+}
+
+#[test]
+fn next_all_with_dry_run_files_nothing_and_answers_the_same_plan() {
+    let world = both("dry");
+    let dry = next(&world, &["--dry-run"]);
+    assert_eq!(world.issues("agent-xcode"), Vec::<Value>::new(), "{dry}");
+    assert_eq!(world.issues("slimfit"), Vec::<Value>::new(), "{dry}");
+    for report in dry["filed"].as_array().unwrap() {
+        assert_eq!(report["issue"], Value::Null, "{dry}");
+    }
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(export["tables"]["reported"], json!([]), "a dry run kept");
+    let written = next(&world, &[]);
+    assert_eq!(plan(&dry), plan(&written));
+    assert_eq!(written["filed"].as_array().unwrap().len(), 4, "{written}");
+    // The dry run of a comment answers it too, adding none.
+    keep_read(&world, "s-dry", 10);
+    let dry = next(&world, &["--dry-run"]);
+    assert_eq!(dry["commented"][0]["key"], "slimfit:src/keep.rs", "{dry}");
+    assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
+    assert_eq!(plan(&dry), plan(&next(&world, &[])));
+}
+
+#[test]
+fn next_without_all_is_refused_with_its_fix_and_exits_2() {
+    let (answer, code) = World::new("noall").run(&["next"]);
+    assert_eq!(code, 2, "{answer}");
+    assert!(
+        answer["error"].as_str().unwrap().contains("--all"),
+        "{answer}"
+    );
 }

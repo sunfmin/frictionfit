@@ -14,6 +14,7 @@ brew install sunfmin/tap/frictionfit
 
 - `frictionfit init` begins it on a host: scans start from then.
 - `frictionfit doctor` scans what was added since the last scan and answers each tool's recent frictions; `--since <date>` scans back by hand.
+- `frictionfit next --all` files each friction key's new frictions as a friction report on the tool's checkout, or comments them on its open one; `--dry-run` answers the plan.
 - `frictionfit db export` writes out the store, each friction's evidence among it.
 
 An agent that works with the tool is sent to its help by [the skill](skills/frictionfit/SKILL.md).

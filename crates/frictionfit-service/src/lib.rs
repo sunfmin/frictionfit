@@ -16,11 +16,16 @@ use agent_cli_runtime::db::Store;
 use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior::{Deferred, Immediate};
 
+mod factorium;
+mod next;
+
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::origin::origin;
 use frictionfit_core::record::{Place, Session, Tool, entry};
 use frictionfit_core::{Answer, Request};
-use frictionfit_core::{BINARY, Finding, KeyFrictions, Read, STEPS, ToolFrictions, WINDOW_DAYS};
+use frictionfit_core::{
+    BINARY, Finding, KeyFrictions, Read, Reports, STEPS, ToolFrictions, WINDOW_DAYS,
+};
 
 /// Where Claude Code keeps its session records, under the user's home.
 pub const RECORDS: &str = ".claude/projects";
@@ -39,6 +44,7 @@ pub fn handle(process: &Process, request: Request) -> Answer {
     match request {
         Request::Init { dry_run } => init(process, dry_run).unwrap_or_else(Answer::from),
         Request::Doctor { since } => doctor(process, since),
+        Request::Next { dry_run } => next::next(process, dry_run),
         Request::DbExport => export(process).unwrap_or_else(Answer::from),
     }
 }
@@ -103,6 +109,18 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
             Vec::new()
         }
     };
+    let mut tools = tools;
+    for tool in &mut tools {
+        match factorium::reports(&tool.tool) {
+            Ok(reports) => {
+                tool.reports = Reports {
+                    filed: reports.len() as u64,
+                    open: reports.iter().filter(|report| report.open).count() as u64,
+                }
+            }
+            Err(why) => findings.push(factorium::finding(why)),
+        }
+    }
     Answer::Doctor {
         findings,
         read,
@@ -111,7 +129,7 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
 }
 
 /// A refusal of the runtime's, as a finding.
-fn finding(refusal: &Refusal) -> Finding {
+pub(crate) fn finding(refusal: &Refusal) -> Finding {
     Finding {
         finding: refusal.message(),
         fix: refusal.fix(),
@@ -121,7 +139,7 @@ fn finding(refusal: &Refusal) -> Finding {
 /// Scans every session record under the user's home from where the last
 /// scan stopped (from the start of each, with `since`), keeping in `store`
 /// each friction from the start on, which records it read and how far.
-fn scan(
+pub(crate) fn scan(
     store: &mut Store,
     since: Option<String>,
     findings: &mut Vec<Finding>,
@@ -146,7 +164,7 @@ fn scan(
         });
         return Ok(());
     };
-    let tools = tools(findings);
+    let tools = factorium::tools(findings);
     if tools.is_empty() {
         return Ok(());
     }
@@ -328,75 +346,8 @@ fn jsonl(dir: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-/// The tools: each checkout `factorium checkout list` answers, by its
-/// origin. What stops one being known is a finding.
-fn tools(findings: &mut Vec<Finding>) -> Vec<Tool> {
-    let fix = "run frictionfit on the host factorium runs, factorium on its PATH";
-    let listed = match Command::new("factorium")
-        .args(["checkout", "list"])
-        .output()
-    {
-        Ok(output) if output.status.success() => output.stdout,
-        Ok(output) => {
-            // What it said, on whichever stream it said it.
-            let said = [&output.stderr, &output.stdout].map(|said| String::from_utf8_lossy(said));
-            findings.push(Finding {
-                finding: format!(
-                    "factorium checkout list failed: {}",
-                    format!("{} {}", said[0].trim(), said[1].trim()).trim()
-                ),
-                fix: fix.to_owned(),
-            });
-            return Vec::new();
-        }
-        Err(error) => {
-            findings.push(Finding {
-                finding: format!("factorium does not run: {error}"),
-                fix: fix.to_owned(),
-            });
-            return Vec::new();
-        }
-    };
-    let listed: serde_json::Value = serde_json::from_slice(&listed).unwrap_or_default();
-    let rows = listed
-        .as_array()
-        .or_else(|| listed.get("checkouts").and_then(|rows| rows.as_array()));
-    let Some(rows) = rows else {
-        findings.push(Finding {
-            finding: String::from("factorium checkout list answered no list of checkouts"),
-            fix: fix.to_owned(),
-        });
-        return Vec::new();
-    };
-    let mut tools = Vec::new();
-    for row in rows {
-        let (Some(name), Some(path)) = (
-            row.get("name").and_then(|name| name.as_str()),
-            row.get("path").and_then(|path| path.as_str()),
-        ) else {
-            continue;
-        };
-        match git(Path::new(path), &["config", "--get", "remote.origin.url"])
-            .as_deref()
-            .and_then(origin)
-        {
-            Some(origin) => tools.push(Tool {
-                name: name.to_owned(),
-                origin,
-            }),
-            None => findings.push(Finding {
-                finding: format!(
-                    "checkout {name} at {path} has no origin: its frictions are not found"
-                ),
-                fix: format!("git -C {path} remote add origin <its URL>"),
-            }),
-        }
-    }
-    tools
-}
-
 /// What `git -C dir args` prints, trimmed: none when it fails.
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -494,6 +445,7 @@ fn tally(store: &mut Store, from: &str) -> Result<Vec<ToolFrictions>, Refusal> {
                 frictions: row.get(1)?,
                 sessions: row.get(2)?,
                 keys: Vec::new(),
+                reports: Reports::default(),
             })
         })
         .map_err(failed)?;
@@ -571,7 +523,7 @@ fn iso(secs: u64) -> String {
 }
 
 /// What SQLite refused, as the runtime's refusal.
-fn failed(error: rusqlite::Error) -> Refusal {
+pub(crate) fn failed(error: rusqlite::Error) -> Refusal {
     Refusal::Store {
         message: error.to_string(),
     }

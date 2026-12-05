@@ -11,6 +11,7 @@ extern crate flux_core;
 pub mod mask;
 pub mod origin;
 pub mod record;
+pub mod report;
 pub mod shell;
 
 use agent_cli_runtime::Undo;
@@ -36,6 +37,9 @@ agent_help::binary!(BINARY);
 ///   its evidence as JSON (`record::Evidence`).
 /// - `working`: each session that ran in a tool's own repository, whose
 ///   reads of that tool's source are no frictions.
+/// - `reported`: each friction `next --all` filed or commented, and the
+///   report it went into, so none is filed twice. Which keys have reports
+///   is read from the reports themselves, never from here.
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
        at TEXT NOT NULL); \
@@ -47,6 +51,9 @@ pub const STEPS: &[&str] = &[
        PRIMARY KEY (record, line, tool, file)); \
      CREATE TABLE working (session TEXT NOT NULL, tool TEXT NOT NULL, \
        PRIMARY KEY (session, tool))",
+    "CREATE TABLE reported (record TEXT NOT NULL, line INTEGER NOT NULL, \
+       tool TEXT NOT NULL, file TEXT NOT NULL, issue INTEGER NOT NULL, \
+       PRIMARY KEY (record, line, tool, file))",
 ];
 
 /// How many days back `doctor` counts frictions.
@@ -61,6 +68,10 @@ pub enum Request {
     /// `frictionfit doctor`: scans from `since` (a checked date or time),
     /// else from where the last scan stopped.
     Doctor { since: Option<String> },
+    /// `frictionfit next --all`: scans as `doctor` does, then files each
+    /// friction key's new frictions as a friction report; with `dry_run`,
+    /// the same plan, filing nothing.
+    Next { dry_run: bool },
     /// `frictionfit db export`.
     DbExport,
 }
@@ -75,6 +86,15 @@ pub enum Answer {
         findings: Vec<Finding>,
         read: Read,
         tools: Vec<ToolFrictions>,
+    },
+    /// `next --all`'s answer: each finding with its fix, what the scan
+    /// read, each report filed and each comment added (with `--dry-run`,
+    /// each it would file and add).
+    Next {
+        findings: Vec<Finding>,
+        read: Read,
+        filed: Vec<Filed>,
+        commented: Vec<Commented>,
     },
     /// `db export`'s answer: the store's version and each table's rows.
     Exported {
@@ -118,6 +138,37 @@ pub struct ToolFrictions {
     pub frictions: i64,
     pub sessions: i64,
     pub keys: Vec<KeyFrictions>,
+    pub reports: Reports,
+}
+
+/// One tool's friction reports, as its checkout's issues hold them: how
+/// many were filed, how many are still open.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reports {
+    pub filed: u64,
+    pub open: u64,
+}
+
+/// A report `next --all` filed: its tool and key, how many frictions it
+/// holds, the closed report it follows (`before`) and its number (`issue`,
+/// null in a dry run).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Filed {
+    pub tool: String,
+    pub key: String,
+    pub frictions: u64,
+    pub before: Option<u64>,
+    pub issue: Option<u64>,
+}
+
+/// A comment `next --all` added to an open report: its tool, key and
+/// number, and how many frictions it adds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Commented {
+    pub tool: String,
+    pub key: String,
+    pub issue: u64,
+    pub frictions: u64,
 }
 
 /// One friction key's frictions: how many, in how many sessions.

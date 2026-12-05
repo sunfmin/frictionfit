@@ -1,0 +1,209 @@
+//! `next --all`: files each friction key's new frictions as a friction
+//! report on its tool's checkout, or comments them on the key's open one
+//! (ADR 0001, Filing). Which frictions went into which report is kept, so
+//! none is filed twice; which keys have reports is read from the issues.
+
+use std::collections::BTreeMap;
+
+use agent_cli_runtime::Refusal;
+use agent_cli_runtime::db::Store;
+
+use frictionfit_core::record::{Evidence, Friction};
+use frictionfit_core::report::{self, Act, Report};
+use frictionfit_core::{Answer, BINARY, Commented, Filed, Finding, Read, STEPS};
+
+use crate::{Process, factorium, failed, finding, scan};
+
+/// A friction not yet reported, and the row it is kept as.
+struct New {
+    record: String,
+    line: i64,
+    friction: Friction,
+}
+
+/// `next --all`: scans as `doctor` does, then files or comments each key's
+/// new frictions, keeping which went where; with `dry_run`, the same plan,
+/// filing, commenting and keeping nothing. What stops a key is a finding;
+/// the other keys go on.
+pub(crate) fn next(process: &Process, dry_run: bool) -> Answer {
+    let mut findings = Vec::new();
+    let mut read = Read::default();
+    let mut filed = Vec::new();
+    let mut commented = Vec::new();
+    match Store::open(BINARY, process.db.as_deref(), STEPS) {
+        Ok(mut store) => {
+            if let Err(refusal) = scan(&mut store, None, &mut findings, &mut read) {
+                findings.push(finding(&refusal));
+            }
+            let mut plan = Plan {
+                store: &mut store,
+                dry_run,
+                findings: &mut findings,
+                filed: &mut filed,
+                commented: &mut commented,
+            };
+            if let Err(refusal) = plan.run() {
+                findings.push(finding(&refusal));
+            }
+        }
+        Err(refusal) => findings.push(finding(&refusal)),
+    }
+    Answer::Next {
+        findings,
+        read,
+        filed,
+        commented,
+    }
+}
+
+/// One run's filing: where it keeps what it did, and what it answers.
+struct Plan<'a> {
+    store: &'a mut Store,
+    dry_run: bool,
+    findings: &'a mut Vec<Finding>,
+    filed: &'a mut Vec<Filed>,
+    commented: &'a mut Vec<Commented>,
+}
+
+impl Plan<'_> {
+    /// Each tool's keys with new frictions, filed or commented.
+    fn run(&mut self) -> Result<(), Refusal> {
+        for (tool, keys) in unreported(self.store)? {
+            let reports = match factorium::reports(&tool) {
+                Ok(reports) => reports,
+                Err(why) => {
+                    self.findings.push(factorium::finding(why));
+                    continue;
+                }
+            };
+            for (file, news) in keys {
+                self.key(&tool, &file, &news, &reports)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Files or comments one key's new frictions, `news`, and keeps them
+    /// as reported in the issue that holds them.
+    fn key(
+        &mut self,
+        tool: &str,
+        file: &str,
+        news: &[New],
+        reports: &[Report],
+    ) -> Result<(), Refusal> {
+        let key = report::key(tool, file);
+        let frictions: Vec<Friction> = news.iter().map(|new| new.friction.clone()).collect();
+        let count = frictions.len() as u64;
+        let issue = match report::act(&key, reports) {
+            Act::Comment { issue } => {
+                if !self.dry_run
+                    && let Err(why) = factorium::comment(tool, issue, &report::comment(&frictions))
+                {
+                    self.findings.push(factorium::finding(why));
+                    return Ok(());
+                }
+                self.commented.push(Commented {
+                    tool: tool.to_owned(),
+                    key,
+                    issue,
+                    frictions: count,
+                });
+                issue
+            }
+            Act::File { before } => {
+                let number = if self.dry_run {
+                    None
+                } else {
+                    let body = report::body(tool, file, &frictions, before);
+                    match factorium::file(tool, &report::title(&key), &body) {
+                        Ok(number) => Some(number),
+                        Err(why) => {
+                            self.findings.push(factorium::finding(why));
+                            return Ok(());
+                        }
+                    }
+                };
+                self.filed.push(Filed {
+                    tool: tool.to_owned(),
+                    key,
+                    frictions: count,
+                    before,
+                    issue: number,
+                });
+                let Some(number) = number else {
+                    return Ok(());
+                };
+                number
+            }
+        };
+        if self.dry_run {
+            return Ok(());
+        }
+        let transaction = self.store.connection().transaction().map_err(failed)?;
+        for new in news {
+            transaction
+                .execute(
+                    "INSERT OR IGNORE INTO reported (record, line, tool, file, issue) \
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    rusqlite::params![new.record, new.line, tool, file, issue as i64],
+                )
+                .map_err(failed)?;
+        }
+        transaction.commit().map_err(failed)
+    }
+}
+
+/// The frictions no report holds yet, but those of a session that works on
+/// the tool, by tool and file, each key's in the order they happened.
+fn unreported(store: &mut Store) -> Result<BTreeMap<String, BTreeMap<String, Vec<New>>>, Refusal> {
+    let connection = store.connection();
+    let mut statement = connection
+        .prepare(
+            "SELECT record, line, tool, file, session, at, evidence FROM friction f \
+             WHERE NOT EXISTS (SELECT 1 FROM working w \
+               WHERE w.session = f.session AND w.tool = f.tool) \
+             AND NOT EXISTS (SELECT 1 FROM reported r WHERE r.record = f.record \
+               AND r.line = f.line AND r.tool = f.tool AND r.file = f.file) \
+             ORDER BY tool, file, at, record, line",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut tools: BTreeMap<String, BTreeMap<String, Vec<New>>> = BTreeMap::new();
+    for row in rows {
+        let (record, line, tool, file, session, at, evidence) = row.map_err(failed)?;
+        let evidence: Evidence =
+            serde_json::from_str(&evidence).map_err(|error| Refusal::Store {
+                message: error.to_string(),
+            })?;
+        tools
+            .entry(tool.clone())
+            .or_default()
+            .entry(file.clone())
+            .or_default()
+            .push(New {
+                record,
+                line,
+                friction: Friction {
+                    tool,
+                    file,
+                    session,
+                    at,
+                    evidence,
+                },
+            });
+    }
+    Ok(tools)
+}

@@ -1,0 +1,84 @@
+#!/bin/sh
+# Runs a contract case's steps against the program it is given (the
+# stand-in for factorium, or the real one) and prints, of each answer, only
+# what frictionfit reads: the exit code, and the fields its calls read
+# (crates/frictionfit-service/src/factorium.rs).
+#
+#   seq <program…>
+#
+# It runs in the case's fresh directory, its own world: a home, a database
+# and a stand-in state of its own (so the real factorium files on no checkout
+# of the host's and touches no service of its), and a repository `tool`
+# whose origin, a bare repository beside it, holds `main`. Each line of
+# ./steps is one call, its words split by tabs; a last word `<file` is
+# given on stdin.
+set -eu
+here=$(pwd -P)
+# The program, one word: a path relative to the repository's root (as
+# truefit.toml names the stand-in), or a name on the PATH.
+root=$(cd "$(dirname "$0")/../../../.." && pwd -P)
+program=$1
+case "$program" in
+/*) ;;
+*/*) program="$root/$program" ;;
+esac
+export HOME="$here/home" XDG_DATA_HOME="$here/data" FACTORIUM_DB="$here/data/factorium.db"
+export FACTORIUM_STANDIN_STATE="$here/standin"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=case GIT_AUTHOR_EMAIL=case@example.com
+export GIT_COMMITTER_NAME=case GIT_COMMITTER_EMAIL=case@example.com
+mkdir -p "$HOME" "$XDG_DATA_HOME"
+git init -q --bare -b main origin.git
+git init -q -b main tool
+git -C tool commit -q --allow-empty -m base
+git -C tool remote add origin "$here/origin.git"
+git -C tool push -q origin main
+
+# What frictionfit reads of each call's answer, by its first two words.
+shape() {
+    case "$1" in
+    "checkout list") jq -c '[.[] | {name}]' ;;
+    "checkout add") jq -c '{name}' ;;
+    "issue list") jq -c '[.[] | {number, title, status}]' ;;
+    "issue show" | "issue add" | "issue close") jq -c '{number, title, body: (.body | rtrimstr("\n")), status}' ;;
+    "issue comment") jq -c '{number, comments: [.comments[].text | rtrimstr("\n")]}' ;;
+    esac
+}
+
+tab=$(printf '\t')
+while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    old=$IFS
+    IFS=$tab
+    # shellcheck disable=SC2086
+    set -- $line
+    IFS=$old
+    stdin=/dev/null
+    eval "last=\${$#}"
+    case "$last" in
+    "<"*)
+        stdin=${last#<}
+        n=$#
+        words=""
+        i=1
+        for word in "$@"; do
+            [ "$i" -lt "$n" ] && words="$words$word$tab"
+            i=$((i + 1))
+        done
+        IFS=$tab
+        # shellcheck disable=SC2086
+        set -- ${words%"$tab"}
+        IFS=$old
+        ;;
+    esac
+    printf '$ %s\n' "$*"
+    # A path in the case's directory is the same on both sides.
+    set +e
+    answer=$(cd "$here" && "$program" "$@" <"$stdin" 2>/dev/null)
+    code=$?
+    set -e
+    printf 'exit %s\n' "$code"
+    if [ "$code" -eq 0 ]; then
+        printf '%s\n' "$answer" | shape "$1 $2"
+    fi
+done <steps
