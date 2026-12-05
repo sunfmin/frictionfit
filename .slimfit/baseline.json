@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 2469,
-      "test_lines": 1137,
-      "tests": 38,
+      "prod_lines": 2517,
+      "test_lines": 1269,
+      "tests": 39,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 1551,
+      "covered_lines": 1593,
       "uncovered_lines": 33
     }
   },
@@ -27,6 +27,14 @@
       "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, from a friction at the start itself, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks."
     }
   ],
+  "kept_mutants": [
+    {
+      "suite": "rust",
+      "mutant": "crates/frictionfit-core/src/report.rs: replace < with <= in act",
+      "hash": "b2db3bf53ba81489",
+      "reason": "best is replaced only by a strictly greater (open, number); with <= an equal pair overwrites best with the same value, so act's result is identical for every input"
+    }
+  ],
   "kept_levels": [
     {
       "suite": "rust",
@@ -38,7 +46,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 151,
-      "test_seconds": 3.303
+      "test_seconds": 3.315
     }
   }
 }
