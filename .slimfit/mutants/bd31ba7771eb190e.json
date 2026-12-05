@@ -1,0 +1,43 @@
+{
+  "tree": "b06649a754e8108cc50397ce5c9da263858924dc+e723e2f4c875b5d5",
+  "picker": "codex:01a245d3-76cc-76a2-8063-a5012ae26867:default",
+  "author": "claude-code:7081e156-d042-5d17-b5ac-5928f9332ab4:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:101:66: replace * with + in doctor",
+        "why": "The report-count assertions may still pass with a much shorter lookback if all their frictions fall close to the scan date.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:240:40: replace && with || in jsonl",
+        "why": "The filing tests supply JSONL records, so they may miss the scanner admitting other regular files from the session directory.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:680:17: delete match arm '\\'' | '\"' in Lexer<'_>::until_close",
+        "why": "The retained gh api evidence assertion may pass even if a closing parenthesis inside a quoted argument prematurely ends command substitution.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/origin.rs:19:32: replace match guard !user.contains('/') with true in origin",
+        "why": "The checkout fixtures can still match their tools while a local path with a slash before the colon is misclassified as an SCP-style origin.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/tests/core.rs:179: a_report_is_known_by_its_body_s_key_line_alone",
+      "crates/frictionfit-core/tests/core.rs:188: a_key_s_open_report_takes_a_comment_else_a_report_names_its_last_closed_one",
+      "crates/frictionfit-core/tests/core.rs:212: a_report_counts_its_frictions_and_their_sessions_in_number",
+      "crates/frictionfit/tests/binary.rs:560: next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidence",
+      "crates/frictionfit/tests/binary.rs:695: a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_report_naming_it"
+    ]
+  },
+  "added_lines": 144
+}

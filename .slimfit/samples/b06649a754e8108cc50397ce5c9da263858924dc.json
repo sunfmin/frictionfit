@@ -1,0 +1,37 @@
+{
+  "tip": "b06649a754e8108cc50397ce5c9da263858924dc",
+  "from": "f4c8be636ac252c203449d85115659eff499ce6d",
+  "pool": 51,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/report.rs:84:5: replace act -> Act with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit/src/lib.rs:154:5: replace run -> Printed with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:175:13: replace == with != in shown",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:101:5: replace files -> Vec<&'a str> with vec![\"\"]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:86:17: replace < with <= in act",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:44:5: replace titled -> bool with true",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:222:16: delete ! in session_evidence",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

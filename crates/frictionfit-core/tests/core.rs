@@ -61,6 +61,8 @@ fn a_repository_s_url_has_one_form_however_written() {
         "git@github.com:sunfmin/slimfit",
         "ssh://git@github.com:22/sunfmin/slimfit.git",
         "https://github.com/SunFMin/SlimFit/",
+        // An `@` past the host's `/` is the path's, not a user's.
+        "https://github.com/sunfmin/slimfit/blob/main/@scope.md",
     ] {
         assert_eq!(
             origin(url).as_deref(),
