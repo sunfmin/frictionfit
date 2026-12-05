@@ -89,8 +89,12 @@ pub enum Answer {
     },
     /// `next --all`'s answer: each finding with its fix, what the scan
     /// read, each report filed and each comment added (with `--dry-run`,
-    /// each it would file and add).
+    /// each it would file and add). It files its own reports, so to
+    /// factorium's `[idle]` tasks line it lists no `tasks`, named `by`
+    /// `frictionfit <version>` (factorium's ADR 0014).
     Next {
+        by: String,
+        tasks: [(); 0],
         findings: Vec<Finding>,
         read: Read,
         filed: Vec<Filed>,
