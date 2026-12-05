@@ -1,21 +1,28 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 2438,
-      "test_lines": 1098,
-      "tests": 39,
+      "prod_lines": 2458,
+      "test_lines": 1108,
+      "tests": 37,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 1528,
+      "covered_lines": 1536,
       "uncovered_lines": 33
     }
   },
   "loosened": [],
-  "kept": [],
+  "kept": [
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_scan_starts_at_init_and_since_reads_back_by_hand",
+      "hash": "99a777b660554e71",
+      "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks."
+    }
+  ],
   "measured": {
     "rust": {
-      "uncovered_lines": 164,
-      "test_seconds": 4.341
+      "uncovered_lines": 166,
+      "test_seconds": 2.67
     }
   }
 }
