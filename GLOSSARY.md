@@ -1,0 +1,11 @@
+# Glossary
+
+The words frictionfit uses, each once.
+
+- **Tool**: a program whose repository is a checkout on this host's factorium, known by its origin URL. Any other program (git, xcodebuild, a third party's) is not a tool here.
+- **Help**: what a tool says about itself through its own commands (`<tool> --help`, `<tool> help <topic>`): its only manual.
+- **Friction**: one time an agent read a tool's source to learn what the tool's help should have said: a local file in a clone of the tool's repository (its README, docs and ADRs included), or the repository fetched through `gh api …/contents|git/trees|git/blobs`, `gh repo clone` or `git clone`. Reading a tool's source from a session whose working directory is inside that tool's own repository or worktree is not a friction: that session is working on the tool. _Avoid_: help gap.
+- **Friction key**: `<tool>:<file>`, what frictions are grouped by: the tool and the file of its repository that was read.
+- **Friction report**: the issue filed on a tool's checkout for one friction key, its body holding the line `friction-key: <tool>:<file>`, each friction its evidence.
+- **Evidence**: what a friction report quotes of a friction: the tool calls (command, path, URL, secrets masked), the help commands the session ran before them, and up to ~300 characters the agent wrote around them. Never a tool's output, never a user's message.
+- **Session record**: an engine's record of one session, read after the fact; first Claude Code's `~/.claude/projects/*.jsonl`.
