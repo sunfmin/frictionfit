@@ -9,3 +9,4 @@ The words frictionfit uses, each once.
 - **Friction report**: the issue filed on a tool's checkout for one friction key, its body holding the line `friction-key: <tool>:<file>`, each friction its evidence.
 - **Evidence**: what a friction report quotes of a friction: the tool calls (command, path, URL, secrets masked), the help commands the session ran before them, and up to ~300 characters the agent wrote around them. Never a tool's output, never a user's message.
 - **Session record**: an engine's record of one session, read after the fact; first Claude Code's `~/.claude/projects/*.jsonl`.
+- **Scan**: reading every session record from where the last scan of it stopped (from the start, with `--since`), keeping each friction found and how far each record was read; `doctor` and `next --all` each begin with one.
