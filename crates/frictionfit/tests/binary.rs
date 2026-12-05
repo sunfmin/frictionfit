@@ -234,71 +234,6 @@ fn begun(test: &str, name: &str) -> World {
 }
 
 #[test]
-fn agent_xcode_s_runtime_read_by_ls_find_and_gh_api_is_frictions_with_its_help_before() {
-    let world = begun("agent-xcode", "agent-xcode-render-runtime.jsonl");
-    let answer = world.doctor(&[]);
-    let runtime = "agent-xcode:swift/AgentXcodeRuntime/Sources/AgentXcodeRenderTesting";
-    let expected = json!([{
-        "tool": "agent-xcode", "frictions": 3, "sessions": 1,
-        "keys": [
-            { "key": "agent-xcode:.", "frictions": 2, "sessions": 1 },
-            { "key": runtime, "frictions": 1, "sessions": 1 },
-        ],
-        "reports": { "filed": 0, "open": 0 },
-    }]);
-    assert_eq!(answer["tools"], expected, "{answer}");
-    assert_eq!(answer["findings"], json!([]), "{answer}");
-    let frictions = world.frictions();
-    let calls: Vec<&str> = frictions
-        .iter()
-        .map(|row| row["evidence"]["calls"][0].as_str().unwrap())
-        .collect();
-    assert!(
-        calls[0].starts_with("ls ~/Developments/agent-xcode"),
-        "{calls:?}"
-    );
-    assert!(
-        calls[1].starts_with("gh api \"repos/sunfmin/agent-xcode/git/trees/"),
-        "{calls:?}"
-    );
-    assert!(
-        calls[2].contains("gh api \"repos/sunfmin/agent-xcode/contents/"),
-        "{calls:?}"
-    );
-    for row in &frictions {
-        assert_eq!(row["evidence"]["helps"], json!(AGENT_XCODE_HELP), "{row}");
-        assert_eq!(row["tool"], "agent-xcode");
-    }
-}
-
-#[test]
-fn slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before() {
-    let world = begun("slimfit", "slimfit-keep-source.jsonl");
-    let answer = world.doctor(&[]);
-    let expected = json!([{
-        "tool": "slimfit", "frictions": 3, "sessions": 1,
-        "keys": [
-            { "key": "slimfit:.", "frictions": 2, "sessions": 1 },
-            { "key": "slimfit:src/keep.rs", "frictions": 1, "sessions": 1 },
-        ],
-        "reports": { "filed": 0, "open": 0 },
-    }]);
-    assert_eq!(answer["tools"], expected, "{answer}");
-    let frictions = world.frictions();
-    let keep = frictions
-        .iter()
-        .find(|row| row["file"] == "src/keep.rs")
-        .unwrap();
-    let helps = keep["evidence"]["helps"].as_array().unwrap();
-    for help in ["slimfit keep --help", "slimfit help"] {
-        assert!(helps.contains(&json!(help)), "{keep}");
-    }
-    let said =
-        "slimfit's `keep` won't record a Swift test, so I'm looking for where slimfit refuses it.";
-    assert_eq!(keep["evidence"]["text"], said, "{keep}");
-}
-
-#[test]
 fn a_session_in_the_tool_s_own_worktree_reads_its_source_without_friction() {
     let world = World::new("own");
     world.tools();
@@ -306,8 +241,9 @@ fn a_session_in_the_tool_s_own_worktree_reads_its_source_without_friction() {
         "orca/workspaces/agent-xcode/agent-xcode-44-1",
         "https://github.com/sunfmin/agent-xcode",
     );
-    world.record("own-worktree-not-friction.jsonl", &date(1));
+    // Written after init, so never last written before the scan's start.
     world.run(&["init"]);
+    world.record("own-worktree-not-friction.jsonl", &date(1));
     let answer = world.doctor(&[]);
     assert_eq!(answer["tools"], json!([]), "{answer}");
     assert_eq!(
@@ -361,12 +297,69 @@ fn evidence_masks_a_token_and_quotes_no_tool_output_nor_user_message() {
     );
 }
 
+/// agent-xcode's runtime read by `ls`, `find` and `gh api`, and slimfit's
+/// keep read in a clone, are frictions each with its tool's help before;
+/// a second scan of the same records reads nothing new and answers the same.
 #[test]
-fn a_second_scan_of_the_same_records_reads_nothing_new_and_answers_the_same() {
-    let world = begun("again", "agent-xcode-render-runtime.jsonl");
-    world.record("slimfit-keep-source.jsonl", &date(1));
+fn each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new() {
+    let world = both("again");
     let first = world.doctor(&[]);
     assert_eq!(first["read"]["records"], 2, "{first}");
+    let runtime = "agent-xcode:swift/AgentXcodeRuntime/Sources/AgentXcodeRenderTesting";
+    let expected = json!([{
+        "tool": "agent-xcode", "frictions": 3, "sessions": 1,
+        "keys": [
+            { "key": "agent-xcode:.", "frictions": 2, "sessions": 1 },
+            { "key": runtime, "frictions": 1, "sessions": 1 },
+        ],
+        "reports": { "filed": 0, "open": 0 },
+    }, {
+        "tool": "slimfit", "frictions": 3, "sessions": 1,
+        "keys": [
+            { "key": "slimfit:.", "frictions": 2, "sessions": 1 },
+            { "key": "slimfit:src/keep.rs", "frictions": 1, "sessions": 1 },
+        ],
+        "reports": { "filed": 0, "open": 0 },
+    }]);
+    assert_eq!(first["tools"], expected, "{first}");
+    assert_eq!(first["findings"], json!([]), "{first}");
+    let frictions = world.frictions();
+    let agent_xcode: Vec<&Value> = frictions
+        .iter()
+        .filter(|row| row["tool"] == "agent-xcode")
+        .collect();
+    let calls: Vec<&str> = agent_xcode
+        .iter()
+        .map(|row| row["evidence"]["calls"][0].as_str().unwrap())
+        .collect();
+    assert_eq!(calls.len(), 3, "{calls:?}");
+    assert!(
+        calls[0].starts_with("ls ~/Developments/agent-xcode"),
+        "{calls:?}"
+    );
+    assert!(
+        calls[1].starts_with("gh api \"repos/sunfmin/agent-xcode/git/trees/"),
+        "{calls:?}"
+    );
+    assert!(
+        calls[2].contains("gh api \"repos/sunfmin/agent-xcode/contents/"),
+        "{calls:?}"
+    );
+    for row in &agent_xcode {
+        assert_eq!(row["evidence"]["helps"], json!(AGENT_XCODE_HELP), "{row}");
+    }
+    let keep = frictions
+        .iter()
+        .find(|row| row["file"] == "src/keep.rs")
+        .unwrap();
+    assert_eq!(keep["tool"], "slimfit", "{keep}");
+    let helps = keep["evidence"]["helps"].as_array().unwrap();
+    for help in ["slimfit keep --help", "slimfit help"] {
+        assert!(helps.contains(&json!(help)), "{keep}");
+    }
+    let said =
+        "slimfit's `keep` won't record a Swift test, so I'm looking for where slimfit refuses it.";
+    assert_eq!(keep["evidence"]["text"], said, "{keep}");
     let second = world.doctor(&[]);
     assert_eq!(
         second["read"],
@@ -548,27 +541,31 @@ fn plan(answer: &Value) -> Value {
     json!({ "filed": filed, "commented": answer["commented"], "findings": answer["findings"] })
 }
 
-/// factorium's `[idle]` tasks line reads every answer as one listing
-/// `tasks`, named by `by` (its ADR 0014): frictionfit files its own, so it
-/// lists none and still names itself.
 #[test]
-fn next_all_answers_it_lists_no_tasks_by_its_own_release() {
-    let world = both("next-by");
+fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidence() {
+    let world = both("next");
+    // A dry run files nothing, keeps nothing, and answers the plan the run
+    // after it carries out.
+    let dry = next(&world, &["--dry-run"]);
+    assert_eq!(world.issues("agent-xcode"), Vec::<Value>::new(), "{dry}");
+    assert_eq!(world.issues("slimfit"), Vec::<Value>::new(), "{dry}");
+    for report in dry["filed"].as_array().unwrap() {
+        assert_eq!(report["issue"], Value::Null, "{dry}");
+    }
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(export["tables"]["reported"], json!([]), "a dry run kept");
     let answer = next(&world, &[]);
-    assert_ne!(answer["filed"], json!([]), "{answer}");
+    assert_eq!(plan(&dry), plan(&answer));
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    // factorium's `[idle]` tasks line reads every answer as one listing
+    // `tasks`, named by `by` (its ADR 0014): frictionfit files its own, so
+    // it lists none and still names itself.
     let version = option_env!("FRICTIONFIT_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION"));
     assert_eq!(
         (&answer["by"], &answer["tasks"]),
         (&json!(format!("frictionfit {version}")), &json!([])),
         "{answer}"
     );
-}
-
-#[test]
-fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidence() {
-    let world = both("next");
-    let answer = next(&world, &[]);
-    assert_eq!(answer["findings"], json!([]), "{answer}");
     let runtime = "agent-xcode:swift/AgentXcodeRuntime/Sources/AgentXcodeRenderTesting";
     let filed: Vec<(&str, &str, u64)> = answer["filed"]
         .as_array()
@@ -643,6 +640,12 @@ fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidenc
     );
     assert_eq!(world.issues("slimfit").len(), 2);
     assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
+    // The dry run of a comment answers it too, adding none.
+    keep_read(&world, "s-dry", 10);
+    let dry = next(&world, &["--dry-run"]);
+    assert_eq!(dry["commented"][0]["key"], "slimfit:src/keep.rs", "{dry}");
+    assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
+    assert_eq!(plan(&dry), plan(&next(&world, &[])));
     // doctor answers each tool's reports, read from its issues.
     world.factorium(&["issue", "close", "slimfit", "1"]);
     let doctor = world.doctor(&[]);
@@ -709,28 +712,6 @@ fn a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_rep
     );
     assert!(body.contains("Session s-closed"), "{body}");
     assert!(!body.contains("Session s-open"), "{body}");
-}
-
-#[test]
-fn next_all_with_dry_run_files_nothing_and_answers_the_same_plan() {
-    let world = both("dry");
-    let dry = next(&world, &["--dry-run"]);
-    assert_eq!(world.issues("agent-xcode"), Vec::<Value>::new(), "{dry}");
-    assert_eq!(world.issues("slimfit"), Vec::<Value>::new(), "{dry}");
-    for report in dry["filed"].as_array().unwrap() {
-        assert_eq!(report["issue"], Value::Null, "{dry}");
-    }
-    let (export, _) = world.run(&["db", "export"]);
-    assert_eq!(export["tables"]["reported"], json!([]), "a dry run kept");
-    let written = next(&world, &[]);
-    assert_eq!(plan(&dry), plan(&written));
-    assert_eq!(written["filed"].as_array().unwrap().len(), 4, "{written}");
-    // The dry run of a comment answers it too, adding none.
-    keep_read(&world, "s-dry", 10);
-    let dry = next(&world, &["--dry-run"]);
-    assert_eq!(dry["commented"][0]["key"], "slimfit:src/keep.rs", "{dry}");
-    assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
-    assert_eq!(plan(&dry), plan(&next(&world, &[])));
 }
 
 #[test]
