@@ -1,7 +1,7 @@
-//! `next --all`: files each friction key's new frictions as a friction
-//! report on its tool's checkout, or comments them on the key's open one
+//! `next --all`: files each tool's new frictions as one friction report on
+//! its checkout, or comments them on its open one, whatever files they read
 //! (ADR 0001, Filing). Which frictions went into which report is kept, so
-//! none is filed twice; which keys have reports is read from the issues.
+//! none is filed twice; which tools have reports is read from the issues.
 
 use std::collections::BTreeMap;
 
@@ -22,10 +22,10 @@ struct New {
     friction: Friction,
 }
 
-/// `next --all`: scans as `doctor` does, then files or comments each key's
+/// `next --all`: scans as `doctor` does, then files or comments each tool's
 /// new frictions, keeping which went where; with `dry_run`, the same plan,
-/// filing, commenting and keeping nothing. What stops a key is a finding;
-/// the other keys go on.
+/// filing, commenting and keeping nothing. What stops a tool is a finding;
+/// the other tools go on.
 pub(crate) fn next(process: &Process, dry_run: bool) -> Answer {
     let mut findings = Vec::new();
     let mut read = Read::default();
@@ -73,9 +73,9 @@ struct Plan<'a> {
 }
 
 impl Plan<'_> {
-    /// Each tool's keys with new frictions, filed or commented.
+    /// Each tool's new frictions, filed or commented.
     fn run(&mut self) -> Result<(), Refusal> {
-        for (tool, keys) in unreported(self.store)? {
+        for (tool, news) in unreported(self.store)? {
             let reports = match factorium::reports(&tool) {
                 Ok(reports) => reports,
                 Err(why) => {
@@ -83,31 +83,24 @@ impl Plan<'_> {
                     continue;
                 }
             };
-            for (file, news) in keys {
-                self.key(&tool, &file, &news, &reports)?;
-            }
+            self.tool(&tool, &news, &reports)?;
         }
         Ok(())
     }
 
-    /// Files or comments one key's new frictions, `news`, and keeps them
-    /// as reported in the issue that holds them.
-    fn key(
-        &mut self,
-        tool: &str,
-        file: &str,
-        news: &[New],
-        reports: &[Report],
-    ) -> Result<(), Refusal> {
-        let key = report::key(tool, file);
+    /// Files or comments one tool's new frictions, `news`, whatever files
+    /// they read, and keeps them as reported in the issue that holds them.
+    fn tool(&mut self, tool: &str, news: &[New], reports: &[Report]) -> Result<(), Refusal> {
         let frictions: Vec<&Friction> = news.iter().map(|new| &new.friction).collect();
+        let files = report::files(&frictions);
+        let keys: Vec<String> = files.iter().map(|file| report::key(tool, file)).collect();
         let count = frictions.len() as u64;
         let dry = self.dry_run;
         // The issue that now holds them: none in a dry run.
-        let held = match report::act(&key, reports) {
+        let held = match report::act(reports) {
             Act::Comment { issue } => {
                 let done = dry
-                    || factorium::comment(tool, issue, &report::comment(&frictions))
+                    || factorium::comment(tool, issue, &report::comment(tool, &frictions))
                         .map_err(|why| self.findings.push(factorium::finding(why)))
                         .is_ok();
                 if !done {
@@ -115,7 +108,7 @@ impl Plan<'_> {
                 }
                 self.commented.push(Commented {
                     tool: tool.to_owned(),
-                    key,
+                    keys,
                     issue,
                     frictions: count,
                 });
@@ -125,8 +118,8 @@ impl Plan<'_> {
                 let issue = if dry {
                     None
                 } else {
-                    let body = report::body(tool, file, &frictions, before);
-                    match factorium::file(tool, &report::title(&key), &body) {
+                    let body = report::body(tool, &frictions, before);
+                    match factorium::file(tool, &report::title(tool, files.len()), &body) {
                         Ok(number) => Some(number),
                         Err(why) => {
                             self.findings.push(factorium::finding(why));
@@ -136,7 +129,7 @@ impl Plan<'_> {
                 };
                 self.filed.push(Filed {
                     tool: tool.to_owned(),
-                    key,
+                    keys,
                     frictions: count,
                     before,
                     issue,
@@ -153,7 +146,7 @@ impl Plan<'_> {
                 .execute(
                     "INSERT OR IGNORE INTO reported (record, line, tool, file, issue) \
                      VALUES (?1, ?2, ?3, ?4, ?5)",
-                    rusqlite::params![new.record, new.line, tool, file, issue as i64],
+                    rusqlite::params![new.record, new.line, tool, new.friction.file, issue as i64],
                 )
                 .map_err(failed)?;
         }
@@ -162,8 +155,8 @@ impl Plan<'_> {
 }
 
 /// The frictions no report holds yet, but those of a session that works on
-/// the tool, by tool and file, each key's in the order they happened.
-fn unreported(store: &mut Store) -> Result<BTreeMap<String, BTreeMap<String, Vec<New>>>, Refusal> {
+/// the tool, by tool, each tool's in the order they happened.
+fn unreported(store: &mut Store) -> Result<BTreeMap<String, Vec<New>>, Refusal> {
     let connection = store.connection();
     let mut statement = connection
         .prepare(
@@ -172,7 +165,7 @@ fn unreported(store: &mut Store) -> Result<BTreeMap<String, BTreeMap<String, Vec
                WHERE w.session = f.session AND w.tool = f.tool) \
              AND NOT EXISTS (SELECT 1 FROM reported r WHERE r.record = f.record \
                AND r.line = f.line AND r.tool = f.tool AND r.file = f.file) \
-             ORDER BY tool, file, at, record, line",
+             ORDER BY tool, at, record, line, file",
         )
         .map_err(failed)?;
     let rows = statement
@@ -188,29 +181,24 @@ fn unreported(store: &mut Store) -> Result<BTreeMap<String, BTreeMap<String, Vec
             ))
         })
         .map_err(failed)?;
-    let mut tools: BTreeMap<String, BTreeMap<String, Vec<New>>> = BTreeMap::new();
+    let mut tools: BTreeMap<String, Vec<New>> = BTreeMap::new();
     for row in rows {
         let (record, line, tool, file, session, at, evidence) = row.map_err(failed)?;
         let evidence: Evidence =
             serde_json::from_str(&evidence).map_err(|error| Refusal::Store {
                 message: error.to_string(),
             })?;
-        tools
-            .entry(tool.clone())
-            .or_default()
-            .entry(file.clone())
-            .or_default()
-            .push(New {
-                record,
-                line,
-                friction: Friction {
-                    tool,
-                    file,
-                    session,
-                    at,
-                    evidence,
-                },
-            });
+        tools.entry(tool.clone()).or_default().push(New {
+            record,
+            line,
+            friction: Friction {
+                tool,
+                file,
+                session,
+                at,
+                evidence,
+            },
+        });
     }
     Ok(tools)
 }

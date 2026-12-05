@@ -34,11 +34,11 @@ kept_until = "2027-03-05"
 
 [[promise]]
 name = "keeps-only-scanned-records"
-says = "Which keys have reports is read from the issues alone; the store keeps what was scanned and which report took each friction."
+says = "Which tools have reports is read from the issues alone; the store keeps what was scanned and which report took each friction."
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:11"
 # A report closed in factorium alone turns the key's next friction into a
 # new report, and a rerun files nothing again.
-check = ["test a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_report_naming_it"]
+check = ["test a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it"]
 
 [[promise]]
 name = "evidence-never-output-or-user"

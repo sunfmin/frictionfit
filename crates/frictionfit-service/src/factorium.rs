@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use frictionfit_core::origin::origin;
 use frictionfit_core::record::Tool;
-use frictionfit_core::report::{Report, TITLE, key_in};
+use frictionfit_core::report::{Report, of_tool, titled};
 use frictionfit_core::{Answer, Fault, Finding, Refusal};
 
 use crate::git;
@@ -110,8 +110,9 @@ pub fn tools(findings: &mut Vec<Finding>) -> Result<Vec<Tool>, String> {
 }
 
 /// The friction reports `tool`'s checkout holds, open and closed: each
-/// issue whose title begins as a report's does and whose body names its
-/// key.
+/// issue whose title begins `friction report <tool>` and whose body names a
+/// friction key of `tool` (`report::of_tool`), reports filed per key before
+/// among them.
 pub fn reports(tool: &str) -> Result<Vec<Report>, String> {
     let listed = run(&["issue", "list", tool, "--closed"], None)?;
     let rows = listed
@@ -119,23 +120,22 @@ pub fn reports(tool: &str) -> Result<Vec<Report>, String> {
         .ok_or_else(|| format!("factorium issue list {tool} answered no list of issues"))?;
     let mut reports = Vec::new();
     for row in rows {
-        let titled = row
-            .get("title")
-            .and_then(Value::as_str)
-            .is_some_and(|title| title.starts_with(TITLE));
+        let Some(title) = row.get("title").and_then(Value::as_str) else {
+            continue;
+        };
         let Some(number) = row.get("number").and_then(Value::as_u64) else {
             continue;
         };
-        if !titled {
+        if !titled(tool, title) {
             continue;
         }
         let shown = run(&["issue", "show", tool, &number.to_string()], None)?;
-        let Some(key) = shown.get("body").and_then(Value::as_str).and_then(key_in) else {
+        let body = shown.get("body").and_then(Value::as_str).unwrap_or("");
+        if !of_tool(tool, title, body) {
             continue;
-        };
+        }
         reports.push(Report {
             number,
-            key,
             open: shown.get("status").and_then(Value::as_str) != Some("closed"),
         });
     }

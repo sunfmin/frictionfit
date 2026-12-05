@@ -84,14 +84,14 @@ enum Command {
         #[arg(long, verbatim_doc_comment)]
         since: Option<String>,
     },
-    /// Scans as `doctor` does, then files each friction key's new frictions as a friction report on the tool's checkout.
+    /// Scans as `doctor` does, then files each tool's new frictions in its one open friction report on the tool's checkout.
     ///
-    /// For each friction key (`<tool>:<file>`) with frictions no report holds yet, it reads the tool's issues (`factorium issue list <tool> --closed`, then `factorium issue show <tool> <n>` of each whose title begins `friction report `): a report is an issue whose body holds the line `friction-key: <tool>:<file>`. With one open, it adds the new frictions' evidence to it as a comment (`factorium issue comment`). With none open, it files a report (`factorium issue add <tool> "friction report <key>: …" --body-file -`): which file agents read, each friction's evidence (session, time, tool calls, the help run before them, what the agent wrote), what to do (put what the agents needed into the tool's help, then close it), and the `friction-key:` line; a key whose reports are all closed gets one that names the last ("reported before as <tool>#<n>"). The store keeps which frictions went into which issue (`db export`, the table `reported`), so a second run files and comments nothing again; which keys have reports is read from the issues every run.
+    /// A tool has at most one open friction report: an agent hunting one fact reads several files, so the report is the tool's, not the file's. For each tool with frictions no report holds yet, it reads the tool's issues (`factorium issue list <tool> --closed`, then `factorium issue show <tool> <n>` of each whose title begins `friction report <tool>`): a report of the tool is one whose body holds a line `friction-key: <tool>:<file>`, one such line per file it covers; one filed per key before (`friction report <tool>:<file>: …`) counts too. With one open (the newest, if several are), it adds all the new frictions, whatever files they read, to it as one comment (`factorium issue comment`), with a `friction-key:` line per file. With none open, it files one report (`factorium issue add <tool> "friction report <tool>: agents read <n> files for what the help should say" --body-file -`): how many files agents read, what to do (put what the agents needed into the tool's help, then close it), the evidence grouped by session (each session's files, its tool calls in order, the help it ran before them, what the agent wrote), and one `friction-key:` line per file; a tool whose reports are all closed gets one that names the last ("reported before as <tool>#<n>"). The store keeps which frictions went into which issue (`db export`, the table `reported`), so a second run files and comments nothing again; which tools have reports is read from the issues every run.
     ///
-    /// It answers `{"by": "frictionfit <version>", "tasks": [], "findings": […], "read": {…}, "filed": [{"tool", "key", "frictions": <n>, "before": <n or null>, "issue": <n>}], "commented": [{"tool", "key", "issue": <n>, "frictions": <n>}]}` and exits 0 either way. `by` and `tasks` are for factorium's `[idle]` tasks line, which reads each answer as one listing tasks: frictionfit files its own reports, so it lists none. A finding (as doctor's, or factorium refusing a call) stops only its tool's or key's filing; what it did not file it files on the next run. When `factorium checkout list` fails, so no tool is known, it is refused instead (code `factorium`, exit 3): a run that scanned nothing is never read as done. With `--dry-run` it scans, keeps what the scan found, and answers the same plan, `issue` null for a report it would file, filing and commenting nothing.
+    /// It answers `{"by": "frictionfit <version>", "tasks": [], "findings": […], "read": {…}, "filed": [{"tool", "keys": ["<tool>:<file>", …], "frictions": <n>, "before": <n or null>, "issue": <n>}], "commented": [{"tool", "keys": […], "issue": <n>, "frictions": <n>}]}` and exits 0 either way: at most one of `filed` or `commented` per tool, `keys` the files its frictions read. `by` and `tasks` are for factorium's `[idle]` tasks line, which reads each answer as one listing tasks: frictionfit files its own reports, so it lists none. A finding (as doctor's, or factorium refusing a call) stops only its tool's filing; what it did not file it files on the next run. When `factorium checkout list` fails, so no tool is known, it is refused instead (code `factorium`, exit 3): a run that scanned nothing is never read as done. With `--dry-run` it scans, keeps what the scan found, and answers the same plan, `issue` null for a report it would file, filing and commenting nothing.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Next {
-        /// Every tool's friction keys: the only scope `next` takes, so it is refused without `--all`.
+        /// Every tool's new frictions: the only scope `next` takes, so it is refused without `--all`.
         #[command(flatten)]
         all: agent_help::All,
         #[command(flatten)]
@@ -208,7 +208,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
         } => {
             if !all {
                 return Printed::Answer(Answer::usage(String::from(
-                    "next takes --all: it files every tool's friction keys",
+                    "next takes --all: it files every tool's new frictions",
                 )));
             }
             Request::Next { dry_run }

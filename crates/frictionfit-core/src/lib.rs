@@ -38,7 +38,7 @@ agent_help::binary!(BINARY);
 /// - `working`: each session that ran in a tool's own repository, whose
 ///   reads of that tool's source are no frictions.
 /// - `reported`: each friction `next --all` filed or commented, and the
-///   report it went into, so none is filed twice. Which keys have reports
+///   report it went into, so none is filed twice. Which tools have reports
 ///   is read from the reports themselves, never from here.
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
@@ -69,8 +69,8 @@ pub enum Request {
     /// else from where the last scan stopped.
     Doctor { since: Option<String> },
     /// `frictionfit next --all`: scans as `doctor` does, then files each
-    /// friction key's new frictions as a friction report; with `dry_run`,
-    /// the same plan, filing nothing.
+    /// tool's new frictions in its one open friction report; with
+    /// `dry_run`, the same plan, filing nothing.
     Next { dry_run: bool },
     /// `frictionfit db export`.
     DbExport,
@@ -153,24 +153,25 @@ pub struct Reports {
     pub open: u64,
 }
 
-/// A report `next --all` filed: its tool and key, how many frictions it
-/// holds, the closed report it follows (`before`) and its number (`issue`,
-/// null in a dry run).
+/// A report `next --all` filed: its tool, the friction keys it covers,
+/// how many frictions it holds, the closed report it follows (`before`) and
+/// its number (`issue`, null in a dry run).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Filed {
     pub tool: String,
-    pub key: String,
+    pub keys: Vec<String>,
     pub frictions: u64,
     pub before: Option<u64>,
     pub issue: Option<u64>,
 }
 
-/// A comment `next --all` added to an open report: its tool, key and
-/// number, and how many frictions it adds.
+/// A comment `next --all` added to its tool's open report: its tool, the
+/// friction keys of the frictions it adds, the report's number, and how
+/// many frictions it adds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Commented {
     pub tool: String,
-    pub key: String,
+    pub keys: Vec<String>,
     pub issue: u64,
     pub frictions: u64,
 }
