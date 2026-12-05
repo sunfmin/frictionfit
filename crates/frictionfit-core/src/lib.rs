@@ -200,6 +200,8 @@ pub struct Fault {
 pub enum Refusal {
     /// The arguments do not parse: the message names what is wrong, and the command's `--help` says what it takes.
     Usage,
+    /// `next --all` could not list the tools (`factorium checkout list` failed, factorium not on the PATH or refusing), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH. `doctor` answers the same as a finding.
+    Factorium,
 }
 
 impl Refusal {
@@ -207,14 +209,19 @@ impl Refusal {
     pub fn exit_code(self) -> ExitCode {
         match self {
             Refusal::Usage => ExitCode::new(2),
+            Refusal::Factorium => ExitCode::new(3),
         }
     }
 
     /// The HTTP status a server answers a command refused for this reason
     /// with.
     pub fn http_status(self) -> u16 {
-        // Each is the caller's to fix.
-        400
+        match self {
+            // The caller's to fix.
+            Refusal::Usage => 400,
+            // What the server depends on did not answer.
+            Refusal::Factorium => 502,
+        }
     }
 }
 

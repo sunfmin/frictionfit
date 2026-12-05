@@ -10,10 +10,10 @@ use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
-use frictionfit_core::Finding;
 use frictionfit_core::origin::origin;
 use frictionfit_core::record::Tool;
 use frictionfit_core::report::{Report, TITLE, key_in};
+use frictionfit_core::{Answer, Fault, Finding, Refusal};
 
 use crate::git;
 
@@ -64,25 +64,24 @@ pub fn finding(why: String) -> Finding {
     }
 }
 
+/// A failed call that leaves the command nothing to do, as its refusal.
+pub fn refused(why: String) -> Answer {
+    Answer::refused(vec![Fault {
+        code: Refusal::Factorium,
+        message: why,
+        fix: FIX.to_owned(),
+    }])
+}
+
 /// The tools: each checkout `factorium checkout list` answers, by its
-/// origin. What stops one being known is a finding.
-pub fn tools(findings: &mut Vec<Finding>) -> Vec<Tool> {
-    let listed = match run(&["checkout", "list"], None) {
-        Ok(listed) => listed,
-        Err(why) => {
-            findings.push(finding(why));
-            return Vec::new();
-        }
-    };
+/// origin; why not, when it lists none. What stops one checkout being known
+/// is a finding.
+pub fn tools(findings: &mut Vec<Finding>) -> Result<Vec<Tool>, String> {
+    let listed = run(&["checkout", "list"], None)?;
     let rows = listed
         .as_array()
-        .or_else(|| listed.get("checkouts").and_then(|rows| rows.as_array()));
-    let Some(rows) = rows else {
-        findings.push(finding(String::from(
-            "factorium checkout list answered no list of checkouts",
-        )));
-        return Vec::new();
-    };
+        .or_else(|| listed.get("checkouts").and_then(|rows| rows.as_array()))
+        .ok_or_else(|| String::from("factorium checkout list answered no list of checkouts"))?;
     let mut tools = Vec::new();
     for row in rows {
         let (Some(name), Some(path)) = (
@@ -107,7 +106,7 @@ pub fn tools(findings: &mut Vec<Finding>) -> Vec<Tool> {
             }),
         }
     }
-    tools
+    Ok(tools)
 }
 
 /// The friction reports `tool`'s checkout holds, open and closed: each
