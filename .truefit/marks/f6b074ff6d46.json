@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "**Evidence**: tool calls (secrets masked), the help commands run before them, and up to ~300 characters the agent wrote around them; never tool output or user messages.",
+  "source": "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:12",
+  "why": "a behaviour frictionfit promises of itself that a run could break"
+}
