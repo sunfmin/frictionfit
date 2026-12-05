@@ -19,10 +19,10 @@ flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
 # The help, at the agent-cli commit this skeleton was written from.
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "1d460e0369745dbc5dd37636bc6a6e4dc236fd0f" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "6e1ee3c4fab6b74b258132f7cca90f4269a37acb" }
 # What every tool with a capability would otherwise write again, at the same
 # commit; each crate takes only the features it uses.
-agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "1d460e0369745dbc5dd37636bc6a6e4dc236fd0f" }
+agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "6e1ee3c4fab6b74b258132f7cca90f4269a37acb" }
 clap = { version = "4.5", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
