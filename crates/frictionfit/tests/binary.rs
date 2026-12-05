@@ -303,6 +303,11 @@ fn evidence_masks_a_token_and_quotes_no_tool_output_nor_user_message() {
 #[test]
 fn each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new() {
     let world = both("again");
+    // Only a `.jsonl` is a session record: a copy under another name is not read.
+    let keep = world
+        .home()
+        .join(".claude/projects/-work/slimfit-keep-source.jsonl");
+    std::fs::copy(&keep, keep.with_extension("txt")).unwrap();
     let first = world.doctor(&[]);
     assert_eq!(first["read"]["records"], 2, "{first}");
     let runtime = "agent-xcode:swift/AgentXcodeRuntime/Sources/AgentXcodeRenderTesting";
@@ -391,6 +396,14 @@ fn each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new() {
         json!({ "key": "slimfit:src/keep.rs", "frictions": 2, "sessions": 2 }),
         "{third}"
     );
+    // A record written anew, shorter than read, is read from its start.
+    std::fs::write(&path, format!("{line}\n")).unwrap();
+    let fourth = world.doctor(&[]);
+    assert_eq!(
+        fourth["read"],
+        json!({ "records": 1, "lines": 1 }),
+        "{fourth}"
+    );
 }
 
 #[test]
@@ -405,7 +418,9 @@ fn a_scan_starts_at_init_and_since_reads_back_by_hand() {
         json!([]),
         "a session before init: {answer}"
     );
-    let answer = world.doctor(&["--since", &date(-11)]);
+    // A friction at the start itself is read: the first of the three.
+    let first = format!("{}T04:04:15.616Z", date(-10));
+    let answer = world.doctor(&["--since", &first]);
     assert_eq!(answer["tools"][0]["frictions"], 3, "{answer}");
     let (started, code) = world.run(&["init"]);
     assert_eq!(

@@ -120,6 +120,9 @@ fn a_cd_moves_where_later_paths_are_read_and_patterns_are_not_paths() {
 fn a_command_substitution_is_read_and_a_here_document_is_not() {
     let line = "d=$(find ~/r -name '*.swift'); cat > /tmp/b.md <<'EOF'\ncat src/secret.rs\nEOF\nls";
     assert_eq!(reads(line, "/w", "/h").local, ["/h/r", "/w"]);
+    // A `)` quoted inside the substitution does not close it.
+    let line = "x=$(cat 'a)b.rs' \"c)d.rs\")";
+    assert_eq!(reads(line, "/w", "/h").local, ["/w/a)b.rs", "/w/c)d.rs"]);
 }
 
 #[test]

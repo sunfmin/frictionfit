@@ -1,36 +1,44 @@
 {
+  "suites": {
+    "rust": {
+      "prod_lines": 2469,
+      "test_lines": 1137,
+      "tests": 38,
+      "failures": 0,
+      "test_seconds": 0.192,
+      "covered_lines": 1551,
+      "uncovered_lines": 33
+    }
+  },
+  "loosened": [
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "report.rs:69 act: < to <= only differs when best already equals (open, number); assigning the equal value again changes nothing, so no input tells it from the original"
+    }
+  ],
   "kept": [
     {
-      "hash": "99a777b660554e71",
-      "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks.",
       "suite": "rust",
-      "test": "frictionfit::binary::a_scan_starts_at_init_and_since_reads_back_by_hand"
+      "test": "frictionfit::binary::a_scan_starts_at_init_and_since_reads_back_by_hand",
+      "hash": "f4ea217da29435c0",
+      "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, from a friction at the start itself, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks."
     }
   ],
   "kept_levels": [
     {
-      "level": 164.0,
+      "suite": "rust",
       "metric": "uncovered_lines",
-      "reason": "The rise came with the tool's first features, doctor (frictions found in Claude Code session records: shell lexer, masking, records in core) and next --all (friction reports filed through factorium): prod_lines 500 -> 2438, tests 17 -> 39, and the uncovered share fell from 33/261 (12.6%) to 164/1692 (9.7%). Much of what is left runs only against the real factorium (service factorium.rs closures, doctor's host scan) or is lexer edge branches; the level is what the features cost, not a slide",
-      "suite": "rust"
+      "level": 164.0,
+      "reason": "The rise came with the tool's first features, doctor (frictions found in Claude Code session records: shell lexer, masking, records in core) and next --all (friction reports filed through factorium): prod_lines 500 -> 2438, tests 17 -> 39, and the uncovered share fell from 33/261 (12.6%) to 164/1692 (9.7%). Much of what is left runs only against the real factorium (service factorium.rs closures, doctor's host scan) or is lexer edge branches; the level is what the features cost, not a slide"
     }
   ],
-  "loosened": [],
   "measured": {
     "rust": {
-      "test_seconds": 4.341,
-      "uncovered_lines": 164
-    }
-  },
-  "suites": {
-    "rust": {
-      "covered_lines": 1528,
-      "failures": 0,
-      "prod_lines": 2438,
-      "test_lines": 1098,
-      "test_seconds": 0.192,
-      "tests": 39,
-      "uncovered_lines": 33
+      "uncovered_lines": 151,
+      "test_seconds": 3.303
     }
   }
 }
