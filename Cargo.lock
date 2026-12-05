@@ -263,6 +263,7 @@ dependencies = [
  "agent-cli-runtime",
  "frictionfit-core",
  "rusqlite",
+ "serde_json",
 ]
 
 [[package]]

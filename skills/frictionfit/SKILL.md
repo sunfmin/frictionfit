@@ -1,8 +1,8 @@
 ---
 name: frictionfit
-description: Use when a task needs `frictionfit`. Say here what it is for, and when an agent should reach for it.
+description: Use when a task asks which tools' help agents found lacking on this host, i.e. where sessions read a tool's source (a checkout of factorium) instead of its help, or asks to count or show such frictions.
 ---
 
 # frictionfit
 
-Run `frictionfit --help` first: it is the manual, and its only copy. Run `frictionfit <command> --help` before a command's first run, and `frictionfit doctor` first on a new host.
+Run `frictionfit --help` first: it is the manual, and its only copy. Run `frictionfit <command> --help` before a command's first run. On a new host, `frictionfit init`, then `frictionfit doctor`.
