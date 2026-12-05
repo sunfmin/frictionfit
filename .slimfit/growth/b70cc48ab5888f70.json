@@ -1,0 +1,10 @@
+{
+  "tree": "0fb67d185069ede02b145d7bf39378618d63a730+d1fba762150c532c",
+  "lines": 1507,
+  "serves": "frictionfit#1",
+  "considered": "the skeleton's entry store and add/remove/get (deleted, replaced by the scan's tables); the runtime's db Store (reused); a regex or shell-words crate (none in the tree; the pure crate is Flux-checked, so the reader is written plainly); one assignment parser shared by masking and the shell",
+  "reviewer": "codex:01a2449a-bacf-7502-a9b4-2fc0075c01fa:default",
+  "author": "claude-code:2c92bcae-fbf8-5177-ad98-52b4b3917ec8:opus",
+  "cut": "In `crates/frictionfit-core/src/shell.rs`, store command words as strings and have `command_words` return the original suffix once it finds the executable, removing `Word`, the second vector and the `started` flag. Reuse the shell assignment parser in `crates/frictionfit-core/src/mask.rs` to split and validate `NAME=value`, and replace `skipped` with `trim_start_matches`. In `crates/frictionfit-core/src/record.rs`, delete the unused `Friction::key` and feed resolved local paths and remote reads through one loop that collects and deduplicates friction keys.",
+  "answer": "made every cut: Word removed (words are Strings, command_words returns the suffix after the prefixes via skip), mask::assignment serves both masking and shell, skipped replaced by trim_start_matches, Friction::key deleted, local and remote reads take one loop to their keys; tests and Flux green after"
+}

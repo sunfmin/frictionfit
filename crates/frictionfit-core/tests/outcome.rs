@@ -26,16 +26,15 @@ fn outcome(answer: &Answer) -> (u8, u16) {
 
 #[test]
 fn an_answer_exits_zero_with_200() {
-    let answer = Answer::Entry { id: 1, text: None };
+    let answer = Answer::started(None, String::from("2026-12-05T00:00:00Z"));
     assert_eq!(outcome(&answer), (0, 200));
 }
 
 #[test]
 fn a_refusal_exits_and_answers_as_its_first_fault() {
     assert_eq!(outcome(&refused(&[Refusal::Usage])), (2, 400));
-    assert_eq!(outcome(&refused(&[Refusal::IdTaken])), (1, 400));
     assert_eq!(
-        outcome(&refused(&[Refusal::Usage, Refusal::IdTaken])),
+        outcome(&refused(&[Refusal::Usage, Refusal::Usage])),
         (2, 400)
     );
 }
