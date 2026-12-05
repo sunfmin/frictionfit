@@ -1,0 +1,7 @@
+{
+  "tree": "164131a04d379d645be9246efa3fc317b891cee4+d1fba762150c532c",
+  "picker": "codex:01a244a1-0524-7be1-bdca-b01628b16c8c:default",
+  "author": "claude-code:ab3b5fcd-e062-5a30-91f6-7454b4112b69:opus",
+  "none": "The listed buildable mutants all break existing assertions on the excerpt text or character count, and the two Default::default() replacements cannot build because Excerpt has no Default implementation.",
+  "added_lines": 35
+}
