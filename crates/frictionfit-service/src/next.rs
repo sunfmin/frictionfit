@@ -12,7 +12,8 @@ use frictionfit_core::record::{Evidence, Friction};
 use frictionfit_core::report::{self, Act, Report};
 use frictionfit_core::{Answer, BINARY, Commented, Filed, Finding, Read, STEPS};
 
-use crate::{Process, Stop, factorium, failed, finding, scan};
+use crate::scan::{Stop, scan};
+use crate::{Process, factorium, failed, finding};
 
 /// A friction not yet reported, and the row it is kept as.
 struct New {
