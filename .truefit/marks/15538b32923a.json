@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**A live hook asking the agent why it read**: an install in every session, Claude Code only; later, if reports often cannot tell what was missing.",
+  "source": "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:21",
+  "why": "a considered option the ADR rejects, not behaviour frictionfit has"
+}

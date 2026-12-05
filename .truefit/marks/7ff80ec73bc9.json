@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "**One host**: it runs on mac-studio only, where the owner's work runs, reads that host's session records and files on that host's checkouts.",
+  "source": "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:6",
+  "why": "a behaviour frictionfit promises of itself that a run could break"
+}

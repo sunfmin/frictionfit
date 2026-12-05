@@ -6,3 +6,49 @@
 sources = ["docs/adr/*.md"]
 # nextest prints `<binary> <test>`; truefit matches a name after `::`.
 tests = "cargo nextest list --workspace --message-format oneline | sed 's/ /::/'"
+
+# ADR 0001's promises. frictionfit is still agent-cli's skeleton (an entry
+# store): no scanner, filer or report exists to test, so each is kept until a
+# date by which they should be built; past it each is an `unchecked-promise`
+# task, given its test then.
+[[promise]]
+name = "never-forbids-a-read"
+says = "reading source stays allowed"
+source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:5"
+kept = "frictionfit is still a skeleton: it reads no session records and installs nothing, so nothing yet could forbid or record a read"
+kept_until = "2027-03-05"
+
+[[promise]]
+name = "reads-only-this-host"
+says = "reads that host's session records and files on that host's checkouts"
+source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:6"
+kept = "frictionfit is still a skeleton: it reads no session records or checkouts yet"
+kept_until = "2027-03-05"
+
+[[promise]]
+name = "tools-are-checkouts-only"
+says = "**Tools**: only programs whose repository is a checkout on this host, by origin URL (`factorium checkout list`)."
+source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:8"
+kept = "frictionfit is still a skeleton: it finds no frictions and resolves no tools yet"
+kept_until = "2027-03-05"
+
+[[promise]]
+name = "keeps-only-scanned-records"
+says = "Which keys were filed is known only from the issues themselves; frictionfit keeps on its own only which session records it has scanned."
+source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:11"
+kept = "frictionfit is still a skeleton: its store holds the generated entries table, not yet the scanned records it is to keep alone"
+kept_until = "2027-03-05"
+
+[[promise]]
+name = "evidence-never-output-or-user"
+says = "never tool output or user messages"
+source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:12"
+kept = "frictionfit is still a skeleton: it gathers no evidence and files no reports yet"
+kept_until = "2027-03-05"
+
+[[promise]]
+name = "doctor-is-read-only"
+says = "`doctor` (read only: frictions of the last 30 days per tool, reports filed, reports open)"
+source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:14"
+kept = "frictionfit is still a skeleton: its doctor is the generated one, reading the entry store; the frictions doctor that must file nothing is not built yet"
+kept_until = "2027-03-05"
