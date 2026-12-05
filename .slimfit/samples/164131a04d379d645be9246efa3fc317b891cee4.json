@@ -1,0 +1,37 @@
+{
+  "tip": "164131a04d379d645be9246efa3fc317b891cee4",
+  "from": "cb984900a72c060018e14ae10f0b0d3f5c33b431",
+  "pool": 9,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:43:9: replace Excerpt::text -> &str with \"\"",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:48:9: replace Excerpt::chars -> usize with 1",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:38:9: replace Excerpt::kept -> Excerpt with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:48:9: replace Excerpt::chars -> usize with 0",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:23:9: replace Excerpt::of -> Excerpt with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:30:19: replace += with *= in Excerpt::of",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:30:19: replace += with -= in Excerpt::of",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
