@@ -12,6 +12,14 @@
   },
   "loosened": [],
   "kept": [],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "uncovered_lines",
+      "level": 164.0,
+      "reason": "The rise came with the tool's first features, doctor (frictions found in Claude Code session records: shell lexer, masking, records in core) and next --all (friction reports filed through factorium): prod_lines 500 -> 2438, tests 17 -> 39, and the uncovered share fell from 33/261 (12.6%) to 164/1692 (9.7%). Much of what is left runs only against the real factorium (service factorium.rs closures, doctor's host scan) or is lexer edge branches; the level is what the features cost, not a slide"
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 164,
