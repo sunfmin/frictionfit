@@ -7,8 +7,8 @@ The owner asked for it (Felix, 2026-12-05, control-center session): 「我觉得
 - **After the fact**: it scans session records; it installs no hook and refuses nothing. First Claude Code's (`~/.claude/projects/*.jsonl`); other engines later, behind a reader of their own.
 - **Tools**: only programs whose repository is a checkout on this host, by origin URL (`factorium checkout list`).
 - **Not a friction**: a session whose working directory is inside the tool's own repository or worktree.
-- **Grouping**: by friction key `<tool>:<file>`, mechanically: frictionfit calls no model. Which part of the help is missing is decided by the worker that takes the report, in the tool's repository.
-- **Filing**: on the first friction of a key. It files on the tool's checkout (`factorium issue add <tool>`), the body holding `friction-key: <tool>:<file>`; an open report with that key gets the new evidence as a comment; a key whose report is closed gets a new report naming the closed one. Which keys have reports is read from the issues alone; the store keeps what was scanned and which report took each friction.
+- **Grouping**: by tool, mechanically: frictionfit calls no model. A tool has at most one open report, its frictions grouped by session: an agent hunting one fact reads several files. Its worker decides, in the tool's repository, what the help lacks.
+- **Filing**: on a tool's checkout (`factorium issue add <tool>`), one `friction-key: <tool>:<file>` line per file; while open, new frictions go to it as a comment, else a new report names the last closed one. An open per-key report from before counts too. Which tools have reports is read from the issues alone; the store keeps what was scanned and which report took each friction.
 - **Evidence**: tool calls (secrets masked), the help commands run before them, and up to ~300 characters the agent wrote around them; never tool output or user messages.
 - **Start**: it scans sessions from its install on; `--since <date>` scans back by hand.
 - **Commands**: `init`, `next --all` (scan and file), `doctor` (read only: frictions of the last 30 days per tool, reports filed, reports open), `help`.

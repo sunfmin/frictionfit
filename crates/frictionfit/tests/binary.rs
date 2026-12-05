@@ -3,6 +3,7 @@
 //! the stand-in for factorium (`tests/fakes/factorium`, its checkouts and
 //! issues kept in the world's directory).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -557,7 +558,7 @@ fn plan(answer: &Value) -> Value {
 }
 
 #[test]
-fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidence() {
+fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
     let world = both("next");
     // A dry run files nothing, keeps nothing, and answers the plan the run
     // after it carries out.
@@ -582,7 +583,7 @@ fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidenc
         "{answer}"
     );
     let runtime = "agent-xcode:swift/AgentXcodeRuntime/Sources/AgentXcodeRenderTesting";
-    let filed: Vec<(&str, &str, u64)> = answer["filed"]
+    let filed: Vec<(&str, BTreeSet<&str>, u64)> = answer["filed"]
         .as_array()
         .unwrap()
         .iter()
@@ -590,7 +591,12 @@ fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidenc
             assert_eq!(report["before"], Value::Null, "{report}");
             (
                 report["tool"].as_str().unwrap(),
-                report["key"].as_str().unwrap(),
+                report["keys"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|key| key.as_str().unwrap())
+                    .collect(),
                 report["frictions"].as_u64().unwrap(),
             )
         })
@@ -598,32 +604,34 @@ fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidenc
     assert_eq!(
         filed,
         vec![
-            ("agent-xcode", "agent-xcode:.", 2),
-            ("agent-xcode", runtime, 1),
-            ("slimfit", "slimfit:.", 2),
-            ("slimfit", "slimfit:src/keep.rs", 1),
+            ("agent-xcode", BTreeSet::from(["agent-xcode:.", runtime]), 3),
+            (
+                "slimfit",
+                BTreeSet::from(["slimfit:.", "slimfit:src/keep.rs"]),
+                3
+            ),
         ],
         "{answer}"
     );
     assert_eq!(answer["commented"], json!([]), "{answer}");
     let agent_xcode = world.issues("agent-xcode");
     let slimfit = world.issues("slimfit");
-    assert_eq!((agent_xcode.len(), slimfit.len()), (2, 2));
-    for (issue, key) in agent_xcode
-        .iter()
-        .chain(&slimfit)
-        .zip(filed.iter().map(|f| f.1))
-    {
+    assert_eq!((agent_xcode.len(), slimfit.len()), (1, 1));
+    for (issue, (tool, keys, _)) in agent_xcode.iter().chain(&slimfit).zip(&filed) {
         let body = issue["body"].as_str().unwrap();
-        assert!(
-            body.lines()
-                .any(|line| line == format!("friction-key: {key}")),
-            "{body}"
+        let lines: BTreeSet<&str> = body
+            .lines()
+            .filter_map(|line| line.strip_prefix("friction-key: "))
+            .collect();
+        assert_eq!(&lines, keys, "{body}");
+        assert_eq!(
+            issue["title"],
+            format!("friction report {tool}: agents read 2 files for what the help should say"),
+            "{issue}"
         );
-        assert!(issue["title"].as_str().unwrap().contains(key), "{issue}");
         assert!(body.contains("## What to do"), "{body}");
     }
-    let runtime_body = agent_xcode[1]["body"].as_str().unwrap();
+    let runtime_body = agent_xcode[0]["body"].as_str().unwrap();
     assert!(
         runtime_body.contains("gh api \"repos/sunfmin/agent-xcode/contents/"),
         "{runtime_body}"
@@ -634,11 +642,8 @@ fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidenc
             "{runtime_body}"
         );
     }
-    let keep_body = slimfit[1]["body"].as_str().unwrap();
-    assert!(
-        keep_body.contains("`src/keep.rs` of slimfit"),
-        "{keep_body}"
-    );
+    let keep_body = slimfit[0]["body"].as_str().unwrap();
+    assert!(keep_body.contains("`src/keep.rs`"), "{keep_body}");
     assert!(
         keep_body.contains("> slimfit's `keep` won't record a Swift test"),
         "{keep_body}"
@@ -653,13 +658,17 @@ fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidenc
         (json!([]), json!([])),
         "{again}"
     );
-    assert_eq!(world.issues("slimfit").len(), 2);
-    assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
+    assert_eq!(world.issues("slimfit").len(), 1);
+    assert_eq!(world.issues("slimfit")[0]["comments"], json!([]));
     // The dry run of a comment answers it too, adding none.
-    keep_read(&world, "s-dry", 10);
+    reads(&world, "s-dry", 10, &["src/keep.rs"]);
     let dry = next(&world, &["--dry-run"]);
-    assert_eq!(dry["commented"][0]["key"], "slimfit:src/keep.rs", "{dry}");
-    assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
+    assert_eq!(
+        dry["commented"][0]["keys"],
+        json!(["slimfit:src/keep.rs"]),
+        "{dry}"
+    );
+    assert_eq!(world.issues("slimfit")[0]["comments"], json!([]));
     assert_eq!(plan(&dry), plan(&next(&world, &[])));
     // doctor answers each tool's reports, read from its issues.
     world.factorium(&["issue", "close", "slimfit", "1"]);
@@ -673,60 +682,149 @@ fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidenc
     assert_eq!(
         reports,
         vec![
-            ("agent-xcode", json!({ "filed": 2, "open": 2 })),
-            ("slimfit", json!({ "filed": 2, "open": 1 })),
+            ("agent-xcode", json!({ "filed": 1, "open": 1 })),
+            ("slimfit", json!({ "filed": 1, "open": 0 })),
         ],
         "{doctor}"
     );
 }
 
-/// A friction of slimfit's src/keep.rs, in a session of its own, read
-/// tomorrow at `hour`.
-fn keep_read(world: &World, session: &str, hour: u32) {
-    let at = format!("{}T{hour:02}:00:00.000Z", date(1));
-    let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": session, "timestamp": at,
-        "message": { "role": "assistant", "content": [
-            { "type": "tool_use", "id": "t9", "name": "Read", "input": {
-                "file_path": world.home().join("Developments/slimfit/src/keep.rs") } } ] } });
-    world.write_record(&format!("{session}.jsonl"), &format!("{line}\n"));
+/// A session of its own, read tomorrow from `hour` on, that reads each of
+/// `files` of slimfit's clone in turn, a `Read` a minute.
+fn reads(world: &World, session: &str, hour: u32, files: &[&str]) {
+    let clone = world.home().join("Developments/slimfit");
+    let mut text = String::new();
+    for (minute, file) in files.iter().enumerate() {
+        let path = clone.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if !path.exists() {
+            std::fs::write(&path, "fn f() {}\n").unwrap();
+        }
+        let at = format!("{}T{hour:02}:{minute:02}:00.000Z", date(1));
+        let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": session, "timestamp": at,
+            "message": { "role": "assistant", "content": [
+                { "type": "tool_use", "id": format!("t{minute}"), "name": "Read", "input": {
+                    "file_path": path } } ] } });
+        text.push_str(&format!("{line}\n"));
+    }
+    world.write_record(&format!("{session}.jsonl"), &text);
+}
+
+/// The `friction-key:` lines of `text`, in order.
+fn key_lines(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|line| line.starts_with("friction-key: "))
+        .collect()
+}
+
+/// A world begun now, slimfit and agent-xcode its tools, and no record yet.
+fn bare(test: &str) -> World {
+    let world = World::new(test);
+    world.tools();
+    let (started, code) = world.run(&["init"]);
+    assert_eq!(code, 0, "{started}");
+    world
 }
 
 #[test]
-fn a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_report_naming_it() {
-    let world = begun("comment", "slimfit-keep-source.jsonl");
-    next(&world, &[]);
-    let keep = world.issues("slimfit")[1]["number"].as_u64().unwrap();
-    keep_read(&world, "s-open", 10);
+fn a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it()
+{
+    let world = bare("comment");
+    // One session reads 3 files of slimfit: 1 report, 3 key lines, its
+    // calls in order.
+    reads(&world, "s-one", 9, &["src/b.rs", "src", "src/a.rs"]);
+    let answer = next(&world, &[]);
+    assert_eq!(answer["commented"], json!([]), "{answer}");
+    assert_eq!(answer["filed"].as_array().unwrap().len(), 1, "{answer}");
+    let issues = world.issues("slimfit");
+    assert_eq!(issues.len(), 1);
+    let report = issues[0]["number"].as_u64().unwrap();
+    let body = issues[0]["body"].as_str().unwrap();
+    assert_eq!(
+        key_lines(body),
+        [
+            "friction-key: slimfit:src/b.rs",
+            "friction-key: slimfit:src",
+            "friction-key: slimfit:src/a.rs"
+        ],
+        "{body}"
+    );
+    let calls = ["src/b.rs\n", "src\n", "src/a.rs\n"]
+        .map(|file| body.find(&format!("slimfit/{file}")).unwrap());
+    assert!(calls[0] < calls[1] && calls[1] < calls[2], "{body}");
+    // A second session reads 2 other files while it is open: no report, 1
+    // comment with both.
+    reads(&world, "s-two", 10, &["src/keep.rs", "Cargo.toml"]);
     let answer = next(&world, &[]);
     assert_eq!(answer["filed"], json!([]), "{answer}");
     assert_eq!(
         answer["commented"],
-        json!([{ "tool": "slimfit", "key": "slimfit:src/keep.rs", "issue": keep, "frictions": 1 }]),
+        json!([{ "tool": "slimfit", "keys": ["slimfit:src/keep.rs", "slimfit:Cargo.toml"],
+                 "issue": report, "frictions": 2 }]),
         "{answer}"
     );
     let issues = world.issues("slimfit");
-    assert_eq!(issues.len(), 2);
-    let comment = issues[1]["comments"][0]["text"].as_str().unwrap();
-    assert!(comment.contains("Session s-open"), "{comment}");
-    assert!(comment.contains("Read "), "{comment}");
-    // Its report closed, the key's next friction is a new report naming it.
-    world.factorium(&["issue", "close", "slimfit", &keep.to_string()]);
-    keep_read(&world, "s-closed", 11);
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0]["comments"].as_array().unwrap().len(), 1);
+    let comment = issues[0]["comments"][0]["text"].as_str().unwrap();
+    assert!(comment.contains("Session s-two"), "{comment}");
+    assert_eq!(
+        key_lines(comment),
+        [
+            "friction-key: slimfit:src/keep.rs",
+            "friction-key: slimfit:Cargo.toml"
+        ],
+        "{comment}"
+    );
+    // Nothing new: nothing filed, nothing commented.
+    let again = next(&world, &[]);
+    assert_eq!(
+        (again["filed"].clone(), again["commented"].clone()),
+        (json!([]), json!([])),
+        "{again}"
+    );
+    // Its report closed, the tool's next friction is a new report naming it.
+    world.factorium(&["issue", "close", "slimfit", &report.to_string()]);
+    reads(&world, "s-closed", 11, &["src/keep.rs"]);
     let answer = next(&world, &[]);
     assert_eq!(answer["commented"], json!([]), "{answer}");
-    assert_eq!(answer["filed"][0]["key"], "slimfit:src/keep.rs", "{answer}");
-    assert_eq!(answer["filed"][0]["before"], keep, "{answer}");
+    assert_eq!(answer["filed"][0]["before"], report, "{answer}");
     let issues = world.issues("slimfit");
-    assert_eq!(issues.len(), 3);
-    let body = issues[2]["body"].as_str().unwrap();
+    assert_eq!(issues.len(), 2);
+    let body = issues[1]["body"].as_str().unwrap();
     assert!(
         body.contains(&format!(
-            "Reported before as slimfit#{keep}; the help it added was not enough."
+            "Reported before as slimfit#{report}; the help it added was not enough."
         )),
         "{body}"
     );
     assert!(body.contains("Session s-closed"), "{body}");
-    assert!(!body.contains("Session s-open"), "{body}");
+    assert!(!body.contains("Session s-two"), "{body}");
+}
+
+#[test]
+fn an_old_per_key_report_still_open_takes_the_tool_s_new_frictions_as_a_comment() {
+    let world = bare("old");
+    // A report filed per key, as frictionfit filed them before.
+    let body = world.0.join("old-body.txt");
+    std::fs::write(
+        &body,
+        "Agents read `src/keep.rs`.\n\nfriction-key: slimfit:src/keep.rs\n",
+    )
+    .unwrap();
+    world.factorium(&[
+        "issue",
+        "add",
+        "slimfit",
+        "friction report slimfit:src/keep.rs: agents read it for what the help should say",
+        "--body-file",
+        body.to_str().unwrap(),
+    ]);
+    reads(&world, "s-new", 9, &["src", "src/a.rs"]);
+    let answer = next(&world, &[]);
+    assert_eq!(answer["filed"], json!([]), "{answer}");
+    assert_eq!(answer["commented"][0]["issue"], 1, "{answer}");
+    assert_eq!(world.issues("slimfit").len(), 1);
 }
 
 #[test]

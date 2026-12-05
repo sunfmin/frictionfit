@@ -176,59 +176,107 @@ fn a_look_that_shows_nothing_of_the_source_reads_nothing() {
 }
 
 #[test]
-fn a_report_is_known_by_its_body_s_key_line_alone() {
-    use frictionfit_core::report::key_in;
-    let body = "Agents read `src/keep.rs`.\n\nfriction-key: slimfit:src/keep.rs\n";
-    assert_eq!(key_in(body), Some(String::from("slimfit:src/keep.rs")));
-    assert_eq!(key_in("mentions friction-key: x inline\n"), None);
-    assert_eq!(key_in("friction-key: \n"), None);
+fn a_tool_s_report_is_known_by_its_title_and_a_key_line_of_the_tool() {
+    use frictionfit_core::report::{keys_in, of_tool};
+    let body =
+        "Agents read 2 files.\n\nfriction-key: slimfit:src/keep.rs\nfriction-key: slimfit:.\n";
+    assert_eq!(keys_in(body), ["slimfit:src/keep.rs", "slimfit:."]);
+    assert_eq!(
+        keys_in("mentions friction-key: x inline\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(keys_in("friction-key: \n"), Vec::<String>::new());
+    let title = "friction report slimfit: agents read 2 files for what the help should say";
+    assert!(of_tool("slimfit", title, body));
+    // One filed per key before is the tool's report too.
+    let old = "friction report slimfit:src/keep.rs: agents read it for what the help should say";
+    assert!(of_tool(
+        "slimfit",
+        old,
+        "friction-key: slimfit:src/keep.rs\n"
+    ));
+    // Another tool's key, or no key, is not.
+    assert!(!of_tool("slim", title, body));
+    assert!(!of_tool("slimfit", title, "friction-key: other:x\n"));
+    assert!(!of_tool("slimfit", "an issue", body));
 }
 
 #[test]
-fn a_key_s_open_report_takes_a_comment_else_a_report_names_its_last_closed_one() {
+fn a_tool_s_open_report_takes_a_comment_else_a_report_names_its_last_closed_one() {
     use frictionfit_core::report::{Act, Report, act};
-    let report = |number, key: &str, open| Report {
-        number,
-        key: key.to_owned(),
-        open,
-    };
-    let key = "slimfit:src/keep.rs";
-    assert_eq!(act(key, &[]), Act::File { before: None });
-    let closed = [
-        report(3, key, false),
-        report(7, key, false),
-        report(9, "slimfit:.", true),
-    ];
-    assert_eq!(act(key, &closed), Act::File { before: Some(7) });
-    let open = [
-        report(3, key, true),
-        report(7, key, false),
-        report(5, key, true),
-    ];
-    assert_eq!(act(key, &open), Act::Comment { issue: 5 });
+    let report = |number, open| Report { number, open };
+    assert_eq!(act(&[]), Act::File { before: None });
+    let closed = [report(3, false), report(7, false)];
+    assert_eq!(act(&closed), Act::File { before: Some(7) });
+    // Old per-key reports still open: the newest takes the comment.
+    let open = [report(3, true), report(7, false), report(5, true)];
+    assert_eq!(act(&open), Act::Comment { issue: 5 });
 }
 
 #[test]
-fn a_report_counts_its_frictions_and_their_sessions_in_number() {
+fn a_report_holds_every_file_s_key_line_and_its_evidence_by_session() {
     use frictionfit_core::record::{Evidence, Friction};
-    use frictionfit_core::report::{body, comment};
-    let friction = |session: &str| Friction {
+    use frictionfit_core::report::{body, comment, title};
+    let friction = |session: &str, file: &str, at: &str| Friction {
         tool: String::from("slimfit"),
-        file: String::from("src/keep.rs"),
+        file: file.to_owned(),
         session: session.to_owned(),
-        at: String::from("2026-12-01T00:00:00Z"),
+        at: format!("2026-12-01T00:00:0{at}Z"),
         evidence: Evidence {
-            calls: vec![String::from("cat src/keep.rs")],
-            helps: vec![],
-            text: None,
+            calls: vec![format!("cat {file}")],
+            helps: vec![String::from("slimfit --help")],
+            text: Some(String::from("looking for keep")),
         },
     };
-    let (a, b, c) = (friction("s1"), friction("s1"), friction("s2"));
-    let one = body("slimfit", "src/keep.rs", &[&a], None);
-    assert!(one.contains(": 1 friction in 1 session.\n"), "{one}");
-    let more = comment(&[&a, &b, &c]);
+    let (a, b, c) = (
+        friction("s1", "src", "1"),
+        friction("s2", "src/keep.rs", "2"),
+        friction("s1", "src/keep.rs", "3"),
+    );
+    let one = body("slimfit", &[&a, &b, &c], None);
     assert!(
-        more.starts_with("More frictions of this key: 3 frictions in 2 sessions.\n"),
+        one.starts_with("Agents read 2 files of `slimfit`'s repository to learn what its help should have said: 3 frictions in 2 sessions.\n"),
+        "{one}"
+    );
+    let keys: Vec<&str> = one
+        .lines()
+        .filter(|line| line.starts_with("friction-key: "))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "friction-key: slimfit:src",
+            "friction-key: slimfit:src/keep.rs"
+        ]
+    );
+    // s1 first, its two calls in order, then s2; each session's help once.
+    let s1 = one.find("### Session s1").unwrap();
+    let s2 = one.find("### Session s2").unwrap();
+    assert!(s1 < s2, "{one}");
+    assert!(
+        one[s1..s2].contains("```text\ncat src\ncat src/keep.rs\n```"),
+        "{one}"
+    );
+    assert_eq!(one[s1..s2].matches("`slimfit --help`").count(), 1, "{one}");
+    assert_eq!(
+        one[s1..s2].matches("> looking for keep").count(),
+        1,
+        "{one}"
+    );
+    assert_eq!(
+        title("slimfit", 2),
+        "friction report slimfit: agents read 2 files for what the help should say"
+    );
+    assert_eq!(
+        title("slimfit", 1),
+        "friction report slimfit: agents read 1 file for what the help should say"
+    );
+    let more = comment("slimfit", &[&a, &c]);
+    assert!(
+        more.starts_with(
+            "More frictions of `slimfit`: 2 frictions in 1 session, reading 2 files.\n"
+        ),
         "{more}"
     );
+    assert!(more.ends_with("friction-key: slimfit:src\nfriction-key: slimfit:src/keep.rs\n"));
 }
