@@ -6,7 +6,10 @@
 
 ```sh
 brew install sunfmin/tap/frictionfit
+frictionfit init
 ```
+
+A host starts it with these two, once: `init` keeps the time it began, and scans start from then. On mac-studio its checkout's `[idle]` in [factorium.toml](factorium.toml) then runs `frictionfit next --all` daily, after the fits' tasks.
 
 ## Use
 

@@ -22,8 +22,10 @@ formula = "sunfmin/tap/frictionfit"
 limit = 2700
 
 # What finds debt, not regressions: each fit files its tasks as issues here,
-# and agent-cli the tool's drift from the rules.
+# agent-cli the tool's drift from the rules. Then the installed frictionfit
+# (its [cut], begun once on this host by `frictionfit init`) files the agents'
+# reads of tools' source on this host, as docs/adr/0001 says.
 [idle]
-tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && agent-cli next --all"
+tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && agent-cli next --all && frictionfit --version && frictionfit next --all"
 every = 86400
 limit = 3600
