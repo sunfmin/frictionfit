@@ -1,0 +1,10 @@
+{
+  "tree": "d4293aec019788665c4405bccc29f76b49a95a6a+05aa6c7ad8c66870",
+  "lines": 442,
+  "serves": "frictionfit#2",
+  "considered": "the doctor scan (reused whole by next), the existing tools() lookup (moved into the factorium seam, not copied), record::Friction/Evidence (reused as the report's evidence); the rest is new: report text and decision (core), the factorium calls, the filing loop and its store table",
+  "reviewer": "codex:01a244c7-f4c3-7a43-94f3-a9a02632cfd4:default",
+  "author": "claude-code:c82494af-51ce-54d1-a9b5-26d97167fd52:opus",
+  "cut": "In crates/frictionfit-core/src/report.rs, select the winning report with a single filtered max_by_key on (open, number), delete later, collect session IDs into a set, and join help commands with backtick delimiters; in crates/frictionfit-service/src/next.rs, have both action branches return the optional issue number to persist and use one shared guard for dry runs, and pass borrowed frictions to the report renderers instead of cloning their evidence; in crates/frictionfit-service/src/factorium.rs, reuse the command label built in run for failure messages and delete args_head, keeping arguments such as report titles and comment text out of the label.",
+  "answer": "made every cut: act picks the max of (open, number) in one pass (a loop, which Flux checks as plainly as max_by_key) and later is gone; sessions are a BTreeSet; helps are joined; both branches return the issue to keep behind one dry-run guard; renderers take &[&Friction]; run's label is its first two words and args_head is gone. 463 -> 442 lines"
+}

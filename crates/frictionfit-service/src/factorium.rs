@@ -26,7 +26,8 @@ const FIX: &str = "run frictionfit on the host factorium runs, factorium on its 
 /// What `factorium args` answered, read as JSON, `stdin` given it: why not,
 /// as a sentence, when it does not run, refuses or answers no JSON.
 fn run(args: &[&str], stdin: Option<&str>) -> Result<Value, String> {
-    let shown = format!("{PROGRAM} {}", args.join(" "));
+    // Its first two words: never a title or a comment's text.
+    let shown = format!("{PROGRAM} {}", args[..args.len().min(2)].join(" "));
     let mut child = Command::new(PROGRAM)
         .args(args)
         .stdin(if stdin.is_some() {
@@ -49,16 +50,10 @@ fn run(args: &[&str], stdin: Option<&str>) -> Result<Value, String> {
         // What it said, on whichever stream it said it.
         let said = [&output.stderr, &output.stdout].map(|said| String::from_utf8_lossy(said));
         let said = format!("{} {}", said[0].trim(), said[1].trim());
-        return Err(format!("{} failed: {}", args_head(args), said.trim()));
+        return Err(format!("{shown} failed: {}", said.trim()));
     }
     serde_json::from_slice(&output.stdout)
         .map_err(|error| format!("{shown} answered no JSON: {error}"))
-}
-
-/// A call's first two words, as a message names it: `factorium issue add`.
-fn args_head(args: &[&str]) -> String {
-    let head: Vec<&str> = args.iter().take(2).copied().collect();
-    format!("{PROGRAM} {}", head.join(" "))
 }
 
 /// A failed call, as a finding.

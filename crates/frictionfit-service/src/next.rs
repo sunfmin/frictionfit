@@ -93,14 +93,17 @@ impl Plan<'_> {
         reports: &[Report],
     ) -> Result<(), Refusal> {
         let key = report::key(tool, file);
-        let frictions: Vec<Friction> = news.iter().map(|new| new.friction.clone()).collect();
+        let frictions: Vec<&Friction> = news.iter().map(|new| &new.friction).collect();
         let count = frictions.len() as u64;
-        let issue = match report::act(&key, reports) {
+        let dry = self.dry_run;
+        // The issue that now holds them: none in a dry run.
+        let held = match report::act(&key, reports) {
             Act::Comment { issue } => {
-                if !self.dry_run
-                    && let Err(why) = factorium::comment(tool, issue, &report::comment(&frictions))
-                {
-                    self.findings.push(factorium::finding(why));
+                let done = dry
+                    || factorium::comment(tool, issue, &report::comment(&frictions))
+                        .map_err(|why| self.findings.push(factorium::finding(why)))
+                        .is_ok();
+                if !done {
                     return Ok(());
                 }
                 self.commented.push(Commented {
@@ -109,10 +112,10 @@ impl Plan<'_> {
                     issue,
                     frictions: count,
                 });
-                issue
+                (!dry).then_some(issue)
             }
             Act::File { before } => {
-                let number = if self.dry_run {
+                let issue = if dry {
                     None
                 } else {
                     let body = report::body(tool, file, &frictions, before);
@@ -129,17 +132,14 @@ impl Plan<'_> {
                     key,
                     frictions: count,
                     before,
-                    issue: number,
+                    issue,
                 });
-                let Some(number) = number else {
-                    return Ok(());
-                };
-                number
+                issue
             }
         };
-        if self.dry_run {
+        let Some(issue) = held else {
             return Ok(());
-        }
+        };
         let transaction = self.store.connection().transaction().map_err(failed)?;
         for new in news {
             transaction

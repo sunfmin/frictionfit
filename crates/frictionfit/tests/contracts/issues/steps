@@ -1,8 +1,8 @@
 checkout	add	tool	tool
 checkout	list
 issue	list	tool	--closed
-issue	add	tool	friction report tool:src/a.rs: agents read it for what the help should say	--body-file	-	<body.md
-issue	add	nope	friction report nope:x	--body-file	-	<body.md
+issue	add	tool	friction report tool:src/a.rs: agents read it for what the help should say	--body-file	-	<body.txt
+issue	add	nope	friction report nope:x	--body-file	-	<body.txt
 issue	show	tool	1
 issue	comment	tool	1	More frictions of this key.
 issue	close	tool	1	--reason	its help holds it

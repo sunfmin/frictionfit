@@ -3,6 +3,8 @@
 //! is known again, by the `friction-key:` line of its body (ADR 0001,
 //! Filing). Which keys have reports is read from the issues alone.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::record::Friction;
@@ -60,36 +62,27 @@ pub enum Act {
 /// comment on its open report (the last one, if several are), else a new
 /// report naming the last closed one.
 pub fn act(key: &str, reports: &[Report]) -> Act {
-    let mut open: Option<u64> = None;
-    let mut closed: Option<u64> = None;
+    // The key's report that is open before closed, then the last: any
+    // report is past none.
+    let mut best: Option<(bool, u64)> = None;
     for report in reports {
-        if report.key != key {
-            continue;
-        }
-        if report.open {
-            open = later(open, report.number);
-        } else {
-            closed = later(closed, report.number);
+        if report.key == key && best < Some((report.open, report.number)) {
+            best = Some((report.open, report.number));
         }
     }
-    match open {
-        Some(issue) => Act::Comment { issue },
-        None => Act::File { before: closed },
-    }
-}
-
-/// The later of `last` and `number`.
-fn later(last: Option<u64>, number: u64) -> Option<u64> {
-    match last {
-        Some(last) if last > number => Some(last),
-        _ => Some(number),
+    match best {
+        Some((true, issue)) => Act::Comment { issue },
+        Some((false, closed)) => Act::File {
+            before: Some(closed),
+        },
+        None => Act::File { before: None },
     }
 }
 
 /// The body of a new report of `tool`'s `file`: what agents read, what to
 /// do, each friction's evidence, and its `friction-key:` line; `before`,
 /// the closed report it follows.
-pub fn body(tool: &str, file: &str, frictions: &[Friction], before: Option<u64>) -> String {
+pub fn body(tool: &str, file: &str, frictions: &[&Friction], before: Option<u64>) -> String {
     let shown = if file == "." {
         format!("the repository of {tool} (its file list or its root)")
     } else {
@@ -113,7 +106,7 @@ pub fn body(tool: &str, file: &str, frictions: &[Friction], before: Option<u64>)
 }
 
 /// A comment adding `frictions` to the open report of their key.
-pub fn comment(frictions: &[Friction]) -> String {
+pub fn comment(frictions: &[&Friction]) -> String {
     format!(
         "More frictions of this key: {}.\n{}",
         counted(frictions),
@@ -122,13 +115,8 @@ pub fn comment(frictions: &[Friction]) -> String {
 }
 
 /// How many frictions, in how many sessions.
-fn counted(frictions: &[Friction]) -> String {
-    let mut sessions: Vec<&str> = Vec::new();
-    for friction in frictions {
-        if !sessions.contains(&friction.session.as_str()) {
-            sessions.push(&friction.session);
-        }
-    }
+fn counted(frictions: &[&Friction]) -> String {
+    let sessions: BTreeSet<&str> = frictions.iter().map(|f| f.session.as_str()).collect();
     format!(
         "{} {} in {} {}",
         frictions.len(),
@@ -144,7 +132,7 @@ fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
 
 /// Each friction's evidence: its session and time, its tool calls, the
 /// help run before them, and what the agent wrote.
-fn evidence(frictions: &[Friction]) -> String {
+fn evidence(frictions: &[&Friction]) -> String {
     let mut shown = String::new();
     for friction in frictions {
         shown.push_str(&format!(
@@ -159,16 +147,13 @@ fn evidence(frictions: &[Friction]) -> String {
         if friction.evidence.helps.is_empty() {
             shown.push_str("none");
         } else {
-            let mut first = true;
-            for help in &friction.evidence.helps {
-                if !first {
-                    shown.push_str(", ");
-                }
-                first = false;
-                shown.push('`');
-                shown.push_str(help);
-                shown.push('`');
-            }
+            let helps: Vec<String> = friction
+                .evidence
+                .helps
+                .iter()
+                .map(|h| format!("`{h}`"))
+                .collect();
+            shown.push_str(&helps.join(", "));
         }
         shown.push('\n');
         if let Some(text) = &friction.evidence.text {
