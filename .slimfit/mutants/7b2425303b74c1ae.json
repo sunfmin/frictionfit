@@ -1,0 +1,27 @@
+{
+  "tree": "c5db4a3d117753bee9dbeb911d76a98c24b31b54+ecd868ebdd205891",
+  "picker": "codex:01a244d7-0db5-78b1-9cca-b2693f7909d0:default",
+  "author": "claude-code:2e80755e-0cd6-50c5-9710-b6acc7b4f77c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/report.rs:119:5: replace counted -> String with String::new()",
+        "why": "The tests check friction counts in the CLI response and evidence in the issue text, leaving the rendered friction and distinct-session totals unchecked.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:130:10: replace == with != in plural",
+        "why": "The fixtures cover both one and multiple frictions, but no assertion checks whether the report uses the correct singular and plural forms.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit/tests/binary.rs:485: db_export_answers_the_store_migrated"
+    ]
+  },
+  "added_lines": 511
+}

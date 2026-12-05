@@ -1,0 +1,33 @@
+{
+  "tip": "c5db4a3d117753bee9dbeb911d76a98c24b31b54",
+  "from": "e4ea4d48756d4ced23a96ac13dacbbde80e6d245",
+  "pool": 62,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:61:5: replace finding -> Finding with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:86:5: replace body -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:140:63: replace != with == in reports",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:136:5: replace evidence -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:130:5: replace plural -> &'a str with \"\"",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:30:16: delete ! in key_in",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

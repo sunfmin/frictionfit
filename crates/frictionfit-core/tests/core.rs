@@ -188,3 +188,28 @@ fn a_key_s_open_report_takes_a_comment_else_a_report_names_its_last_closed_one()
     ];
     assert_eq!(act(key, &open), Act::Comment { issue: 5 });
 }
+
+#[test]
+fn a_report_counts_its_frictions_and_their_sessions_in_number() {
+    use frictionfit_core::record::{Evidence, Friction};
+    use frictionfit_core::report::{body, comment};
+    let friction = |session: &str| Friction {
+        tool: String::from("slimfit"),
+        file: String::from("src/keep.rs"),
+        session: session.to_owned(),
+        at: String::from("2026-12-01T00:00:00Z"),
+        evidence: Evidence {
+            calls: vec![String::from("cat src/keep.rs")],
+            helps: vec![],
+            text: None,
+        },
+    };
+    let (a, b, c) = (friction("s1"), friction("s1"), friction("s2"));
+    let one = body("slimfit", "src/keep.rs", &[&a], None);
+    assert!(one.contains(": 1 friction in 1 session.\n"), "{one}");
+    let more = comment(&[&a, &b, &c]);
+    assert!(
+        more.starts_with("More frictions of this key: 3 frictions in 2 sessions.\n"),
+        "{more}"
+    );
+}
