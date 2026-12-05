@@ -155,3 +155,36 @@ fn a_look_that_shows_nothing_of_the_source_reads_nothing() {
     let shown = "ls ~/r 2>/dev/null | head; cat a >&2";
     assert_eq!(reads(shown, "/w", "/h").local, ["/h/r", "/w/a"]);
 }
+
+#[test]
+fn a_report_is_known_by_its_body_s_key_line_alone() {
+    use frictionfit_core::report::key_in;
+    let body = "Agents read `src/keep.rs`.\n\nfriction-key: slimfit:src/keep.rs\n";
+    assert_eq!(key_in(body), Some(String::from("slimfit:src/keep.rs")));
+    assert_eq!(key_in("mentions friction-key: x inline\n"), None);
+    assert_eq!(key_in("friction-key: \n"), None);
+}
+
+#[test]
+fn a_key_s_open_report_takes_a_comment_else_a_report_names_its_last_closed_one() {
+    use frictionfit_core::report::{Act, Report, act};
+    let report = |number, key: &str, open| Report {
+        number,
+        key: key.to_owned(),
+        open,
+    };
+    let key = "slimfit:src/keep.rs";
+    assert_eq!(act(key, &[]), Act::File { before: None });
+    let closed = [
+        report(3, key, false),
+        report(7, key, false),
+        report(9, "slimfit:.", true),
+    ];
+    assert_eq!(act(key, &closed), Act::File { before: Some(7) });
+    let open = [
+        report(3, key, true),
+        report(7, key, false),
+        report(5, key, true),
+    ];
+    assert_eq!(act(key, &open), Act::Comment { issue: 5 });
+}

@@ -40,7 +40,7 @@ const VERSION: &str = match option_env!("FRICTIONFIT_RELEASE") {
 ///
 /// {table:runtime_refusal}
 ///
-/// Run `frictionfit <command> --help` before a command's first run; start with `frictionfit init`, then `frictionfit doctor`.
+/// Run `frictionfit <command> --help` before a command's first run; start with `frictionfit init`, then `frictionfit doctor`; `frictionfit next --all` files what it found.
 #[derive(Parser)]
 #[command(name = "frictionfit", version = VERSION)]
 #[command(verbatim_doc_comment, disable_help_subcommand = true)]
@@ -75,12 +75,27 @@ enum Command {
     ///
     /// It answers `{"findings": [{"finding": "…", "fix": "…"}], "read": {"records": <n>, "lines": <n>}, "tools": [{"tool": "<name>", "frictions": <n>, "sessions": <n>, "keys": [{"key": "<tool>:<file>", "frictions": <n>, "sessions": <n>}]}]}`, and exits 0 either way: `read` the records it opened and the lines new to it, `tools` the tools with a friction in the last 30 days, the most-read key first. Each friction's evidence is in the store: `frictionfit db export`, the table `friction`.
     ///
+    /// Each tool in `tools` answers too `"reports": {"filed": <n>, "open": <n>}`: the friction reports `next --all` filed on its checkout and how many of them are still open, read from its issues (`factorium issue list <tool> --closed`, `factorium issue show`). doctor files nothing.
+    ///
     /// A finding stops the scan, the frictions already kept still answered: frictionfit not begun (`frictionfit init`), factorium not on the PATH, a checkout with no origin, no session records.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Doctor {
         /// Scans back by hand: every record from its first line, the frictions from this date (`YYYY-MM-DD`) or time (`YYYY-MM-DDThh:mm:ssZ`, UTC) on; else from where the last scan stopped, the frictions from `init`'s time on.
         #[arg(long, verbatim_doc_comment)]
         since: Option<String>,
+    },
+    /// Scans as `doctor` does, then files each friction key's new frictions as a friction report on the tool's checkout.
+    ///
+    /// For each friction key (`<tool>:<file>`) with frictions no report holds yet, it reads the tool's issues (`factorium issue list <tool> --closed`, then `factorium issue show <tool> <n>` of each whose title begins `friction report `): a report is an issue whose body holds the line `friction-key: <tool>:<file>`. With one open, it adds the new frictions' evidence to it as a comment (`factorium issue comment`). With none open, it files a report (`factorium issue add <tool> "friction report <key>: …" --body-file -`): which file agents read, each friction's evidence (session, time, tool calls, the help run before them, what the agent wrote), what to do (put what the agents needed into the tool's help, then close it), and the `friction-key:` line; a key whose reports are all closed gets one that names the last ("reported before as <tool>#<n>"). The store keeps which frictions went into which issue (`db export`, the table `reported`), so a second run files and comments nothing again; which keys have reports is read from the issues every run.
+    ///
+    /// It answers `{"findings": […], "read": {…}, "filed": [{"tool", "key", "frictions": <n>, "before": <n or null>, "issue": <n>}], "commented": [{"tool", "key", "issue": <n>, "frictions": <n>}]}` and exits 0 either way. A finding (as doctor's, or factorium refusing a call) stops only its tool's or key's filing; what it did not file it files on the next run. With `--dry-run` it scans, keeps what the scan found, and answers the same plan, `issue` null for a report it would file, filing and commenting nothing.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Next {
+        /// Every tool's friction keys: the only scope `next` takes, so it is refused without `--all`.
+        #[command(flatten)]
+        all: agent_help::All,
+        #[command(flatten)]
+        dry_run: agent_help::DryRun,
     },
     /// Works with the store.
     #[command(
@@ -104,7 +119,7 @@ enum Command {
 enum DbCommand {
     /// Answers the whole store as JSON.
     ///
-    /// It answers `{"version": <n>, "tables": {"<table>": [{"<column>": <value>, …}, …]}}`: `started` (when `init` ran), `scanned` (each record, the lines and bytes read), `friction` (each friction: `record`, `line`, `tool`, `file`, `session`, `at`, and `evidence`, JSON of `{"calls": ["…"], "helps": ["…"], "text": "…"}`) and `working` (each session and the tool whose own repository it ran in).
+    /// It answers `{"version": <n>, "tables": {"<table>": [{"<column>": <value>, …}, …]}}`: `started` (when `init` ran), `scanned` (each record, the lines and bytes read), `friction` (each friction: `record`, `line`, `tool`, `file`, `session`, `at`, and `evidence`, JSON of `{"calls": ["…"], "helps": ["…"], "text": "…"}`), `working` (each session and the tool whose own repository it ran in) and `reported` (each friction `next --all` filed or commented, by its `record`, `line`, `tool` and `file`, and the `issue` it went into).
     #[command(verbatim_doc_comment)]
     Export,
 }
@@ -186,6 +201,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             Some(Ok(since)) => Request::Doctor { since: Some(since) },
             Some(Err(refused)) => return Printed::Answer(refused),
         },
+        Command::Next {
+            all: agent_help::All { all },
+            dry_run: agent_help::DryRun { dry_run },
+        } => {
+            if !all {
+                return Printed::Answer(Answer::usage(String::from(
+                    "next takes --all: it files every tool's friction keys",
+                )));
+            }
+            Request::Next { dry_run }
+        }
         Command::Db(DbCommand::Export) => Request::DbExport,
     };
     Printed::Answer(transport(request))

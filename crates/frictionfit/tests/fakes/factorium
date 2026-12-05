@@ -1,0 +1,97 @@
+#!/bin/sh
+# A stand-in for factorium: the commands frictionfit runs, answered as
+# factorium answers them (truefit.toml's [[standin]] "factorium" holds it to
+# the real one): `checkout list|add`, `issue list|show|add|comment|close`.
+# It keeps its checkouts and issues as JSON under $FACTORIUM_STANDIN_STATE
+# (else ./.factorium-standin). A refusal prints `{"error": {"code",
+# "message"}}` on stdout and exits 1, as factorium's does. It needs jq.
+set -eu
+state=${FACTORIUM_STANDIN_STATE:-./.factorium-standin}
+mkdir -p "$state/issues"
+checkouts="$state/checkouts.json"
+[ -f "$checkouts" ] || printf '[]\n' >"$checkouts"
+
+refuse() {
+    jq -n --arg code "$1" --arg message "$2" '{error: {code: $code, message: $message}}'
+    exit 1
+}
+
+# The checkout named $1 must be on the list.
+listed() {
+    jq -e --arg name "$1" 'any(.[]; .name == $name)' "$checkouts" >/dev/null ||
+        refuse no_checkout "$1 is not on the list"
+}
+
+# The file of issue $2 of checkout $1, which must exist.
+issue() {
+    file="$state/issues/$1/$2.json"
+    [ -f "$file" ] || refuse no_issue "$1#$2 does not exist"
+}
+
+case "${1:-} ${2:-}" in
+"checkout list")
+    jq . "$checkouts"
+    ;;
+"checkout add")
+    [ $# -ge 4 ] || refuse usage "checkout add <name> <path>"
+    path=$(cd "$4" && pwd -P)
+    jq --arg name "$3" --arg path "$path" \
+        '[.[] | select(.name != $name)] + [{name: $name, path: $path, base: "main", proving: "proving", role: null, idle_off: false}]' \
+        "$checkouts" >"$checkouts.new"
+    mv "$checkouts.new" "$checkouts"
+    jq --arg name "$3" '.[] | select(.name == $name)' "$checkouts"
+    ;;
+"issue list")
+    [ $# -ge 3 ] || refuse usage "issue list <checkout>"
+    closed=false
+    [ "${4:-}" = --closed ] && closed=true
+    dir="$state/issues/$3"
+    if [ -d "$dir" ] && [ -n "$(ls "$dir")" ]; then
+        jq -s --argjson closed "$closed" \
+            '[sort_by(.number)[] | select($closed or .status != "closed")
+              | {checkout, number, title, status, reason, comments: (.comments[-1:])}]' "$dir"/*.json
+    else
+        printf '[]\n'
+    fi
+    ;;
+"issue show")
+    [ $# -ge 4 ] || refuse usage "issue show <checkout> <number>"
+    issue "$3" "$4"
+    jq . "$file"
+    ;;
+"issue add")
+    [ $# -ge 4 ] || refuse usage "issue add <checkout> <title> --body-file <file>"
+    listed "$3"
+    { [ "${5:-}" = --body-file ] && [ $# -ge 6 ]; } || refuse usage "issue add: the stand-in takes the body only from --body-file <file>"
+    if [ "$6" = - ]; then body=$(cat); else body=$(cat "$6"); fi
+    [ -n "$(printf '%s' "$4" | tr -d '[:space:]')" ] || refuse no_title "an issue needs a title"
+    [ -n "$(printf '%s' "$body" | tr -d '[:space:]')" ] || refuse no_body "an issue needs a body"
+    dir="$state/issues/$3"
+    mkdir -p "$dir"
+    last=$(ls "$dir" | sed 's/\.json$//' | sort -n | tail -n1)
+    number=$((${last:-0} + 1))
+    jq -n --arg checkout "$3" --argjson number "$number" --arg title "$4" --arg body "$body" \
+        '{checkout: $checkout, number: $number, title: $title, body: $body, status: "ready", reason: null, comments: []}' \
+        >"$dir/$number.json"
+    jq . "$dir/$number.json"
+    ;;
+"issue comment")
+    [ $# -ge 5 ] || refuse usage "issue comment <checkout> <number> <text>"
+    issue "$3" "$4"
+    jq --arg text "$5" '.comments += [{text: $text, by: "owner"}]' "$file" >"$file.new"
+    mv "$file.new" "$file"
+    jq '. + {delivery: "none"}' "$file"
+    ;;
+"issue close")
+    [ $# -ge 4 ] || refuse usage "issue close <checkout> <number>"
+    issue "$3" "$4"
+    reason="closed by hand"
+    [ "${5:-}" = --reason ] && reason=${6:-$reason}
+    jq --arg reason "$reason" '.status = "closed" | .reason = $reason' "$file" >"$file.new"
+    mv "$file.new" "$file"
+    jq . "$file"
+    ;;
+*)
+    refuse usage "the stand-in answers no command $*"
+    ;;
+esac

@@ -34,10 +34,11 @@ kept_until = "2027-03-05"
 
 [[promise]]
 name = "keeps-only-scanned-records"
-says = "Which keys were filed is known only from the issues themselves; frictionfit keeps on its own only which session records it has scanned."
+says = "Which keys have reports is read from the issues alone; the store keeps what was scanned and which report took each friction."
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:11"
-kept = "frictionfit is still a skeleton: its store holds the generated entries table, not yet the scanned records it is to keep alone"
-kept_until = "2027-03-05"
+# A report closed in factorium alone turns the key's next friction into a
+# new report, and a rerun files nothing again.
+check = ["test a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_report_naming_it"]
 
 [[promise]]
 name = "evidence-never-output-or-user"
@@ -52,3 +53,31 @@ says = "`doctor` (read only: frictions of the last 30 days per tool, reports fil
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:14"
 kept = "frictionfit is still a skeleton: its doctor is the generated one, reading the entry store; the frictions doctor that must file nothing is not built yet"
 kept_until = "2027-03-05"
+
+# The programs frictionfit drives, each held to its stand-in the tests run
+# (`truefit help contract`).
+[contract]
+standins = ["crates/frictionfit/tests/fakes/factorium"]
+
+# factorium: its checkouts (the tools) and the issues friction reports are
+# filed as (crates/frictionfit-service/src/factorium.rs, every call to it).
+# Each case's steps run on both sides through tests/contracts/seq, in a
+# world of its own (home, database, a repository and its origin), printing
+# only what frictionfit reads of each answer.
+[[standin]]
+name = "factorium"
+run = ["crates/frictionfit/tests/contracts/seq", "crates/frictionfit/tests/fakes/factorium"]
+real = ["crates/frictionfit/tests/contracts/seq", "factorium"]
+needs = "factorium on PATH, git and jq"
+ready = ["factorium", "--version"]
+version = ["factorium", "--version"]
+# The only failure frictionfit tells apart is a refusal (an exit not 0),
+# kept as a finding; the stand-in refuses as factorium does where the real
+# one would (a checkout not on the list: the case's `issue add nope`), so
+# no fault needs selecting. A filing whose keeping then fails is filed
+# once still: the next run reads its report from the issues and comments.
+no_faults = { why = "frictionfit tells only a refusal apart, which the stand-in answers where factorium does (the case's issue add on a checkout not on the list); no call needs a selected fault", sha256 = "9ba54217f35152883735da740ef14642e11b366587a3f1e3173cb1861210accb" }
+
+[[standin.case]]
+name = "a-report-filed-commented-closed"
+dir = "crates/frictionfit/tests/contracts/issues"

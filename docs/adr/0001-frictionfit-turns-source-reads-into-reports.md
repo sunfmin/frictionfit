@@ -8,7 +8,7 @@ The owner asked for it (Felix, 2026-12-05, control-center session): 「我觉得
 - **Tools**: only programs whose repository is a checkout on this host, by origin URL (`factorium checkout list`).
 - **Not a friction**: a session whose working directory is inside the tool's own repository or worktree.
 - **Grouping**: by friction key `<tool>:<file>`, mechanically: frictionfit calls no model. Which part of the help is missing is decided by the worker that takes the report, in the tool's repository.
-- **Filing**: on the first friction of a key. It files on the tool's checkout (`factorium issue add <tool>`), the body holding `friction-key: <tool>:<file>`; an open report with that key gets the new evidence as a comment; a key whose report is closed gets a new report naming the closed one. Which keys were filed is known only from the issues themselves; frictionfit keeps on its own only which session records it has scanned.
+- **Filing**: on the first friction of a key. It files on the tool's checkout (`factorium issue add <tool>`), the body holding `friction-key: <tool>:<file>`; an open report with that key gets the new evidence as a comment; a key whose report is closed gets a new report naming the closed one. Which keys have reports is read from the issues alone; the store keeps what was scanned and which report took each friction.
 - **Evidence**: tool calls (secrets masked), the help commands run before them, and up to ~300 characters the agent wrote around them; never tool output or user messages.
 - **Start**: it scans sessions from its install on; `--since <date>` scans back by hand.
 - **Commands**: `init`, `next --all` (scan and file), `doctor` (read only: frictions of the last 30 days per tool, reports filed, reports open), `help`.
