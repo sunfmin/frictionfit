@@ -6,11 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::Excerpt;
 use crate::mask::masked;
 use crate::shell::{Help, path_of, reads};
-
-/// How much of what the agent wrote evidence quotes, in characters.
-pub const AROUND: usize = 300;
 
 /// One line of a session record, as far as a scan reads it: an assistant
 /// entry's text and tool calls, never a tool's output or a user's message.
@@ -163,7 +161,7 @@ pub struct Friction {
 
 /// What a friction report quotes of a friction: the tool call (secrets
 /// masked), the tool's help commands the session ran before it, and what
-/// the agent last wrote before it, at most `AROUND` characters.
+/// the agent last wrote before it, at most `EXCERPT_CHARS` characters.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
     pub calls: Vec<String>,
@@ -279,19 +277,7 @@ impl Session {
     }
 }
 
-/// What evidence quotes of what the agent wrote: masked, its first
-/// `AROUND` characters.
+/// What evidence quotes of what the agent wrote: masked, its excerpt.
 fn around(said: &str) -> String {
-    let said = masked(said);
-    let mut out = String::new();
-    let mut count: usize = 0;
-    for c in said.chars() {
-        if count >= AROUND {
-            out.push('…');
-            break;
-        }
-        out.push(c);
-        count = count.saturating_add(1);
-    }
-    out
+    Excerpt::of(&masked(said)).text().to_owned()
 }
