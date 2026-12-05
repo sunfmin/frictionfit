@@ -2,7 +2,7 @@
 
 use frictionfit_core::mask::masked;
 use frictionfit_core::origin::{gh_api, origin};
-use frictionfit_core::shell::{Help, reads};
+use frictionfit_core::shell::{Help, Simple, reads, simple_commands};
 
 #[test]
 fn every_secret_shape_is_masked() {
@@ -120,6 +120,22 @@ fn a_cd_moves_where_later_paths_are_read_and_patterns_are_not_paths() {
 fn a_command_substitution_is_read_and_a_here_document_is_not() {
     let line = "d=$(find ~/r -name '*.swift'); cat > /tmp/b.md <<'EOF'\ncat src/secret.rs\nEOF\nls";
     assert_eq!(reads(line, "/w", "/h").local, ["/h/r", "/w"]);
+}
+
+#[test]
+fn a_backquoted_substitution_runs_first_and_stays_written_in_its_word() {
+    let simple = |words: &[&str]| Simple {
+        words: words.iter().map(|word| word.to_string()).collect(),
+        discarded: false,
+    };
+    assert_eq!(
+        simple_commands("echo \"x `cat a.rs` y\" `ls b`"),
+        [
+            simple(&["cat", "a.rs"]),
+            simple(&["ls", "b"]),
+            simple(&["echo", "x `cat a.rs` y", "`ls b`"]),
+        ]
+    );
 }
 
 #[test]
