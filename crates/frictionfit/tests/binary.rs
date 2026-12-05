@@ -463,7 +463,12 @@ fn init_with_dry_run_answers_the_write_and_writes_nothing() {
         (json!(true), Value::Null, 0),
         "{dry}"
     );
-    let (export, _) = world.run(&["db", "export"]);
+    // `db export` answers the store migrated, each of its tables.
+    let (export, code) = world.run(&["db", "export"]);
+    assert_eq!((export["version"].clone(), code), (json!(2), 0), "{export}");
+    for table in ["started", "scanned", "friction", "working", "reported"] {
+        assert!(export["tables"][table].is_array(), "{export}");
+    }
     assert_eq!(export["tables"]["started"], json!([]), "a dry run wrote");
     let (written, _) = world.run(&["init"]);
     assert_eq!(written["changed"], true);
@@ -512,16 +517,6 @@ fn an_unknown_argument_is_refused_with_its_fix_and_exits_2() {
             .contains("--help"),
         "{answer}"
     );
-}
-
-#[test]
-fn db_export_answers_the_store_migrated() {
-    let (answer, code) = World::new("export").run(&["db", "export"]);
-    assert_eq!(code, 0, "{answer}");
-    assert_eq!(answer["version"], 2, "{answer}");
-    for table in ["started", "scanned", "friction", "working", "reported"] {
-        assert!(answer["tables"][table].is_array(), "{answer}");
-    }
 }
 
 /// `next --all`'s answer, which exits 0.
