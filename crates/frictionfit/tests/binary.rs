@@ -567,7 +567,16 @@ fn next_all_answers_it_lists_no_tasks_by_its_own_release() {
 #[test]
 fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidence() {
     let world = both("next");
+    // A dry run answers the same plan, filing and keeping nothing: the
+    // issues below are the written run's alone.
+    let dry = next(&world, &["--dry-run"]);
+    for report in dry["filed"].as_array().unwrap() {
+        assert_eq!(report["issue"], Value::Null, "{dry}");
+    }
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(export["tables"]["reported"], json!([]), "a dry run kept");
     let answer = next(&world, &[]);
+    assert_eq!(plan(&dry), plan(&answer));
     assert_eq!(answer["findings"], json!([]), "{answer}");
     let runtime = "agent-xcode:swift/AgentXcodeRuntime/Sources/AgentXcodeRenderTesting";
     let filed: Vec<(&str, &str, u64)> = answer["filed"]
@@ -679,7 +688,10 @@ fn a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_rep
     next(&world, &[]);
     let keep = world.issues("slimfit")[1]["number"].as_u64().unwrap();
     keep_read(&world, "s-open", 10);
+    // The dry run of a comment answers it too, adding none.
+    let dry = next(&world, &["--dry-run"]);
     let answer = next(&world, &[]);
+    assert_eq!(plan(&dry), plan(&answer));
     assert_eq!(answer["filed"], json!([]), "{answer}");
     assert_eq!(
         answer["commented"],
@@ -688,6 +700,7 @@ fn a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_rep
     );
     let issues = world.issues("slimfit");
     assert_eq!(issues.len(), 2);
+    assert_eq!(issues[1]["comments"].as_array().unwrap().len(), 1);
     let comment = issues[1]["comments"][0]["text"].as_str().unwrap();
     assert!(comment.contains("Session s-open"), "{comment}");
     assert!(comment.contains("Read "), "{comment}");
@@ -709,28 +722,6 @@ fn a_new_friction_of_an_open_report_s_key_is_a_comment_and_of_a_closed_one_a_rep
     );
     assert!(body.contains("Session s-closed"), "{body}");
     assert!(!body.contains("Session s-open"), "{body}");
-}
-
-#[test]
-fn next_all_with_dry_run_files_nothing_and_answers_the_same_plan() {
-    let world = both("dry");
-    let dry = next(&world, &["--dry-run"]);
-    assert_eq!(world.issues("agent-xcode"), Vec::<Value>::new(), "{dry}");
-    assert_eq!(world.issues("slimfit"), Vec::<Value>::new(), "{dry}");
-    for report in dry["filed"].as_array().unwrap() {
-        assert_eq!(report["issue"], Value::Null, "{dry}");
-    }
-    let (export, _) = world.run(&["db", "export"]);
-    assert_eq!(export["tables"]["reported"], json!([]), "a dry run kept");
-    let written = next(&world, &[]);
-    assert_eq!(plan(&dry), plan(&written));
-    assert_eq!(written["filed"].as_array().unwrap().len(), 4, "{written}");
-    // The dry run of a comment answers it too, adding none.
-    keep_read(&world, "s-dry", 10);
-    let dry = next(&world, &["--dry-run"]);
-    assert_eq!(dry["commented"][0]["key"], "slimfit:src/keep.rs", "{dry}");
-    assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
-    assert_eq!(plan(&dry), plan(&next(&world, &[])));
 }
 
 #[test]
