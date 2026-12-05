@@ -72,14 +72,14 @@ fn secret(text: &str) -> Option<&str> {
         "xoxp-",
     ] {
         if let Some(after) = text.strip_prefix(prefix) {
-            let rest = skipped(after, token_char);
+            let rest = after.trim_start_matches(token_char);
             if rest.len() < after.len() {
                 return Some(rest);
             }
         }
     }
     if let Some(after) = text.strip_prefix("AKIA") {
-        let rest = skipped(after, aws_char);
+        let rest = after.trim_start_matches(aws_char);
         if after.len().saturating_sub(rest.len()) >= 12 {
             return Some(rest);
         }
@@ -109,28 +109,11 @@ fn private_key(text: &str) -> Option<&str> {
     }
 }
 
-/// `text` past the characters at its start that `keep` holds.
-fn skipped(text: &str, keep: fn(char) -> bool) -> &str {
-    let mut rest = text;
-    while let Some(c) = rest.chars().next() {
-        if !keep(c) {
-            break;
-        }
-        rest = advanced(rest);
-    }
-    rest
-}
-
 /// The name of the secret variable `text` assigns, `NAME=value`, and what
 /// follows its value: a quoted value through its closing quote, else up to
 /// a space or the shell's next operator.
 fn secret_assignment(text: &str) -> Option<(&str, &str)> {
-    match text.chars().next() {
-        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
-        _ => return None,
-    }
-    let value = skipped(text, word_char).strip_prefix('=')?;
-    let (name, _) = text.split_once('=')?;
+    let (name, value) = assignment(text)?;
     if !secret_name(name) {
         return None;
     }
@@ -139,9 +122,21 @@ fn secret_assignment(text: &str) -> Option<(&str, &str)> {
             Some((_, after)) => after,
             None => "",
         },
-        _ => skipped(value, value_char),
+        _ => value.trim_start_matches(value_char),
     };
     Some((name, after))
+}
+
+/// The name and the value `text` starts by assigning, `NAME=value`, as a
+/// shell does: none when it starts otherwise.
+pub(crate) fn assignment(text: &str) -> Option<(&str, &str)> {
+    match text.chars().next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return None,
+    }
+    let value = text.trim_start_matches(word_char).strip_prefix('=')?;
+    let (name, _) = text.split_once('=')?;
+    Some((name, value))
 }
 
 /// A character of an unquoted value.

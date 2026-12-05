@@ -161,13 +161,6 @@ pub struct Friction {
     pub evidence: Evidence,
 }
 
-impl Friction {
-    /// Its friction key, `<tool>:<file>`.
-    pub fn key(&self) -> String {
-        format!("{}:{}", self.tool, self.file)
-    }
-}
-
 /// What a friction report quotes of a friction: the tool call (secrets
 /// masked), the tool's help commands the session ran before it, and what
 /// the agent last wrote before it, at most `AROUND` characters.
@@ -235,14 +228,28 @@ impl Session {
                 self.helps.push(help.clone());
             }
         }
-        let mut keys: Vec<(String, String)> = Vec::new();
+        // What it read, local or fetched: each repository's origin and file.
+        let mut read: Vec<(&str, &str)> = Vec::new();
         for path in &call.local {
             if let Some(place) = places.get(path) {
-                keyed(&mut keys, tools, &taken.working, &place.origin, &place.file);
+                read.push((&place.origin, &place.file));
             }
         }
         for (origin, file) in &call.remote {
-            keyed(&mut keys, tools, &taken.working, origin, file);
+            read.push((origin, file));
+        }
+        // The friction key of each tool read, but those the session works on.
+        let mut keys: Vec<(String, String)> = Vec::new();
+        for (origin, file) in read {
+            for tool in tools {
+                let key = (tool.name.clone(), file.to_owned());
+                if tool.origin == origin
+                    && !taken.working.contains(&tool.name)
+                    && !keys.contains(&key)
+                {
+                    keys.push(key);
+                }
+            }
         }
         for (tool, file) in keys {
             let helps = self.helps_of(&tool);
@@ -269,25 +276,6 @@ impl Session {
             }
         }
         helps
-    }
-}
-
-/// Adds to `keys` the friction key of each tool of `origin`, but those the
-/// session works on, `working`.
-fn keyed(
-    keys: &mut Vec<(String, String)>,
-    tools: &[Tool],
-    working: &[String],
-    origin: &str,
-    file: &str,
-) {
-    for tool in tools {
-        if tool.origin == origin && !working.contains(&tool.name) {
-            let key = (tool.name.clone(), file.to_owned());
-            if !keys.contains(&key) {
-                keys.push(key);
-            }
-        }
     }
 }
 

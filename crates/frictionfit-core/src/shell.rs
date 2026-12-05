@@ -1,20 +1,15 @@
 //! A shell command line, read as far as a scan needs: the files it reads,
 //! the repositories it fetches, and the help it asks for.
 
+use crate::mask::assignment;
 use crate::origin::{gh_api, gh_repo, origin};
 
-/// One word of a command, its quotes removed; a `$…` or `` `…` `` in it
-/// kept as written.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Word {
-    pub text: String,
-}
-
-/// A simple command: its words, and whether its output is thrown away
+/// A simple command: its words, quotes removed (a `$…` or `` `…` `` kept
+/// as written), and whether its output is thrown away
 /// (`>/dev/null`), so it shows the agent nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Simple {
-    pub words: Vec<Word>,
+    pub words: Vec<String>,
     pub discarded: bool,
 }
 
@@ -46,7 +41,7 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
         let Some((first, args)) = words.split_first() else {
             continue;
         };
-        let name = basename(&first.text);
+        let name = basename(first);
         if name == "cd" {
             if let Some(to) = cd(args, &dir, home) {
                 dir = to;
@@ -59,7 +54,7 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
         if asks_help(args) {
             let help = Help {
                 name: name.to_owned(),
-                line: joined(&words),
+                line: words.join(" "),
             };
             if !reads.helps.contains(&help) {
                 reads.helps.push(help);
@@ -169,28 +164,16 @@ fn basename(text: &str) -> &str {
     }
 }
 
-/// The words, joined by spaces.
-fn joined(words: &[Word]) -> String {
-    let mut line = String::new();
-    for word in words {
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(&word.text);
-    }
-    line
-}
-
 /// Whether a program given `args` asks for its help: `help` first, or
 /// `--help` or `-h` anywhere.
-fn asks_help(args: &[Word]) -> bool {
+fn asks_help(args: &[String]) -> bool {
     if let Some(first) = args.first()
-        && first.text == "help"
+        && first == "help"
     {
         return true;
     }
     for arg in args {
-        if arg.text == "--help" || arg.text == "-h" {
+        if arg == "--help" || arg == "-h" {
             return true;
         }
     }
@@ -199,67 +182,45 @@ fn asks_help(args: &[Word]) -> bool {
 
 /// Where `cd args` goes from `dir`: home with no argument; none for
 /// `cd -` or a directory the shell would expand.
-fn cd(args: &[Word], dir: &str, home: &str) -> Option<String> {
+fn cd(args: &[String], dir: &str, home: &str) -> Option<String> {
     match args.first() {
         None => Some(home.to_owned()),
-        Some(word) if word.text == "-" => None,
-        Some(word) => path_of(&word.text, dir, home),
+        Some(word) if word == "-" => None,
+        Some(word) => path_of(word, dir, home),
     }
 }
 
 /// The words of a simple command from the program it runs: assignments,
 /// keywords and programs that run another (`sudo`, `env`, `timeout 20`,
 /// `xargs`) left out. None for a `for` or `case` header.
-fn command_words(words: Vec<Word>) -> Vec<Word> {
-    let mut kept = Vec::new();
-    let mut started = false;
+fn command_words(words: Vec<String>) -> Vec<String> {
+    let mut before: usize = 0;
     // The words a prefix takes before the program it runs.
     let mut skip_operand = false;
-    for word in words {
-        if started {
-            kept.push(word);
-            continue;
-        }
-        let text = word.text.as_str();
-        if skip_operand && !text.starts_with('-') {
+    for text in &words {
+        let text = text.as_str();
+        let prefix = if skip_operand && !text.starts_with('-') {
             skip_operand = false;
-            continue;
-        }
-        if assignment(text) {
-            continue;
-        }
-        match text {
-            "for" | "case" | "select" | "function" => return Vec::new(),
-            "if" | "then" | "else" | "elif" | "fi" | "do" | "done" | "while" | "until" | "!"
-            | "{" | "}" | "time" | "sudo" | "env" | "command" | "nohup" | "exec" | "builtin"
-            | "nice" | "xargs" => continue,
-            "timeout" => {
-                skip_operand = true;
-                continue;
+            true
+        } else {
+            match text {
+                "for" | "case" | "select" | "function" => return Vec::new(),
+                "if" | "then" | "else" | "elif" | "fi" | "do" | "done" | "while" | "until"
+                | "!" | "{" | "}" | "time" | "sudo" | "env" | "command" | "nohup" | "exec"
+                | "builtin" | "nice" | "xargs" => true,
+                "timeout" => {
+                    skip_operand = true;
+                    true
+                }
+                _ => text.starts_with('-') || assignment(text).is_some(),
             }
-            _ if text.starts_with('-') => continue,
-            _ => {}
+        };
+        if !prefix {
+            break;
         }
-        started = true;
-        kept.push(word);
+        before = before.saturating_add(1);
     }
-    kept
-}
-
-/// Whether `text` assigns a variable: `NAME=value`.
-fn assignment(text: &str) -> bool {
-    let Some((name, _)) = text.split_once('=') else {
-        return false;
-    };
-    let mut first = true;
-    for c in name.chars() {
-        let ok = c.is_ascii_alphabetic() || c == '_' || (!first && c.is_ascii_digit());
-        if !ok {
-            return false;
-        }
-        first = false;
-    }
-    !first
+    words.into_iter().skip(before).collect()
 }
 
 /// A command's operands and flags: `valued` names the flags that take the
@@ -271,7 +232,7 @@ struct Args {
 
 /// `args` parted into operands and flags, a flag of `valued` taking the
 /// next word, every word after `--` an operand.
-fn parted(args: &[Word], valued: &[&str]) -> Args {
+fn parted(args: &[String], valued: &[&str]) -> Args {
     let mut parted = Args {
         operands: Vec::new(),
         flags: Vec::new(),
@@ -279,7 +240,7 @@ fn parted(args: &[Word], valued: &[&str]) -> Args {
     let mut value = false;
     let mut ended = false;
     for arg in args {
-        let text = arg.text.as_str();
+        let text = arg.as_str();
         if value {
             value = false;
             continue;
@@ -380,7 +341,7 @@ const PATTERN: [&str; 6] = ["-e", "-f", "--regexp", "--file", "--expression", "-
 /// The words of `name args` that name a path it reads: none for a program
 /// that reads no source. One that lists or searches a directory and is
 /// given none reads the directory it runs in, `.`.
-fn read_paths(name: &str, args: &[Word]) -> Vec<String> {
+fn read_paths(name: &str, args: &[String]) -> Vec<String> {
     match name {
         "cat" | "less" | "more" | "bat" | "wc" | "nl" => parted(args, &[]).operands,
         "head" | "tail" => parted(args, &["-n", "-c"]).operands,
@@ -422,10 +383,10 @@ fn or_here(mut paths: Vec<String>, here: bool) -> Vec<String> {
 }
 
 /// The paths `find` starts from: the words before its expression.
-fn find_paths(args: &[Word]) -> Vec<String> {
+fn find_paths(args: &[String]) -> Vec<String> {
     let mut paths = Vec::new();
     for arg in args {
-        let text = arg.text.as_str();
+        let text = arg.as_str();
         if matches!(text, "-L" | "-H" | "-P" | "-E" | "-X" | "-s" | "-x" | "-d") && paths.is_empty()
         {
             continue;
@@ -440,7 +401,7 @@ fn find_paths(args: &[Word]) -> Vec<String> {
 
 /// The repositories `gh args` or `git args` fetches, added to `remote`:
 /// `gh api` of a repository's source, `gh repo clone`, `git clone`.
-fn remote(name: &str, args: &[Word], remote: &mut Vec<(String, String)>) {
+fn remote(name: &str, args: &[String], remote: &mut Vec<(String, String)>) {
     let mut fetched = Vec::new();
     if name == "gh" {
         let args = parted(
@@ -553,7 +514,7 @@ struct Lexer<'a> {
     /// The simple commands read whole.
     commands: Vec<Simple>,
     /// The words of the simple command being read.
-    current: Vec<Word>,
+    current: Vec<String>,
     /// The word being read.
     word: String,
     /// Whether a word is being read, an empty quoted one too.
@@ -794,7 +755,7 @@ impl Lexer<'_> {
                 self.discarded = true;
             }
         } else {
-            self.current.push(Word { text });
+            self.current.push(text);
         }
     }
 
