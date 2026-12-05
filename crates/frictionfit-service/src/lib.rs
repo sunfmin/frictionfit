@@ -94,8 +94,10 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
     let mut read = Read::default();
     let tools = match Store::open(BINARY, process.db.as_deref(), STEPS) {
         Ok(mut store) => {
-            if let Err(refusal) = scan(&mut store, since, &mut findings, &mut read) {
-                findings.push(finding(&refusal));
+            match scan(&mut store, since, &mut findings, &mut read) {
+                Ok(()) => {}
+                Err(Stop::Store(refusal)) => findings.push(finding(&refusal)),
+                Err(Stop::Unlisted(why)) => findings.push(factorium::finding(why)),
             }
             tally(
                 &mut store,
@@ -138,6 +140,19 @@ pub(crate) fn finding(refusal: &Refusal) -> Finding {
     }
 }
 
+/// What stopped a scan: the store refusing, or factorium not listing the
+/// tools, why as a sentence.
+pub(crate) enum Stop {
+    Store(Refusal),
+    Unlisted(String),
+}
+
+impl From<Refusal> for Stop {
+    fn from(refusal: Refusal) -> Stop {
+        Stop::Store(refusal)
+    }
+}
+
 /// Scans every session record under the user's home from where the last
 /// scan stopped (from the start of each, with `since`), keeping in `store`
 /// each friction from the start on, which records it read and how far.
@@ -146,7 +161,7 @@ pub(crate) fn scan(
     since: Option<String>,
     findings: &mut Vec<Finding>,
     read: &mut Read,
-) -> Result<(), Refusal> {
+) -> Result<(), Stop> {
     let rescan = since.is_some();
     let start = match (since, began(store.connection())?) {
         (Some(since), _) => since,
@@ -166,7 +181,7 @@ pub(crate) fn scan(
         });
         return Ok(());
     };
-    let tools = factorium::tools(findings);
+    let tools = factorium::tools(findings).map_err(Stop::Unlisted)?;
     if tools.is_empty() {
         return Ok(());
     }

@@ -431,9 +431,9 @@ fn doctor_before_init_names_init_as_its_fix() {
     assert_eq!(answer["tools"], json!([]));
 }
 
-#[test]
-fn doctor_without_factorium_s_checkouts_names_the_fix() {
-    let world = World::new("nofactorium");
+/// A world, begun, whose `factorium` fails every call.
+fn failing_factorium(test: &str) -> World {
+    let world = World::new(test);
     std::fs::write(
         world.0.join("bin/factorium"),
         "#!/bin/sh\necho no >&2\nexit 1\n",
@@ -446,6 +446,12 @@ fn doctor_without_factorium_s_checkouts_names_the_fix() {
         .unwrap();
     assert!(status.success());
     world.run(&["init"]);
+    world
+}
+
+#[test]
+fn doctor_without_factorium_s_checkouts_names_the_fix() {
+    let world = failing_factorium("nofactorium");
     let answer = world.doctor(&[]);
     let finding = answer["findings"][0]["finding"].as_str().unwrap();
     assert!(
@@ -725,6 +731,22 @@ fn next_all_with_dry_run_files_nothing_and_answers_the_same_plan() {
     assert_eq!(dry["commented"][0]["key"], "slimfit:src/keep.rs", "{dry}");
     assert_eq!(world.issues("slimfit")[1]["comments"], json!([]));
     assert_eq!(plan(&dry), plan(&next(&world, &[])));
+}
+
+#[test]
+fn next_all_without_factorium_s_checkouts_is_refused_with_the_fix() {
+    let world = failing_factorium("nextnofactorium");
+    let (answer, code) = world.run(&["next", "--all"]);
+    assert_eq!(code, 3, "{answer}");
+    assert_eq!(answer["faults"][0]["code"], "factorium", "{answer}");
+    let message = answer["faults"][0]["message"].as_str().unwrap();
+    assert!(
+        message.contains("factorium checkout list failed"),
+        "{answer}"
+    );
+    assert_eq!(answer["error"], message, "{answer}");
+    let fix = answer["faults"][0]["fix"].as_str().unwrap();
+    assert!(fix.contains("factorium on its PATH"), "{answer}");
 }
 
 #[test]

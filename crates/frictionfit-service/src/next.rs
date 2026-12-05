@@ -12,7 +12,7 @@ use frictionfit_core::record::{Evidence, Friction};
 use frictionfit_core::report::{self, Act, Report};
 use frictionfit_core::{Answer, BINARY, Commented, Filed, Finding, Read, STEPS};
 
-use crate::{Process, factorium, failed, finding, scan};
+use crate::{Process, Stop, factorium, failed, finding, scan};
 
 /// A friction not yet reported, and the row it is kept as.
 struct New {
@@ -32,8 +32,12 @@ pub(crate) fn next(process: &Process, dry_run: bool) -> Answer {
     let mut commented = Vec::new();
     match Store::open(BINARY, process.db.as_deref(), STEPS) {
         Ok(mut store) => {
-            if let Err(refusal) = scan(&mut store, None, &mut findings, &mut read) {
-                findings.push(finding(&refusal));
+            match scan(&mut store, None, &mut findings, &mut read) {
+                Ok(()) => {}
+                Err(Stop::Store(refusal)) => findings.push(finding(&refusal)),
+                // With no tool listed it has nothing to file: refused, so a
+                // run that files nothing is not read as done.
+                Err(Stop::Unlisted(why)) => return factorium::refused(why),
             }
             let mut plan = Plan {
                 store: &mut store,
