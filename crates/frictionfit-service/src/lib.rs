@@ -37,6 +37,8 @@ pub const RECORDS: &str = ".claude/projects";
 pub struct Process {
     /// `--db`.
     pub db: Option<PathBuf>,
+    /// What `--version` says, the release this binary was built as.
+    pub version: &'static str,
 }
 
 /// Answers `request`: the one function every command runs through.

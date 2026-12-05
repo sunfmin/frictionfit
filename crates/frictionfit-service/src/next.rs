@@ -53,6 +53,8 @@ pub(crate) fn next(process: &Process, dry_run: bool) -> Answer {
         Err(refusal) => findings.push(finding(&refusal)),
     }
     Answer::Next {
+        by: format!("{BINARY} {}", process.version),
+        tasks: [],
         findings,
         read,
         filed,

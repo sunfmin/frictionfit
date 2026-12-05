@@ -548,6 +548,22 @@ fn plan(answer: &Value) -> Value {
     json!({ "filed": filed, "commented": answer["commented"], "findings": answer["findings"] })
 }
 
+/// factorium's `[idle]` tasks line reads every answer as one listing
+/// `tasks`, named by `by` (its ADR 0014): frictionfit files its own, so it
+/// lists none and still names itself.
+#[test]
+fn next_all_answers_it_lists_no_tasks_by_its_own_release() {
+    let world = both("next-by");
+    let answer = next(&world, &[]);
+    assert_ne!(answer["filed"], json!([]), "{answer}");
+    let version = option_env!("FRICTIONFIT_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        (&answer["by"], &answer["tasks"]),
+        (&json!(format!("frictionfit {version}")), &json!([])),
+        "{answer}"
+    );
+}
+
 #[test]
 fn next_all_files_one_report_per_friction_key_each_with_its_key_line_and_evidence() {
     let world = both("next");
