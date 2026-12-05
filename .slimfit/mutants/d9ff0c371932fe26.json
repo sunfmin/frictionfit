@@ -1,0 +1,49 @@
+{
+  "tree": "31dce76c129e3ff087f1eb1f24dcfb27e8c09a71+3dab5c8e66683263",
+  "picker": "codex:01a2453e-a4d9-7e62-b7d4-e5f45b87df9d:default",
+  "author": "claude-code:7e8f4395-5107-51f9-b0c6-aca8fb353059:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:157:39: replace < with == in scan_record",
+        "why": "The merged repeat-scan test leaves both files intact, so it may miss a shorter replacement file being read from the stale line offset.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:191:30: replace < with <= in scan_record",
+        "why": "The start-date tests may miss a friction whose entry timestamp exactly equals the scan start.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:240:40: replace && with || in jsonl",
+        "why": "The merged two-record fixture may still pass if discovery also accepts regular files with other extensions.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:680:17: delete match arm '\\'' | '\"' in Lexer<'_>::until_close",
+        "why": "The new backquote test may leave a quoted closing parenthesis inside a dollar substitution unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:69:38: replace < with <= in act",
+        "why": "The merged dry-run and live-run comparison can agree even if both make the wrong report decision at equality.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit/tests/binary.rs:237: agent_xcode_s_runtime_read_by_ls_find_and_gh_api_is_frictions_with_its_help_before",
+      "crates/frictionfit/tests/binary.rs:275: slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before",
+      "crates/frictionfit/tests/binary.rs:365: a_second_scan_of_the_same_records_reads_nothing_new_and_answers_the_same",
+      "crates/frictionfit/tests/binary.rs:555: next_all_answers_it_lists_no_tasks_by_its_own_release",
+      "crates/frictionfit/tests/binary.rs:715: next_all_with_dry_run_files_nothing_and_answers_the_same_plan"
+    ]
+  },
+  "added_lines": 278
+}
