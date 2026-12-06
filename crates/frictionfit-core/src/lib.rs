@@ -8,6 +8,7 @@
 extern crate flux_alloc;
 extern crate flux_core;
 
+pub mod kept;
 pub mod mask;
 pub mod origin;
 pub mod record;
@@ -15,11 +16,12 @@ pub mod report;
 pub mod shell;
 
 use agent_cli_runtime::Undo;
+use agent_cli_runtime::changes::{self, ChangesCommand};
 use agent_cli_runtime::{Outcome, Refused};
 use serde::{Deserialize, Serialize};
 
 mod evidence;
-pub use evidence::{EXCERPT_CHARS, Excerpt};
+pub use evidence::{AgentText, EXCERPT_CHARS, Excerpt};
 
 /// The binary's name, as its messages write it.
 pub const BINARY: &str = "frictionfit";
@@ -74,6 +76,9 @@ pub enum Request {
     Next { dry_run: bool },
     /// `frictionfit db export`.
     DbExport,
+    /// `frictionfit changes`: a stream, its events the changes `--follow`
+    /// follows.
+    Changes(ChangesCommand),
 }
 
 /// What a command answers: the one JSON object it prints.
@@ -81,11 +86,14 @@ pub enum Request {
 #[serde(untagged)]
 pub enum Answer {
     /// `doctor`'s answer: each finding with its fix, what the scan read,
-    /// and each tool's frictions of the last `WINDOW_DAYS` days.
+    /// each tool's frictions of the last `WINDOW_DAYS` days, and the cursor
+    /// of the store's changes, read with them: none when the store did not
+    /// open.
     Doctor {
         findings: Vec<Finding>,
         read: Read,
         tools: Vec<ToolFrictions>,
+        cursor: Option<String>,
     },
     /// `next --all`'s answer: each finding with its fix, what the scan
     /// read, each report filed and each comment added (with `--dry-run`,
@@ -100,11 +108,15 @@ pub enum Answer {
         filed: Vec<Filed>,
         commented: Vec<Commented>,
     },
-    /// `db export`'s answer: the store's version and each table's rows.
+    /// `db export`'s answer: the store's version, each table's rows, and the
+    /// cursor of its changes, read with them.
     Exported {
         version: serde_json::Value,
         tables: serde_json::Value,
+        cursor: String,
     },
+    /// `changes`'s answer: the changes after its cursor, and the next one.
+    Changes(changes::Page),
     /// `init`'s answer.
     Started(Started),
     /// A refused command: what went wrong, every fault at once.
@@ -378,5 +390,11 @@ impl From<agent_cli_runtime::Refusal> for Answer {
 impl From<Refused> for Answer {
     fn from(refused: Refused) -> Answer {
         Answer::Runtime(refused)
+    }
+}
+
+impl From<changes::Page> for Answer {
+    fn from(page: changes::Page) -> Answer {
+        Answer::Changes(page)
     }
 }

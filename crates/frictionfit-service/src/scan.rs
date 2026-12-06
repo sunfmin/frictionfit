@@ -8,11 +8,13 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use agent_cli_runtime::Refusal;
+use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
 use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior::Immediate;
 
 // Apart from the imports above, so its place does not hang on the name.
+use frictionfit_core::kept::{Found, Working};
 use frictionfit_core::origin::origin;
 use frictionfit_core::record::{Place, Session, Tool, entry};
 use frictionfit_core::{BINARY, Finding, Read};
@@ -107,7 +109,9 @@ struct Scan<'a> {
 
 /// Scans one session record: its lines past those already read (every
 /// line, with `rescan`) give frictions, each found from the start on; the
-/// lines before them only tell the session's help commands and text.
+/// lines before them only tell the session's help commands and text. Each
+/// friction and working session it keeps that was not kept before appends
+/// its change, in the record's transaction; how far it read appends none.
 fn scan_record(
     store: &mut Store,
     file: &Path,
@@ -119,7 +123,7 @@ fn scan_record(
         return Ok(());
     };
     let record = file.to_string_lossy().into_owned();
-    let transaction = store
+    let mut transaction = store
         .connection()
         .transaction_with_behavior(Immediate)
         .map_err(failed)?;
@@ -161,6 +165,7 @@ fn scan_record(
     };
     read.records += 1;
     let mut session = Session::default();
+    let mut edits = Vec::new();
     for (index, line) in whole.split(|byte| *byte == b'\n').enumerate() {
         let index = index as i64;
         if index >= from && !line.is_empty() {
@@ -180,13 +185,20 @@ fn scan_record(
             continue;
         }
         let taken = session.take(&entry, &places.of(&entry.paths()), scan.tools);
-        for tool in &taken.working {
-            transaction
+        for tool in taken.working {
+            let added = transaction
                 .execute(
                     "INSERT OR IGNORE INTO working (session, tool) VALUES (?1, ?2)",
-                    [&entry.session, tool],
+                    [&entry.session, &tool],
                 )
                 .map_err(failed)?;
+            if added > 0 {
+                let working = Working {
+                    session: entry.session.clone(),
+                    tool,
+                };
+                edits.push(Edit::of(Working::KIND, working.id(), None, Some(&working))?);
+            }
         }
         if entry.at.as_str() < scan.start {
             continue;
@@ -196,7 +208,7 @@ fn scan_record(
                 serde_json::to_string(&friction.evidence).map_err(|error| Refusal::Store {
                     message: error.to_string(),
                 })?;
-            transaction
+            let added = transaction
                 .execute(
                     "INSERT OR IGNORE INTO friction \
                      (record, line, tool, file, session, at, evidence) \
@@ -212,6 +224,18 @@ fn scan_record(
                     ],
                 )
                 .map_err(failed)?;
+            if added > 0 {
+                let found = Found {
+                    record: record.clone(),
+                    line: index,
+                    tool: friction.tool,
+                    file: friction.file,
+                    session: friction.session,
+                    at: friction.at,
+                    evidence: friction.evidence,
+                };
+                edits.push(Edit::of(Found::KIND, found.id(), None, Some(&found))?);
+            }
         }
     }
     transaction
@@ -225,6 +249,9 @@ fn scan_record(
             ],
         )
         .map_err(failed)?;
+    if !edits.is_empty() {
+        transaction.append(&edits)?;
+    }
     transaction.commit().map_err(failed)
 }
 

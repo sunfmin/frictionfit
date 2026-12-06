@@ -8,6 +8,8 @@ use std::{
     process::ExitCode,
 };
 
+use agent_cli_runtime::changes::ChangesCommand;
+use agent_cli_runtime::stream;
 use agent_help::Help;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
 
@@ -73,7 +75,7 @@ enum Command {
     ///
     /// It reads the machine `handle` runs on: `factorium checkout list`, git in each checkout and in each directory a session read, and every `*.jsonl` under `~/.claude/projects`. It changes no file but its store, where it keeps the frictions it found, which records it read and up to which line, and which sessions ran in a tool's own repository: a second run reads only the lines added since, and a record not grown is not opened.
     ///
-    /// It answers `{"findings": [{"finding": "…", "fix": "…"}], "read": {"records": <n>, "lines": <n>}, "tools": [{"tool": "<name>", "frictions": <n>, "sessions": <n>, "keys": [{"key": "<tool>:<file>", "frictions": <n>, "sessions": <n>}]}]}`, and exits 0 either way: `read` the records it opened and the lines new to it, `tools` the tools with a friction in the last 30 days, the most-read key first. Each friction's evidence is in the store: `frictionfit db export`, the table `friction`.
+    /// It answers `{"findings": [{"finding": "…", "fix": "…"}], "read": {"records": <n>, "lines": <n>}, "tools": [{"tool": "<name>", "frictions": <n>, "sessions": <n>, "keys": [{"key": "<tool>:<file>", "frictions": <n>, "sessions": <n>}]}], "cursor": "<cursor>"}`, and exits 0 either way: `read` the records it opened and the lines new to it, `tools` the tools with a friction in the last 30 days, the most-read key first, `cursor` the cursor of the store's changes read with them (`frictionfit changes --since <cursor>` answers every write after, once; `null` when the store did not open). Each friction's evidence is in the store: `frictionfit db export`, the table `friction`.
     ///
     /// Each tool in `tools` answers too `"reports": {"filed": <n>, "open": <n>}`: the friction reports `next --all` filed on its checkout and how many of them are still open, read from its issues (`factorium issue list <tool> --closed`, `factorium issue show`). doctor files nothing.
     ///
@@ -97,6 +99,11 @@ enum Command {
         #[command(flatten)]
         dry_run: agent_help::DryRun,
     },
+    /// Answers what the store's writes changed after a cursor, oldest first, and the cursor to pass next: a stream with `--follow`.
+    ///
+    /// It answers `{"changes": [{"cursor", "at", "kind", "id", "from", "to"}, …], "cursor": "<cursor>"}`: each change is what one write did to one thing, `from` and `to` its JSON before and after, `null` for one created or deleted, its personal fields masked. The kinds: `started` (`init` began frictionfit: `{"at"}`), `friction` (a scan kept a friction: `{"record", "line", "tool", "file", "session", "at", "evidence"}`, the evidence's `text`, what the agent wrote, masked `[redacted]`), `working` (a scan found a session in a tool's own repository: `{"session", "tool"}`) and `reported` (`next --all` filed or commented a friction: `{"record", "line", "tool", "file", "issue"}`); how far a scan read each record appends none. `doctor` and `db export` answer the cursor of what they read: `--since` it answers every write after that read, once. A cursor older than the changes the store keeps, 7 days, is refused `cursor_expired`: read the store whole again. With `--follow` it prints each change as `{"event": <change>}` as its write commits, until its reader closes it (`| head -1`) or `--limit` were printed, then the cursor past them (`agent-cli help database`).
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Changes(ChangesCommand),
     /// Works with the store.
     #[command(
         subcommand,
@@ -119,7 +126,7 @@ enum Command {
 enum DbCommand {
     /// Answers the whole store as JSON.
     ///
-    /// It answers `{"version": <n>, "tables": {"<table>": [{"<column>": <value>, …}, …]}}`: `started` (when `init` ran), `scanned` (each record, the lines and bytes read), `friction` (each friction: `record`, `line`, `tool`, `file`, `session`, `at`, and `evidence`, JSON of `{"calls": ["…"], "helps": ["…"], "text": "…"}`), `working` (each session and the tool whose own repository it ran in) and `reported` (each friction `next --all` filed or commented, by its `record`, `line`, `tool` and `file`, and the `issue` it went into).
+    /// It answers `{"version": <n>, "tables": {"<table>": [{"<column>": <value>, …}, …]}, "cursor": "<cursor>"}`: `started` (when `init` ran), `scanned` (each record, the lines and bytes read), `friction` (each friction: `record`, `line`, `tool`, `file`, `session`, `at`, and `evidence`, JSON of `{"calls": ["…"], "helps": ["…"], "text": "…"}`), `working` (each session and the tool whose own repository it ran in) and `reported` (each friction `next --all` filed or commented, by its `record`, `line`, `tool` and `file`, and the `issue` it went into); and `"cursor": "<cursor>"`: `frictionfit changes --since <cursor>` answers every write after this read.
     #[command(verbatim_doc_comment)]
     Export,
 }
@@ -135,6 +142,8 @@ fn help() -> Help {
 enum Printed {
     Help(String),
     Answer(Answer),
+    /// What a stream printed line by line: its exit code.
+    Done(u8),
 }
 
 /// Runs `frictionfit` with `args`, its own name first: prints its one answer on
@@ -143,6 +152,7 @@ pub fn main(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     let (text, code) = match run(args) {
         Printed::Help(markdown) => (markdown, 0),
         Printed::Answer(answer) => (json(&answer), answer.exit_code().get()),
+        Printed::Done(code) => (String::new(), code),
     };
     // A reader that closed early (a broken pipe) is a quiet end.
     let _ = write!(io::stdout().lock(), "{text}");
@@ -181,8 +191,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
     };
     // Carries a request to `handle` in this process.
     #[cfg(feature = "local")]
-    let local = |request| service::handle(&process, request);
+    let local = |request| {
+        let (input, output) = (&mut io::empty(), &mut io::sink());
+        service::handle(&process, request, input, &mut stream::Events::to(output))
+    };
     let transport = local;
+    // Runs a stream command in this process, its lines printed as they come.
+    #[cfg(feature = "local")]
+    let streamed = |request| {
+        let (input, output) = (&mut io::stdin().lock(), &mut io::stdout());
+        Printed::Done(stream::here(input, output, |input, events| {
+            service::handle(&process, request, input, events)
+        }))
+    };
     let request = match cli.command {
         Command::Help { topic } => {
             let markdown = match topic {
@@ -214,6 +235,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             Request::Next { dry_run }
         }
         Command::Db(DbCommand::Export) => Request::DbExport,
+        Command::Changes(command) => return streamed(Request::Changes(command)),
     };
     Printed::Answer(transport(request))
 }

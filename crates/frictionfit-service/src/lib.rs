@@ -6,12 +6,15 @@
 //! It keeps the tool's store with `agent_cli_runtime::db::Store`, migrated
 //! by `frictionfit_core::STEPS` each time it opens it.
 
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_cli_runtime::Refusal;
+use agent_cli_runtime::changes::{Changes, Edit, Log};
 use agent_cli_runtime::db::Store;
+use agent_cli_runtime::stream::Events;
 use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior::{Deferred, Immediate};
 
@@ -20,6 +23,7 @@ mod next;
 mod scan;
 
 // Apart from the imports above, so its place does not hang on the name.
+use frictionfit_core::kept::Began;
 use frictionfit_core::{Answer, Request};
 use frictionfit_core::{
     BINARY, Finding, KeyFrictions, Read, Reports, STEPS, ToolFrictions, WINDOW_DAYS,
@@ -38,23 +42,37 @@ pub struct Process {
     pub version: &'static str,
 }
 
-/// Answers `request`: the one function every command runs through.
-pub fn handle(process: &Process, request: Request) -> Answer {
+/// Answers `request`: the one function every command runs through. A
+/// stream command reads `input` and emits on `events`; the others do
+/// neither.
+pub fn handle(
+    process: &Process,
+    request: Request,
+    input: &mut dyn BufRead,
+    events: &mut Events<'_>,
+) -> Answer {
+    // Only a stream command reads its input, and `changes` reads none.
+    let _ = input;
     match request {
         Request::Init { dry_run } => init(process, dry_run).unwrap_or_else(Answer::from),
         Request::Doctor { since } => doctor(process, since),
         Request::Next { dry_run } => next::next(process, dry_run),
         Request::DbExport => export(process).unwrap_or_else(Answer::from),
+        Request::Changes(command) => match changes(process) {
+            Ok(changes) => changes.answer(command, events),
+            Err(refusal) => refusal.into(),
+        },
     }
 }
 
 /// `init`: one transaction reads when frictionfit began, the core decides,
-/// and the time now is kept unless one is. With `dry_run` the same read and
-/// decision, and no write.
+/// and the time now is kept unless one is, the write appending its change,
+/// the beginning created, in its transaction. With `dry_run` the same read
+/// and decision, and no write.
 fn init(process: &Process, dry_run: bool) -> Result<Answer, Refusal> {
     let mut store = Store::open(BINARY, process.db.as_deref(), STEPS)?;
     let behavior = if dry_run { Deferred } else { Immediate };
-    let transaction = store
+    let mut transaction = store
         .connection()
         .transaction_with_behavior(behavior)
         .map_err(failed)?;
@@ -69,6 +87,10 @@ fn init(process: &Process, dry_run: bool) -> Result<Answer, Refusal> {
                 [&started.started],
             )
             .map_err(failed)?;
+        let began = Began {
+            at: started.started.clone(),
+        };
+        transaction.append(&[Edit::of(Began::KIND, Began::ID, None, Some(&began))?])?;
         transaction.commit().map_err(failed)?;
     }
     Ok(answer)
@@ -84,11 +106,13 @@ pub(crate) fn began(connection: &rusqlite::Connection) -> Result<Option<String>,
 
 /// `doctor`: scans the session records added since the last scan (from
 /// `since`, every one written since then), keeps what it read and found,
-/// and answers each tool's frictions of the last `WINDOW_DAYS` days. What
-/// stops it is a finding.
+/// and answers each tool's frictions of the last `WINDOW_DAYS` days, with
+/// the cursor of the store's changes read in their transaction. What stops
+/// it is a finding.
 fn doctor(process: &Process, since: Option<String>) -> Answer {
     let mut findings = Vec::new();
     let mut read = Read::default();
+    let mut cursor = None;
     let tools = match Store::open(BINARY, process.db.as_deref(), STEPS) {
         Ok(mut store) => {
             match scan(&mut store, since, &mut findings, &mut read) {
@@ -96,14 +120,17 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
                 Err(Stop::Store(refusal)) => findings.push(finding(&refusal)),
                 Err(Stop::Unlisted(why)) => findings.push(factorium::finding(why)),
             }
-            tally(
-                &mut store,
-                &iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY)),
-            )
-            .unwrap_or_else(|refusal| {
-                findings.push(finding(&refusal));
-                Vec::new()
-            })
+            let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
+            match tally(&mut store, &from) {
+                Ok((tools, read)) => {
+                    cursor = Some(read);
+                    tools
+                }
+                Err(refusal) => {
+                    findings.push(finding(&refusal));
+                    Vec::new()
+                }
+            }
         }
         Err(refusal) => {
             findings.push(finding(&refusal));
@@ -126,6 +153,7 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
         findings,
         read,
         tools,
+        cursor,
     }
 }
 
@@ -152,12 +180,22 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     Some(out.trim().to_owned())
 }
 
+/// Each tool's frictions found at `from` or later, as `counted` counts
+/// them, and the cursor of the store's changes, read in the same
+/// transaction: `changes --since` it answers every write after what it
+/// counted, once.
+fn tally(store: &mut Store, from: &str) -> Result<(Vec<ToolFrictions>, String), Refusal> {
+    let mut transaction = store.connection().transaction().map_err(failed)?;
+    let tools = counted(&transaction, from)?;
+    let cursor = transaction.cursor()?;
+    Ok((tools, cursor))
+}
+
 /// Each tool's frictions found at `from` or later, but those of a session
 /// that works on the tool, by tool and friction key, the most first.
-fn tally(store: &mut Store, from: &str) -> Result<Vec<ToolFrictions>, Refusal> {
+fn counted(connection: &rusqlite::Connection, from: &str) -> Result<Vec<ToolFrictions>, Refusal> {
     let counted = "FROM friction f WHERE at >= ?1 AND NOT EXISTS \
                    (SELECT 1 FROM working w WHERE w.session = f.session AND w.tool = f.tool)";
-    let connection = store.connection();
     let mut tools: Vec<ToolFrictions> = Vec::new();
     let mut statement = connection
         .prepare(&format!(
@@ -205,13 +243,20 @@ fn tally(store: &mut Store, from: &str) -> Result<Vec<ToolFrictions>, Refusal> {
     Ok(tools)
 }
 
-/// `db export`: the whole store, as JSON.
+/// `db export`: the whole store, as JSON, and the cursor of its changes,
+/// read with it.
 fn export(process: &Process) -> Result<Answer, Refusal> {
     let export = Store::open(BINARY, process.db.as_deref(), STEPS)?.export()?;
     Ok(Answer::Exported {
         version: export["version"].clone(),
         tables: export["tables"].clone(),
+        cursor: export["cursor"].as_str().unwrap_or_default().to_owned(),
     })
+}
+
+/// The store's changes, which `changes` answers.
+fn changes(process: &Process) -> Result<Changes, Refusal> {
+    Changes::new(BINARY, process.db.as_deref(), STEPS)
 }
 
 /// A day, in seconds.

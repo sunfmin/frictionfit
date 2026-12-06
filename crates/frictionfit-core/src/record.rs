@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::Excerpt;
 use crate::mask::masked;
 use crate::shell::{Help, path_of, reads};
+use crate::{AgentText, Excerpt};
 
 /// One line of a session record, as far as a scan reads it: an assistant
 /// entry's text and tool calls, never a tool's output or a user's message.
@@ -163,11 +163,12 @@ pub struct Friction {
 /// masked), the tool's help commands the session ran before it, and what
 /// the agent last wrote before it, at most `EXCERPT_CHARS` characters.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Evidence {
     pub calls: Vec<String>,
     pub helps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+    pub text: Option<AgentText>,
 }
 
 /// What one session's lines read so far tell of the next: the help
@@ -259,7 +260,7 @@ impl Session {
                 evidence: Evidence {
                     calls: vec![call.shown.clone()],
                     helps,
-                    text: self.text.clone(),
+                    text: self.text.clone().map(AgentText),
                 },
             });
         }

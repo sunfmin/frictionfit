@@ -6,8 +6,10 @@
 use std::collections::BTreeMap;
 
 use agent_cli_runtime::Refusal;
+use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
 
+use frictionfit_core::kept::Reported;
 use frictionfit_core::record::{Evidence, Friction};
 use frictionfit_core::report::{self, Act, Report};
 use frictionfit_core::{Answer, BINARY, Commented, Filed, Finding, Read, STEPS};
@@ -89,7 +91,9 @@ impl Plan<'_> {
     }
 
     /// Files or comments one tool's new frictions, `news`, whatever files
-    /// they read, and keeps them as reported in the issue that holds them.
+    /// they read, and keeps them as reported in the issue that holds them,
+    /// each kept for the first time appending its change in that
+    /// transaction.
     fn tool(&mut self, tool: &str, news: &[New], reports: &[Report]) -> Result<(), Refusal> {
         let frictions: Vec<&Friction> = news.iter().map(|new| &new.friction).collect();
         let files = report::files(&frictions);
@@ -140,15 +144,34 @@ impl Plan<'_> {
         let Some(issue) = held else {
             return Ok(());
         };
-        let transaction = self.store.connection().transaction().map_err(failed)?;
+        let mut transaction = self.store.connection().transaction().map_err(failed)?;
+        let mut edits = Vec::new();
         for new in news {
-            transaction
+            let added = transaction
                 .execute(
                     "INSERT OR IGNORE INTO reported (record, line, tool, file, issue) \
                      VALUES (?1, ?2, ?3, ?4, ?5)",
                     rusqlite::params![new.record, new.line, tool, new.friction.file, issue as i64],
                 )
                 .map_err(failed)?;
+            if added > 0 {
+                let reported = Reported {
+                    record: new.record.clone(),
+                    line: new.line,
+                    tool: tool.to_owned(),
+                    file: new.friction.file.clone(),
+                    issue,
+                };
+                edits.push(Edit::of(
+                    Reported::KIND,
+                    reported.id(),
+                    None,
+                    Some(&reported),
+                )?);
+            }
+        }
+        if !edits.is_empty() {
+            transaction.append(&edits)?;
         }
         transaction.commit().map_err(failed)
     }
