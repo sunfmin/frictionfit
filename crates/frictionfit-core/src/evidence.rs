@@ -1,6 +1,12 @@
 //! What a friction report quotes of what the agent wrote around a friction:
 //! an excerpt, never past `EXCERPT_CHARS` characters (ADR 0001, Evidence).
 
+use std::borrow::Cow;
+
+use agent_cli_runtime::PERSONAL;
+use schemars::{Schema, SchemaGenerator};
+use serde::{Deserialize, Serialize};
+
 /// The most characters of the agent's own text a friction's evidence quotes.
 pub const EXCERPT_CHARS: usize = 300;
 
@@ -46,6 +52,36 @@ impl Excerpt {
     /// How many characters it kept.
     pub fn chars(&self) -> usize {
         self.chars
+    }
+}
+
+/// What the agent wrote before a friction, an excerpt of its session:
+/// free text that may name anyone or anything, so personal (`agent-cli help
+/// operators`, "Personal fields"). Its JSON is its text; its JSON Schema
+/// marks it `text`, so a change of a friction keeps it masked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AgentText(pub String);
+
+impl AgentText {
+    /// Its text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Written by hand, not derived: the derive's mark would be an attribute
+/// only outside Flux, which `verify.sh --gate` refuses.
+impl schemars::JsonSchema for AgentText {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("AgentText")
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        let mut schema = Schema::default();
+        schema.insert(String::from("type"), "string".into());
+        schema.insert(String::from(PERSONAL), "text".into());
+        schema
     }
 }
 

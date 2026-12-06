@@ -852,3 +852,180 @@ fn next_without_all_is_refused_with_its_fix_and_exits_2() {
         "{answer}"
     );
 }
+
+/// `changes --since <since>`'s answer, which exits 0: its changes, by
+/// kind, and its cursor.
+fn changes(world: &World, since: &str) -> (Vec<Value>, String) {
+    let (page, code) = world.run(&["changes", "--since", since, "--limit", "1000"]);
+    assert_eq!(code, 0, "{page}");
+    let cursor = page["cursor"].as_str().expect("its cursor").to_owned();
+    (
+        page["changes"].as_array().expect("its changes").clone(),
+        cursor,
+    )
+}
+
+/// The changes of kind `kind` among `changes`.
+fn of_kind<'a>(changes: &'a [Value], kind: &str) -> Vec<&'a Value> {
+    changes
+        .iter()
+        .filter(|change| change["kind"] == kind)
+        .collect()
+}
+
+#[test]
+fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
+    let world = World::new("changes");
+    world.tools();
+    let (export, code) = world.run(&["db", "export"]);
+    assert_eq!(code, 0, "{export}");
+    let before = export["cursor"].as_str().expect("export's cursor");
+    // A dry run, a write and a write that changed nothing: only the write
+    // appends a change.
+    world.run(&["init", "--dry-run"]);
+    let (started, _) = world.run(&["init"]);
+    let (again, _) = world.run(&["init"]);
+    assert_eq!(again["changed"], false, "{again}");
+    let (after_init, cursor) = changes(&world, before);
+    assert_eq!(
+        after_init,
+        [json!({
+            "cursor": cursor, "at": after_init[0]["at"], "kind": "started", "id": "1",
+            "from": null, "to": { "at": started["started"] },
+        })]
+    );
+
+    // A scan appends each friction it keeps, once: a second scan keeps
+    // none again. Its evidence's text, what the agent wrote, is masked; the
+    // store keeps it whole.
+    world.record("agent-xcode-render-runtime.jsonl", &date(1));
+    world.record("slimfit-keep-source.jsonl", &date(1));
+    let first = world.doctor(&[]);
+    let read = first["cursor"]
+        .as_str()
+        .expect("doctor's cursor")
+        .to_owned();
+    let second = world.doctor(&[]);
+    assert_eq!(second["cursor"], first["cursor"], "{second}");
+    let (scanned, cursor) = changes(&world, &cursor);
+    let found = of_kind(&scanned, "friction");
+    let kept = world.frictions();
+    assert_eq!(found.len(), kept.len(), "{scanned:?}");
+    assert_eq!(found.len(), scanned.len(), "{scanned:?}");
+    let ids: BTreeSet<&str> = found.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), found.len(), "a friction twice: {scanned:?}");
+    let said: Vec<&Value> = kept
+        .iter()
+        .map(|row| &row["evidence"]["text"])
+        .filter(|text| text.is_string())
+        .collect();
+    assert!(!said.is_empty(), "no fixture's friction quotes the agent");
+    assert!(said.iter().all(|text| *text != "[redacted]"), "{said:?}");
+    for change in &found {
+        let to = &change["to"];
+        assert_eq!(change["from"], Value::Null, "{change}");
+        if !to["evidence"]["text"].is_null() {
+            assert_eq!(to["evidence"]["text"], "[redacted]", "{change}");
+        }
+        let row = kept
+            .iter()
+            .find(|row| {
+                row["record"] == to["record"]
+                    && row["line"] == to["line"]
+                    && row["file"] == to["file"]
+            })
+            .expect("its row");
+        assert_eq!(
+            to["evidence"]["calls"], row["evidence"]["calls"],
+            "{change}"
+        );
+    }
+    assert_eq!(cursor, read, "doctor answers the cursor of what it counted");
+
+    // `next --all --dry-run` files nothing and appends nothing; the run
+    // appends each friction it reported, once.
+    next(&world, &["--dry-run"]);
+    assert_eq!(changes(&world, &read).0, Vec::<Value>::new());
+    next(&world, &[]);
+    next(&world, &[]);
+    let (reported, _) = changes(&world, &read);
+    let (export, _) = world.run(&["db", "export"]);
+    let rows = export["tables"]["reported"].as_array().unwrap();
+    assert!(!rows.is_empty(), "{export}");
+    assert_eq!(
+        of_kind(&reported, "reported").len(),
+        rows.len(),
+        "{reported:?}"
+    );
+    assert_eq!(reported.len(), rows.len(), "{reported:?}");
+    let issue = &reported[0]["to"]["issue"];
+    assert!(
+        rows.iter().any(|row| &row["issue"] == issue),
+        "{reported:?}"
+    );
+    let (none, _) = changes(&world, export["cursor"].as_str().unwrap());
+    assert_eq!(none, Vec::<Value>::new());
+    let (refused, code) = world.run(&["changes", "--since", "soon"]);
+    assert_eq!(
+        (refused["faults"][0]["code"].clone(), code),
+        (json!("bad_cursor"), 1)
+    );
+}
+
+#[test]
+fn changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let world = World::new("follow");
+    world.tools();
+    let (export, _) = world.run(&["db", "export"]);
+    let since = export["cursor"].as_str().expect("export's cursor");
+    let mut child = world
+        .binary(&["changes", "--follow", "--since", since])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the binary runs");
+    let (sent, received) = std::sync::mpsc::channel();
+    let stdout = BufReader::new(child.stdout.take().expect("its stdout"));
+    // It reads one line, then closes its end, as `| head -1` does.
+    let reader = std::thread::spawn(move || {
+        if let Some(line) = stdout.lines().next() {
+            let line: Value = serde_json::from_str(&line.expect("a line")).expect("a JSON line");
+            let _ = sent.send(line);
+        }
+    });
+    let (started, code) = world.run(&["init"]);
+    assert_eq!(code, 0, "{started}");
+    let written = Instant::now();
+    let event = received
+        .recv_timeout(Duration::from_secs(10))
+        .expect("a change within 10 s");
+    // Read every 20 ms: a second is many polls.
+    assert!(
+        written.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        written.elapsed()
+    );
+    assert_eq!(event["event"]["kind"], "started", "{event}");
+    assert_eq!(event["event"]["to"], json!({ "at": started["started"] }));
+    // Its reader closed it: it stops at the next change, which it cannot
+    // print, quietly. A scan that keeps a friction is one.
+    reader.join().expect("the reader ends");
+    world.record("slimfit-keep-source.jsonl", &date(1));
+    world.doctor(&[]);
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("its status") {
+            break status;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "still running");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let mut stderr = String::new();
+    std::io::Read::read_to_string(&mut child.stderr.take().expect("its stderr"), &mut stderr)
+        .expect("stderr is read");
+    assert_eq!((status.code(), stderr.as_str()), (Some(1), ""));
+}

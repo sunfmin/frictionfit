@@ -217,6 +217,7 @@ fn a_tool_s_open_report_takes_a_comment_else_a_report_names_its_last_closed_one(
 
 #[test]
 fn a_report_holds_every_file_s_key_line_and_its_evidence_by_session() {
+    use frictionfit_core::AgentText;
     use frictionfit_core::record::{Evidence, Friction};
     use frictionfit_core::report::{body, comment, title};
     let friction = |session: &str, file: &str, at: &str| Friction {
@@ -227,7 +228,7 @@ fn a_report_holds_every_file_s_key_line_and_its_evidence_by_session() {
         evidence: Evidence {
             calls: vec![format!("cat {file}")],
             helps: vec![String::from("slimfit --help")],
-            text: Some(String::from("looking for keep")),
+            text: Some(AgentText(String::from("looking for keep"))),
         },
     };
     let (a, b, c) = (

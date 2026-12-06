@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::AgentText;
 use crate::record::Friction;
 
 /// The line of a report's body that names one friction key it covers,
@@ -218,8 +219,8 @@ fn session_evidence(session: &str, frictions: &[&Friction]) -> String {
                 helps.push(help);
             }
         }
-        if let Some(text) = &friction.evidence.text
-            && !texts.contains(&text.as_str())
+        if let Some(text) = friction.evidence.text.as_ref().map(AgentText::as_str)
+            && !texts.contains(&text)
         {
             texts.push(text);
         }
