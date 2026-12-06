@@ -1,0 +1,33 @@
+{
+  "tip": "b0fa517ee31cd644e5d4507010896b7affda529d",
+  "from": "161ca3431dac48c8e39229d4f02bfec8c5c627ed",
+  "pool": 39,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:77:9: replace <impl schemars::JsonSchema for AgentText>::schema_name -> Cow<'static, str> with Cow::Owned(\"\".to_owned())",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:73:5: replace init -> Result<Answer, Refusal> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:189:5: replace tally -> Result<(Vec<ToolFrictions>, String), Refusal> with Ok((vec![], \"xyzzy\".into()))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:77:9: replace <impl schemars::JsonSchema for AgentText>::schema_name -> Cow<'static, str> with Cow::Owned(\"xyzzy\".to_owned())",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:248:8: delete ! in scan_record",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/evidence.rs:69:9: replace AgentText::as_str -> &str with \"\"",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

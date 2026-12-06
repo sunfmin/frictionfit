@@ -283,3 +283,21 @@ fn a_report_holds_every_file_s_key_line_and_its_evidence_by_session() {
     );
     assert!(more.ends_with("friction-key: slimfit:src\nfriction-key: slimfit:src/keep.rs\n"));
 }
+
+#[test]
+fn a_kept_thing_s_id_is_its_table_s_key() {
+    use frictionfit_core::kept::{Reported, Working};
+    let working = Working {
+        session: String::from("s1"),
+        tool: String::from("slimfit"),
+    };
+    assert_eq!(working.id(), "s1:slimfit");
+    let reported = Reported {
+        record: String::from("s1.jsonl"),
+        line: 3,
+        tool: String::from("slimfit"),
+        file: String::from("src/keep.rs"),
+        issue: 9,
+    };
+    assert_eq!(reported.id(), "s1.jsonl:3:slimfit:src/keep.rs");
+}

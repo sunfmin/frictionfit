@@ -1029,3 +1029,46 @@ fn changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it() {
         .expect("stderr is read");
     assert_eq!((status.code(), stderr.as_str()), (Some(1), ""));
 }
+
+#[test]
+fn a_scan_appends_each_working_session_once_and_a_rescan_appends_nothing_again() {
+    let world = World::new("rescan");
+    world.tools();
+    world.repo(
+        "orca/workspaces/agent-xcode/agent-xcode-44-1",
+        "https://github.com/sunfmin/agent-xcode",
+    );
+    world.run(&["init"]);
+    let (export, _) = world.run(&["db", "export"]);
+    let before = export["cursor"]
+        .as_str()
+        .expect("export's cursor")
+        .to_owned();
+    world.record("own-worktree-not-friction.jsonl", &date(1));
+    world.record("slimfit-keep-source.jsonl", &date(1));
+    world.doctor(&[]);
+    let (scanned, cursor) = changes(&world, &before);
+    let (export, _) = world.run(&["db", "export"]);
+    let rows = export["tables"]["working"].as_array().unwrap();
+    let working: BTreeSet<String> = rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{}:{}",
+                row["session"].as_str().unwrap(),
+                row["tool"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert!(!working.is_empty(), "{export}");
+    let appended = of_kind(&scanned, "working");
+    let ids: BTreeSet<String> = appended
+        .iter()
+        .map(|change| change["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!((ids, appended.len()), (working, rows.len()), "{scanned:?}");
+    assert!(!of_kind(&scanned, "friction").is_empty(), "{scanned:?}");
+    // Reading every line again keeps nothing new, so it appends nothing.
+    world.doctor(&["--since", &format!("{}T00:00:00.000Z", date(0))]);
+    assert_eq!(changes(&world, &cursor).0, Vec::<Value>::new());
+}
