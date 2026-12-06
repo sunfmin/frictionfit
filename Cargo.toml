@@ -19,10 +19,10 @@ flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3e
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 # The help, at the agent-cli commit this skeleton was written from.
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "b20ecc596e3476cdff6a50ffb4632a71bf2d98fb" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "aab40db1f0b006cd1ee6f5908e2442ef85502faf" }
 # What every tool with a capability would otherwise write again, at the same
 # commit; each crate takes only the features it uses.
-agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "b20ecc596e3476cdff6a50ffb4632a71bf2d98fb" }
+agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "aab40db1f0b006cd1ee6f5908e2442ef85502faf" }
 clap = { version = "4.5", features = ["derive"] }
 # The JSON Schema of each command, for `help openapi`, and of each thing a
 # change of the store holds, whose personal fields it masks.
