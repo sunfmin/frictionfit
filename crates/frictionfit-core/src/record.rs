@@ -150,7 +150,8 @@ pub struct Place {
 }
 
 /// One time an agent read a tool's source (`GLOSSARY.md`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Friction {
     pub tool: String,
     pub file: String,

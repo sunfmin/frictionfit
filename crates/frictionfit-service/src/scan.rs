@@ -228,11 +228,7 @@ fn scan_record(
                 let found = Found {
                     record: record.clone(),
                     line: index,
-                    tool: friction.tool,
-                    file: friction.file,
-                    session: friction.session,
-                    at: friction.at,
-                    evidence: friction.evidence,
+                    friction,
                 };
                 edits.push(Edit::of(Found::KIND, found.id(), None, Some(&found))?);
             }

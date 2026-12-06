@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::record::Evidence;
+use crate::record::Friction;
 
 /// When `init` began frictionfit, the table `started`'s one row.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,18 +23,15 @@ impl Began {
 }
 
 /// A friction kept, a row of the table `friction`: the record line it was
-/// found on, its tool, file, session and time, and its evidence, whose
+/// found on and the friction, its fields beside them, whose evidence's
 /// agent's text a change keeps masked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Found {
     pub record: String,
     pub line: i64,
-    pub tool: String,
-    pub file: String,
-    pub session: String,
-    pub at: String,
-    pub evidence: Evidence,
+    #[serde(flatten)]
+    pub friction: Friction,
 }
 
 impl Found {
@@ -43,7 +40,12 @@ impl Found {
 
     /// Its id: `<record>:<line>:<tool>:<file>`, the table's key.
     pub fn id(&self) -> String {
-        id(&self.record, self.line, &self.tool, &self.file)
+        id(
+            &self.record,
+            self.line,
+            &self.friction.tool,
+            &self.friction.file,
+        )
     }
 }
 

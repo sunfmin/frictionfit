@@ -132,19 +132,13 @@ impl World {
     /// The fixture `name` as this home's session record, its sessions run
     /// under this home on `date`.
     fn record(&self, name: &str, date: &str) {
-        self.record_as(name, name, date);
-    }
-
-    /// The fixture `name` as this home's session record `record`, its
-    /// sessions run under this home on `date`.
-    fn record_as(&self, name: &str, record: &str, date: &str) {
         let mut text = std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap();
         let home = self.home();
         for fixture_home in FIXTURE_HOMES {
             text = text.replace(fixture_home, home.to_str().unwrap());
         }
         text = text.replace(FIXTURE_DATE, &format!("{date}T"));
-        self.write_record(record, &text);
+        self.write_record(name, &text);
     }
 
     fn write_record(&self, name: &str, text: &str) {
@@ -996,12 +990,11 @@ fn changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it() {
         .expect("the binary runs");
     let (sent, received) = std::sync::mpsc::channel();
     let stdout = BufReader::new(child.stdout.take().expect("its stdout"));
+    // It reads one line, then closes its end, as `| head -1` does.
     let reader = std::thread::spawn(move || {
-        for line in stdout.lines() {
+        if let Some(line) = stdout.lines().next() {
             let line: Value = serde_json::from_str(&line.expect("a line")).expect("a JSON line");
-            if sent.send(line).is_err() {
-                break;
-            }
+            let _ = sent.send(line);
         }
     });
     let (started, code) = world.run(&["init"]);
@@ -1018,28 +1011,19 @@ fn changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it() {
     );
     assert_eq!(event["event"]["kind"], "started", "{event}");
     assert_eq!(event["event"]["to"], json!({ "at": started["started"] }));
-    // Its reader closes it, as `| head -1` does: it stops at the change it
-    // cannot print, quietly. The reader's thread closes its end once it
-    // reads a line no one takes: each scan of a new record keeps a friction,
-    // a change each 100 ms.
-    drop(received);
+    // Its reader closed it: it stops at the next change, which it cannot
+    // print, quietly. A scan that keeps a friction is one.
+    reader.join().expect("the reader ends");
+    world.record("slimfit-keep-source.jsonl", &date(1));
+    world.doctor(&[]);
     let start = Instant::now();
-    let mut scans = 0;
     let status = loop {
         if let Some(status) = child.try_wait().expect("its status") {
             break status;
         }
-        assert!(start.elapsed() < Duration::from_secs(30), "still running");
-        scans += 1;
-        world.record_as(
-            "slimfit-keep-source.jsonl",
-            &format!("follow-{scans}.jsonl"),
-            &date(1),
-        );
-        world.doctor(&[]);
-        std::thread::sleep(Duration::from_millis(100));
+        assert!(start.elapsed() < Duration::from_secs(10), "still running");
+        std::thread::sleep(Duration::from_millis(20));
     };
-    reader.join().expect("the reader ends");
     let mut stderr = String::new();
     std::io::Read::read_to_string(&mut child.stderr.take().expect("its stderr"), &mut stderr)
         .expect("stderr is read");

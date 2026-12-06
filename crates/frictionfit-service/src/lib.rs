@@ -58,7 +58,7 @@ pub fn handle(
         Request::Doctor { since } => doctor(process, since),
         Request::Next { dry_run } => next::next(process, dry_run),
         Request::DbExport => export(process).unwrap_or_else(Answer::from),
-        Request::Changes(command) => match changes(process) {
+        Request::Changes(command) => match Changes::new(BINARY, process.db.as_deref(), STEPS) {
             Ok(changes) => changes.answer(command, events),
             Err(refusal) => refusal.into(),
         },
@@ -180,20 +180,14 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     Some(out.trim().to_owned())
 }
 
-/// Each tool's frictions found at `from` or later, as `counted` counts
-/// them, and the cursor of the store's changes, read in the same
-/// transaction: `changes --since` it answers every write after what it
-/// counted, once.
-fn tally(store: &mut Store, from: &str) -> Result<(Vec<ToolFrictions>, String), Refusal> {
-    let mut transaction = store.connection().transaction().map_err(failed)?;
-    let tools = counted(&transaction, from)?;
-    let cursor = transaction.cursor()?;
-    Ok((tools, cursor))
-}
-
 /// Each tool's frictions found at `from` or later, but those of a session
-/// that works on the tool, by tool and friction key, the most first.
-fn counted(connection: &rusqlite::Connection, from: &str) -> Result<Vec<ToolFrictions>, Refusal> {
+/// that works on the tool, by tool and friction key, the most first; and
+/// the cursor of the store's changes, read first in the same transaction,
+/// whose snapshot the counts read: `changes --since` it answers every
+/// write after what it counted, once.
+fn tally(store: &mut Store, from: &str) -> Result<(Vec<ToolFrictions>, String), Refusal> {
+    let mut connection = store.connection().transaction().map_err(failed)?;
+    let cursor = connection.cursor()?;
     let counted = "FROM friction f WHERE at >= ?1 AND NOT EXISTS \
                    (SELECT 1 FROM working w WHERE w.session = f.session AND w.tool = f.tool)";
     let mut tools: Vec<ToolFrictions> = Vec::new();
@@ -240,7 +234,7 @@ fn counted(connection: &rusqlite::Connection, from: &str) -> Result<Vec<ToolFric
             tool.keys.push(key);
         }
     }
-    Ok(tools)
+    Ok((tools, cursor))
 }
 
 /// `db export`: the whole store, as JSON, and the cursor of its changes,
@@ -252,11 +246,6 @@ fn export(process: &Process) -> Result<Answer, Refusal> {
         tables: export["tables"].clone(),
         cursor: export["cursor"].as_str().unwrap_or_default().to_owned(),
     })
-}
-
-/// The store's changes, which `changes` answers.
-fn changes(process: &Process) -> Result<Changes, Refusal> {
-    Changes::new(BINARY, process.db.as_deref(), STEPS)
 }
 
 /// A day, in seconds.
