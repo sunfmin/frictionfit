@@ -1,6 +1,6 @@
 # What this tool chose at `agent-cli new`, and the skeleton it was made from:
 # `agent-cli help capabilities`.
 name = "frictionfit"
-skeleton = 16
+skeleton = 17
 with = ["db"]
 release = true
