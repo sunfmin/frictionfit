@@ -1,0 +1,40 @@
+{
+  "tree": "b0fa517ee31cd644e5d4507010896b7affda529d+844506754990d608",
+  "picker": "codex:01a24ace-3909-75d3-a9ec-f20d3e9f48a9:default",
+  "author": "claude-code:0f0a5727-1e85-5d66-a515-8496d1a15e3a:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:195:22: replace > with == in scan_record",
+        "why": "The changes test never observes a working event, so it could miss the scan logging ignored inserts while omitting newly kept working sessions.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:227:22: replace > with >= in scan_record",
+        "why": "The second doctor run uses unchanged records, so it may skip the insert entirely and miss duplicate friction events on a forced rescan.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/next.rs:157:22: replace > with >= in Plan<'_>::tool",
+        "why": "Sequential runs can filter already reported rows before insertion, leaving duplicate events from overlapping reporting runs untested.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/kept.rs:68:9: replace Working::id -> String with \"xyzzy\".into()",
+        "why": "Doctor can count working sessions correctly from the table even when their change events carry the wrong session and tool key.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/kept.rs:90:9: replace Reported::id -> String with \"xyzzy\".into()",
+        "why": "The reported-event assertions check the count and an issue number, so they could miss every event carrying the same incorrect friction key.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 209
+}
