@@ -69,6 +69,26 @@ impl Working {
     }
 }
 
+/// A directory a session ran in, by its real path, a row of the table
+/// `ran`: while factorium says the control center is that directory or one
+/// above it, doctor counts none of the session's frictions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Ran {
+    pub session: String,
+    pub dir: String,
+}
+
+impl Ran {
+    /// The kind of thing a directory ran in is, as its changes name it.
+    pub const KIND: &'static str = "ran";
+
+    /// Its id: `<session>:<dir>`, the table's key.
+    pub fn id(&self) -> String {
+        format!("{}:{}", self.session, self.dir)
+    }
+}
+
 /// A friction `next --all` filed or commented, a row of the table
 /// `reported`: the friction, by its key, and the report it went into.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

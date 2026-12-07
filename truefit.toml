@@ -54,13 +54,27 @@ source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:14"
 kept = "frictionfit is still a skeleton: its doctor is the generated one, reading the entry store; the frictions doctor that must file nothing is not built yet"
 kept_until = "2027-03-05"
 
+# ADR 0003's.
+[[promise]]
+name = "control-center-makes-no-friction"
+says = "So a session that ran in the control center or below it, its subagents with it, makes no frictions, of any tool."
+source = "docs/adr/0003-a-control-center-session-makes-no-frictions.md:3"
+check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is"]
+
+[[promise]]
+name = "unknown-control-center-files-nothing"
+says = "factorium not answering is never read as unset: `next --all` is refused, and `doctor` counts nothing."
+source = "docs/adr/0003-a-control-center-session-makes-no-frictions.md:5"
+check = ["test with_the_control_center_unknown_nothing_is_counted_nor_filed"]
+
 # The programs frictionfit drives, each held to its stand-in the tests run
 # (`truefit help contract`).
 [contract]
 standins = ["crates/frictionfit/tests/fakes/factorium"]
 
-# factorium: its checkouts (the tools) and the issues friction reports are
-# filed as (crates/frictionfit-service/src/factorium.rs, every call to it).
+# factorium: its checkouts (the tools), the control center's directory
+# (`settings owner_chat_dir`) and the issues friction reports are filed as
+# (crates/frictionfit-service/src/factorium.rs, every call to it).
 # Each case's steps run on both sides through tests/contracts/seq, in a
 # world of its own (home, database, a repository and its origin), printing
 # only what frictionfit reads of each answer.
@@ -73,11 +87,15 @@ ready = ["factorium", "--version"]
 version = ["factorium", "--version"]
 # The only failure frictionfit tells apart is a refusal (an exit not 0),
 # kept as a finding; the stand-in refuses as factorium does where the real
-# one would (a checkout not on the list: the case's `issue add nope`), so
-# no fault needs selecting. A filing whose keeping then fails is filed
+# one would (a checkout not on the list: the case's `issue add nope`; a
+# setting there is not: `settings nope`), so no fault needs selecting. A filing whose keeping then fails is filed
 # once still: the next run reads its report from the issues and comments.
-no_faults = { why = "frictionfit tells only a refusal apart, which the stand-in answers where factorium does (the case's issue add on a checkout not on the list); no call needs a selected fault", sha256 = "9ba54217f35152883735da740ef14642e11b366587a3f1e3173cb1861210accb" }
+no_faults = { why = "frictionfit tells only a refusal apart, which the stand-in answers where factorium does (the cases' issue add on a checkout not on the list and settings of a name there is not); no call needs a selected fault", sha256 = "bf6d42f4435105ee67587f9ac7e430dc85dc0f4ce9b39c106b1f78bbd73a89eb" }
 
 [[standin.case]]
 name = "a-report-filed-commented-closed"
 dir = "crates/frictionfit/tests/contracts/issues"
+
+[[standin.case]]
+name = "the-control-center-unset-set-refused"
+dir = "crates/frictionfit/tests/contracts/settings"

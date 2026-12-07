@@ -1,6 +1,7 @@
 //! factorium, the one program frictionfit drives, as the `factorium` on the
-//! PATH: the checkouts it lists (the tools) and the issues of each, where
-//! friction reports are filed. Every call to it is here, so a test stands
+//! PATH: the checkouts it lists (the tools), the directory it knows the
+//! owner's control center by, and the issues of each tool, where friction
+//! reports are filed. Every call to it is here, so a test stands
 //! in for it with a program of that name (`tests/fakes/factorium`, held to
 //! the real one by truefit.toml's `[[standin]]`).
 
@@ -15,7 +16,7 @@ use frictionfit_core::record::Tool;
 use frictionfit_core::report::{Report, of_tool, titled};
 use frictionfit_core::{Answer, Fault, Finding, Refusal};
 
-use crate::git;
+use crate::{git, real};
 
 /// The program's name, on the PATH.
 const PROGRAM: &str = "factorium";
@@ -73,10 +74,43 @@ pub fn refused(why: String) -> Answer {
     }])
 }
 
+/// What factorium says of this host, read on each scan.
+pub struct Host {
+    pub tools: Vec<Tool>,
+    /// The owner's control center, its real path ending in `/`: none while
+    /// factorium has none set.
+    pub control_center: Option<String>,
+}
+
+/// The tools and the control center; why not, when factorium does not say
+/// either: an unknown control center is never read as none.
+pub fn host(findings: &mut Vec<Finding>) -> Result<Host, String> {
+    Ok(Host {
+        tools: tools(findings)?,
+        control_center: control_center()?,
+    })
+}
+
+/// The directory `factorium settings owner_chat_dir` answers as its `value`.
+fn control_center() -> Result<Option<String>, String> {
+    let setting = run(&["settings", "owner_chat_dir"], None)?;
+    match setting.get("value") {
+        Some(Value::Null) => Ok(None),
+        Some(Value::String(dir)) if dir.is_empty() => Ok(None),
+        Some(Value::String(dir)) => {
+            let dir = real(Path::new(dir));
+            Ok(Some(format!("{}/", dir.trim_end_matches('/'))))
+        }
+        _ => Err(String::from(
+            "factorium settings owner_chat_dir answered no directory",
+        )),
+    }
+}
+
 /// The tools: each checkout `factorium checkout list` answers, by its
 /// origin; why not, when it lists none. What stops one checkout being known
 /// is a finding.
-pub fn tools(findings: &mut Vec<Finding>) -> Result<Vec<Tool>, String> {
+fn tools(findings: &mut Vec<Finding>) -> Result<Vec<Tool>, String> {
     let listed = run(&["checkout", "list"], None)?;
     let rows = listed
         .as_array()

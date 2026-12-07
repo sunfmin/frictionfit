@@ -3,7 +3,7 @@
 //! far each record was read. `scan` is its one entry; `doctor` and
 //! `next --all` each begin with it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -14,38 +14,26 @@ use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior::Immediate;
 
 // Apart from the imports above, so its place does not hang on the name.
-use frictionfit_core::kept::{Found, Working};
+use frictionfit_core::kept::{Found, Ran, Working};
 use frictionfit_core::origin::origin;
 use frictionfit_core::record::{Place, Session, Tool, entry};
 use frictionfit_core::{BINARY, Finding, Read};
 
-use crate::{began, factorium, failed, git, iso};
+use crate::{began, failed, git, iso, real};
 
 /// Where Claude Code keeps its session records, under the user's home.
 const RECORDS: &str = ".claude/projects";
 
-/// What stopped a scan: the store refusing, or factorium not listing the
-/// tools, why as a sentence.
-pub(crate) enum Stop {
-    Store(Refusal),
-    Unlisted(String),
-}
-
-impl From<Refusal> for Stop {
-    fn from(refusal: Refusal) -> Stop {
-        Stop::Store(refusal)
-    }
-}
-
-/// Scans every session record under the user's home from where the last
-/// scan stopped (from the start of each, with `since`), keeping in `store`
+/// Scans every session record under the user's home for reads of `tools`,
+/// from where the last scan stopped (from the start of each, with `since`), keeping in `store`
 /// each friction from the start on, which records it read and how far.
 pub(crate) fn scan(
     store: &mut Store,
+    tools: &[Tool],
     since: Option<String>,
     findings: &mut Vec<Finding>,
     read: &mut Read,
-) -> Result<(), Stop> {
+) -> Result<(), Refusal> {
     let rescan = since.is_some();
     let start = match (since, began(store.connection())?) {
         (Some(since), _) => since,
@@ -65,7 +53,6 @@ pub(crate) fn scan(
         });
         return Ok(());
     };
-    let tools = factorium::tools(findings).map_err(Stop::Unlisted)?;
     if tools.is_empty() {
         return Ok(());
     }
@@ -88,7 +75,7 @@ pub(crate) fn scan(
             &file,
             &Scan {
                 home: &home,
-                tools: &tools,
+                tools,
                 start: &start,
                 rescan,
             },
@@ -109,9 +96,11 @@ struct Scan<'a> {
 
 /// Scans one session record: its lines past those already read (every
 /// line, with `rescan`) give frictions, each found from the start on; the
-/// lines before them only tell the session's help commands and text. Each
-/// friction and working session it keeps that was not kept before appends
-/// its change, in the record's transaction; how far it read appends none.
+/// lines before them only tell the session's help commands and text, and
+/// where it ran, for which alone a record read before that was kept is read
+/// again, once. Each friction, working session and directory ran in it
+/// keeps that was not kept before appends its change, in the record's
+/// transaction; how far it read appends none.
 fn scan_record(
     store: &mut Store,
     file: &Path,
@@ -127,17 +116,17 @@ fn scan_record(
         .connection()
         .transaction_with_behavior(Immediate)
         .map_err(failed)?;
-    let (lines, bytes): (i64, i64) = transaction
+    let (lines, bytes, placed): (i64, i64, bool) = transaction
         .query_row(
-            "SELECT lines, bytes FROM scanned WHERE record = ?1",
+            "SELECT lines, bytes, placed FROM scanned WHERE record = ?1",
             [&record],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()
         .map_err(failed)?
-        .unwrap_or((0, 0));
+        .unwrap_or((0, 0, true));
     let size = meta.len();
-    if !scan.rescan && size == bytes as u64 {
+    if !scan.rescan && placed && size == bytes as u64 {
         return Ok(());
     }
     // A record last written before the start holds nothing from it on.
@@ -145,7 +134,8 @@ fn scan_record(
         .modified()
         .ok()
         .and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-    if let Some(written) = written
+    if placed
+        && let Some(written) = written
         && iso(written.as_secs()).as_str() < scan.start
     {
         return Ok(());
@@ -166,6 +156,7 @@ fn scan_record(
     read.records += 1;
     let mut session = Session::default();
     let mut edits = Vec::new();
+    let mut ran = BTreeSet::new();
     for (index, line) in whole.split(|byte| *byte == b'\n').enumerate() {
         let index = index as i64;
         if index >= from && !line.is_empty() {
@@ -180,6 +171,7 @@ fn scan_record(
         let Some(entry) = entry(line, scan.home) else {
             continue;
         };
+        ran.insert((entry.session.clone(), entry.cwd.clone()));
         if index < from {
             session.take(&entry, &BTreeMap::new(), scan.tools);
             continue;
@@ -234,10 +226,23 @@ fn scan_record(
             }
         }
     }
+    for (session, cwd) in ran {
+        let dir = places.real(cwd);
+        let added = transaction
+            .execute(
+                "INSERT OR IGNORE INTO ran (session, dir) VALUES (?1, ?2)",
+                [&session, &dir],
+            )
+            .map_err(failed)?;
+        if added > 0 {
+            let ran = Ran { session, dir };
+            edits.push(Edit::of(Ran::KIND, ran.id(), None, Some(&ran))?);
+        }
+    }
     transaction
         .execute(
-            "INSERT INTO scanned (record, lines, bytes) VALUES (?1, ?2, ?3) \
-             ON CONFLICT (record) DO UPDATE SET lines = ?2, bytes = ?3",
+            "INSERT INTO scanned (record, lines, bytes, placed) VALUES (?1, ?2, ?3, 1) \
+             ON CONFLICT (record) DO UPDATE SET lines = ?2, bytes = ?3, placed = 1",
             rusqlite::params![
                 record,
                 whole.iter().filter(|byte| **byte == b'\n').count() as i64,
@@ -269,10 +274,11 @@ fn jsonl(dir: &Path, files: &mut Vec<PathBuf>) {
 }
 
 /// The repository of each directory asked about, its root and origin, as
-/// git answers: asked once each.
+/// git answers, and the real path of each ran in: asked once each.
 #[derive(Default)]
 struct Places {
     repos: HashMap<PathBuf, Option<(PathBuf, String)>>,
+    reals: HashMap<String, String>,
 }
 
 impl Places {
@@ -317,6 +323,12 @@ impl Places {
             origin,
             file: file.to_owned(),
         })
+    }
+
+    /// The real path of `cwd`, a directory a session ran in.
+    fn real(&mut self, cwd: String) -> String {
+        let reals = self.reals.entry(cwd);
+        reals.or_insert_with_key(|cwd| real(Path::new(cwd))).clone()
     }
 
     /// The root and origin of the repository `dir` is in.

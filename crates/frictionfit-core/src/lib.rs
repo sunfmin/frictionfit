@@ -42,6 +42,10 @@ agent_help::binary!(BINARY);
 /// - `reported`: each friction `next --all` filed or commented, and the
 ///   report it went into, so none is filed twice. Which tools have reports
 ///   is read from the reports themselves, never from here.
+/// - `ran`: each directory a session ran in, by its real path, so a session
+///   of the control center is known whichever directory factorium says that
+///   is. `scanned.placed` is 0 for a record read before this table was: the
+///   next scan reads where its lines ran, and nothing else of them again.
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
        at TEXT NOT NULL); \
@@ -56,6 +60,9 @@ pub const STEPS: &[&str] = &[
     "CREATE TABLE reported (record TEXT NOT NULL, line INTEGER NOT NULL, \
        tool TEXT NOT NULL, file TEXT NOT NULL, issue INTEGER NOT NULL, \
        PRIMARY KEY (record, line, tool, file))",
+    "CREATE TABLE ran (session TEXT NOT NULL, dir TEXT NOT NULL, \
+       PRIMARY KEY (session, dir)); \
+     ALTER TABLE scanned ADD COLUMN placed INTEGER NOT NULL DEFAULT 0",
 ];
 
 /// How many days back `doctor` counts frictions.
@@ -87,8 +94,7 @@ pub enum Request {
 pub enum Answer {
     /// `doctor`'s answer: each finding with its fix, what the scan read,
     /// each tool's frictions of the last `WINDOW_DAYS` days, and the cursor
-    /// of the store's changes, read with them: none when the store did not
-    /// open.
+    /// of the store's changes, read with them: none when nothing was counted.
     Doctor {
         findings: Vec<Finding>,
         read: Read,
@@ -217,7 +223,7 @@ pub struct Fault {
 pub enum Refusal {
     /// The arguments do not parse: the message names what is wrong, and the command's `--help` says what it takes.
     Usage,
-    /// `next --all` could not list the tools (`factorium checkout list` failed, factorium not on the PATH or refusing), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH. `doctor` answers the same as a finding.
+    /// `next --all` could not read the tools or the control center (`factorium checkout list` or `factorium settings owner_chat_dir` failed, factorium not on the PATH or refusing), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH. `doctor` answers the same as a finding.
     Factorium,
 }
 
