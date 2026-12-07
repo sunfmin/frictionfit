@@ -110,6 +110,13 @@ impl World {
         assert!(status.unwrap().success());
     }
 
+    /// `script` in place of the stand-in factorium's `settings`.
+    fn settings(&self, script: &str) {
+        self.program(&format!(
+            "#!/bin/sh\nif [ \"$1\" = settings ]; then {script}; exit; fi\nexec '{FAKES}/factorium' \"$@\"\n"
+        ));
+    }
+
     /// Puts each of `checkouts`, a name and a path, on the stand-in
     /// factorium's list.
     fn checkouts(&self, checkouts: &[(&str, &Path)]) {
@@ -1164,6 +1171,9 @@ fn a_session_in_the_control_center_makes_no_friction_whichever_directory_factori
         "{answer}"
     );
     assert_eq!(world.issues("slimfit").len(), 1);
+    // Answered as an empty directory, it is unset, not the root of all.
+    world.settings("echo '{\"value\": \"\"}'");
+    assert_eq!(counted(&world), all);
 }
 
 #[test]
@@ -1174,9 +1184,7 @@ fn with_the_control_center_unknown_nothing_is_counted_nor_filed() {
         ("echo no >&2; exit 1", "failed: no"),
         ("echo '{}'", "answered no directory"),
     ] {
-        world.program(&format!(
-            "#!/bin/sh\nif [ \"$1\" = settings ]; then {script}; exit; fi\nexec '{FAKES}/factorium' \"$@\"\n"
-        ));
+        world.settings(script);
         let said = format!("factorium settings owner_chat_dir {why}");
         let (answer, code) = world.run(&["next", "--all"]);
         assert_eq!(code, 3, "{answer}");
