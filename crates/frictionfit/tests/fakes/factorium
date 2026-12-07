@@ -1,8 +1,9 @@
 #!/bin/sh
 # A stand-in for factorium: the commands frictionfit runs, answered as
 # factorium answers them (truefit.toml's [[standin]] "factorium" holds it to
-# the real one): `checkout list|add`, `issue list|show|add|comment|close`.
-# It keeps its checkouts and issues as JSON under $FACTORIUM_STANDIN_STATE
+# the real one): `checkout list|add`, `issue list|show|add|comment|close`,
+# `settings owner_chat_dir [<dir>]`.
+# It keeps its checkouts, issues and setting under $FACTORIUM_STANDIN_STATE
 # (else ./.factorium-standin). A refusal prints `{"error": {"code",
 # "message"}}` on stdout and exits 1, as factorium's does. It needs jq.
 set -eu
@@ -90,6 +91,21 @@ case "${1:-} ${2:-}" in
     jq --arg reason "$reason" '.status = "closed" | .reason = $reason' "$file" >"$file.new"
     mv "$file.new" "$file"
     jq . "$file"
+    ;;
+"settings owner_chat_dir")
+    dir="$state/owner_chat_dir"
+    if [ $# -ge 3 ]; then
+        case "$3" in
+        "" | /*) printf '%s' "$3" >"$dir" ;;
+        *) refuse bad_value "\`$3\` is no absolute directory: give one as /Users/…" ;;
+        esac
+    fi
+    value=$(cat "$dir" 2>/dev/null || true)
+    jq -n --arg value "$value" \
+        '{name: "owner_chat_dir", value: (if $value == "" then null else $value end), unit: "text", default: null}'
+    ;;
+"settings "*)
+    refuse no_setting "${2:-}"
     ;;
 *)
     refuse usage "the stand-in answers no command $*"

@@ -6,6 +6,7 @@
 "GLOSSARY.md" = "glossary"
 "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md" = "adr"
 "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md" = "adr"
+"docs/adr/0003-a-control-center-session-makes-no-frictions.md" = "adr"
 "docs/agents/domain.md" = "agent"
 "docs/agents/issue-tracker.md" = "agent"
 "fixtures/README.md" = "readme"

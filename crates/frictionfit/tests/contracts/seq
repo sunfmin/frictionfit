@@ -42,6 +42,7 @@ shape() {
     "issue list") jq -c '[.[] | {number, title, status}]' ;;
     "issue show" | "issue add" | "issue close") jq -c '{number, title, body: (.body | rtrimstr("\n")), status}' ;;
     "issue comment") jq -c '{number, comments: [.comments[].text | rtrimstr("\n")]}' ;;
+    "settings "*) jq -c '{value}' ;;
     esac
 }
 

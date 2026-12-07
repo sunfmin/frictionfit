@@ -89,6 +89,27 @@ impl World {
         serde_json::from_slice(&output.stdout).unwrap()
     }
 
+    /// A directory under the home, made.
+    fn dir(&self, path: &str) -> PathBuf {
+        let dir = self.home().join(path);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Sets factorium's `owner_chat_dir`, the owner's control center: `""`
+    /// unsets it.
+    fn control_center(&self, dir: &str) {
+        self.factorium(&["settings", "owner_chat_dir", dir]);
+    }
+
+    /// An executable `factorium` before the stand-in on the binary's PATH.
+    fn program(&self, script: &str) {
+        let path = self.0.join("bin/factorium");
+        std::fs::write(&path, script).unwrap();
+        let status = Command::new("chmod").arg("+x").arg(&path).status();
+        assert!(status.unwrap().success());
+    }
+
     /// Puts each of `checkouts`, a name and a path, on the stand-in
     /// factorium's list.
     fn checkouts(&self, checkouts: &[(&str, &Path)]) {
@@ -443,17 +464,7 @@ fn doctor_before_init_names_init_as_its_fix() {
 /// A world, begun, whose `factorium` fails every call.
 fn failing_factorium(test: &str) -> World {
     let world = World::new(test);
-    std::fs::write(
-        world.0.join("bin/factorium"),
-        "#!/bin/sh\necho no >&2\nexit 1\n",
-    )
-    .unwrap();
-    let status = Command::new("chmod")
-        .arg("+x")
-        .arg(world.0.join("bin/factorium"))
-        .status()
-        .unwrap();
-    assert!(status.success());
+    world.program("#!/bin/sh\necho no >&2\nexit 1\n");
     world.run(&["init"]);
     world
 }
@@ -480,8 +491,10 @@ fn init_with_dry_run_answers_the_write_and_writes_nothing() {
     );
     // `db export` answers the store migrated, each of its tables.
     let (export, code) = world.run(&["db", "export"]);
-    assert_eq!((export["version"].clone(), code), (json!(2), 0), "{export}");
-    for table in ["started", "scanned", "friction", "working", "reported"] {
+    assert_eq!((export["version"].clone(), code), (json!(3), 0), "{export}");
+    for table in [
+        "started", "scanned", "friction", "working", "reported", "ran",
+    ] {
         assert!(export["tables"][table].is_array(), "{export}");
     }
     assert_eq!(export["tables"]["started"], json!([]), "a dry run wrote");
@@ -692,6 +705,13 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
 /// A session of its own, read tomorrow from `hour` on, that reads each of
 /// `files` of slimfit's clone in turn, a `Read` a minute.
 fn reads(world: &World, session: &str, hour: u32, files: &[&str]) {
+    let record = format!("{session}.jsonl");
+    reads_in(world, &record, session, Path::new("/tmp"), hour, files);
+}
+
+/// As `reads`, the session's working directory `cwd`, its lines the record
+/// `record`.
+fn reads_in(world: &World, record: &str, session: &str, cwd: &Path, hour: u32, files: &[&str]) {
     let clone = world.home().join("Developments/slimfit");
     let mut text = String::new();
     for (minute, file) in files.iter().enumerate() {
@@ -701,13 +721,13 @@ fn reads(world: &World, session: &str, hour: u32, files: &[&str]) {
             std::fs::write(&path, "fn f() {}\n").unwrap();
         }
         let at = format!("{}T{hour:02}:{minute:02}:00.000Z", date(1));
-        let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": session, "timestamp": at,
+        let line = json!({ "type": "assistant", "cwd": cwd, "sessionId": session, "timestamp": at,
             "message": { "role": "assistant", "content": [
                 { "type": "tool_use", "id": format!("t{minute}"), "name": "Read", "input": {
                     "file_path": path } } ] } });
         text.push_str(&format!("{line}\n"));
     }
-    world.write_record(&format!("{session}.jsonl"), &text);
+    world.write_record(record, &text);
 }
 
 /// The `friction-key:` lines of `text`, in order.
@@ -911,7 +931,15 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     let found = of_kind(&scanned, "friction");
     let kept = world.frictions();
     assert_eq!(found.len(), kept.len(), "{scanned:?}");
-    assert_eq!(found.len(), scanned.len(), "{scanned:?}");
+    // With them, only where each session ran, once each.
+    let ran = of_kind(&scanned, "ran");
+    let (export, _) = world.run(&["db", "export"]);
+    let dirs = export["tables"]["ran"].as_array().unwrap();
+    let kept_ran: Vec<&Value> = ran.iter().map(|change| &change["to"]).collect();
+    assert!(!dirs.is_empty(), "{export}");
+    assert_eq!(dirs.len(), ran.len(), "{scanned:?}");
+    assert!(dirs.iter().all(|dir| kept_ran.contains(&dir)), "{export}");
+    assert_eq!(found.len() + ran.len(), scanned.len(), "{scanned:?}");
     let ids: BTreeSet<&str> = found.iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert_eq!(ids.len(), found.len(), "a friction twice: {scanned:?}");
     let said: Vec<&Value> = kept
@@ -1071,4 +1099,126 @@ fn a_scan_appends_each_working_session_once_and_a_rescan_appends_nothing_again()
     // Reading every line again keeps nothing new, so it appends nothing.
     world.doctor(&["--since", &format!("{}T00:00:00.000Z", date(0))]);
     assert_eq!(changes(&world, &cursor).0, Vec::<Value>::new());
+}
+
+/// The files of slimfit `doctor` counts frictions of, in order.
+fn counted(world: &World) -> Vec<String> {
+    let answer = world.doctor(&[]);
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    let mut files = Vec::new();
+    for tool in answer["tools"].as_array().unwrap() {
+        for key in tool["keys"].as_array().unwrap() {
+            files.push(key["key"].as_str().unwrap().replace("slimfit:", ""));
+        }
+    }
+    files.sort();
+    files
+}
+
+/// A world begun now whose sessions each read a file of slimfit: one in
+/// `~/desk/notes`, its subagent in `/tmp`, one in `~/desk-two`.
+fn desks(test: &str) -> World {
+    let world = bare(test);
+    let (desk, two) = (world.dir("desk/notes"), world.dir("desk-two"));
+    world.dir(".claude/projects/-work/s-desk/subagents");
+    reads_in(&world, "s-desk.jsonl", "s-desk", &desk, 9, &["desk.rs"]);
+    let record = "s-desk/subagents/agent-a.jsonl";
+    reads_in(
+        &world,
+        record,
+        "s-desk",
+        Path::new("/tmp"),
+        10,
+        &["agent.rs"],
+    );
+    reads_in(&world, "s-two.jsonl", "s-two", &two, 11, &["two.rs"]);
+    world
+}
+
+#[test]
+fn a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is() {
+    let world = desks("control");
+    let all = ["agent.rs", "desk.rs", "two.rs"];
+    assert_eq!(counted(&world), all, "unset, every session counts");
+    // In it or below it, its subagent wherever that ran; a directory whose
+    // name only begins as its does is another.
+    let desk = world.home().join("desk");
+    world.control_center(desk.to_str().unwrap());
+    assert_eq!(counted(&world), ["two.rs"]);
+    // Changed, the new one is left out, by its real path, however written.
+    #[cfg(unix)]
+    {
+        let link = world.home().join("link");
+        std::os::unix::fs::symlink(world.home().join("desk-two"), &link).unwrap();
+        world.control_center(&format!("{}/", link.display()));
+        assert_eq!(counted(&world), ["agent.rs", "desk.rs"]);
+    }
+    world.control_center("");
+    assert_eq!(counted(&world), all);
+    // What is not counted is not filed.
+    world.control_center(desk.to_str().unwrap());
+    let answer = next(&world, &[]);
+    assert_eq!(
+        answer["filed"][0]["keys"],
+        json!(["slimfit:two.rs"]),
+        "{answer}"
+    );
+    assert_eq!(world.issues("slimfit").len(), 1);
+}
+
+#[test]
+fn with_the_control_center_unknown_nothing_is_counted_nor_filed() {
+    let world = desks("uncontrolled");
+    assert_eq!(counted(&world).len(), 3);
+    for (script, why) in [
+        ("echo no >&2; exit 1", "failed: no"),
+        ("echo '{}'", "answered no directory"),
+    ] {
+        world.program(&format!(
+            "#!/bin/sh\nif [ \"$1\" = settings ]; then {script}; exit; fi\nexec '{FAKES}/factorium' \"$@\"\n"
+        ));
+        let said = format!("factorium settings owner_chat_dir {why}");
+        let (answer, code) = world.run(&["next", "--all"]);
+        assert_eq!(code, 3, "{answer}");
+        assert_eq!(answer["faults"][0]["code"], "factorium", "{answer}");
+        assert_eq!(answer["error"], said, "{answer}");
+        assert_eq!(world.issues("slimfit"), Vec::<Value>::new());
+        let answer = world.doctor(&[]);
+        assert_eq!(answer["findings"][0]["finding"], said, "{answer}");
+        assert_eq!(
+            (&answer["tools"], &answer["cursor"]),
+            (&json!([]), &Value::Null),
+            "{answer}"
+        );
+    }
+}
+
+#[test]
+fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan() {
+    let world = desks("before");
+    assert_eq!(counted(&world).len(), 3);
+    // The store as the version before kept it.
+    let back = "DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let status = Command::new("sqlite3")
+        .arg(world.0.join("store.db"))
+        .arg(back)
+        .status();
+    assert!(status.unwrap().success());
+    let desk = world.home().join("desk");
+    world.control_center(desk.to_str().unwrap());
+    let answer = next(&world, &[]);
+    assert_eq!(
+        answer["read"],
+        json!({ "records": 3, "lines": 0 }),
+        "{answer}"
+    );
+    assert_eq!(
+        answer["filed"][0]["keys"],
+        json!(["slimfit:two.rs"]),
+        "{answer}"
+    );
+    assert_eq!(counted(&world), ["two.rs"]);
+    // Once: the next scan opens no record again.
+    let answer = world.doctor(&[]);
+    assert_eq!(answer["read"]["records"], 0, "{answer}");
 }

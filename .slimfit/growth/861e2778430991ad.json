@@ -1,0 +1,10 @@
+{
+  "tree": "c9623f4c864f82a6bf9126fffa58a26b8614bcd0+edce0f1c3dab1ead",
+  "lines": 65,
+  "serves": "frictionfit#63",
+  "considered": "The table working, which holds a tool per session, not a directory, so a changed owner_chat_dir could not be followed; resetting scanned so every record is read whole again, which would find frictions of tools added since; a check at scan time only, which leaves the frictions already kept. scan's Stop enum is deleted, and the working rule's two copies in SQL are one, COUNTS.",
+  "reviewer": "codex:01a25002-a66d-76e3-b06f-44e2976573b4:default",
+  "author": "claude-code:6daad6db-fc6c-5370-8e23-6427809ba73d:opus",
+  "cut": "In crates/frictionfit-service/src/lib.rs, inline counted as a fallible closure in doctor and capture its four arguments. In crates/frictionfit-service/src/next.rs, chain scan into Plan::run with Result::and_then and handle the error once. In crates/frictionfit/tests/binary.rs, drop the subagents.is_dir assertion because World::dir already requires create_dir_all to succeed.",
+  "answer": "All three done."
+}

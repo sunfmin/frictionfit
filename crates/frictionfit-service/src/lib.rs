@@ -29,7 +29,7 @@ use frictionfit_core::{
     BINARY, Finding, KeyFrictions, Read, Reports, STEPS, ToolFrictions, WINDOW_DAYS,
 };
 
-use scan::{Stop, scan};
+use scan::scan;
 
 /// What the process that runs `handle` was given, on its own machine: where
 /// its store is (`--db`; else `frictionfit`'s environment or XDG data
@@ -112,32 +112,25 @@ pub(crate) fn began(connection: &rusqlite::Connection) -> Result<Option<String>,
 fn doctor(process: &Process, since: Option<String>) -> Answer {
     let mut findings = Vec::new();
     let mut read = Read::default();
-    let mut cursor = None;
-    let tools = match Store::open(BINARY, process.db.as_deref(), STEPS) {
-        Ok(mut store) => {
-            match scan(&mut store, since, &mut findings, &mut read) {
-                Ok(()) => {}
-                Err(Stop::Store(refusal)) => findings.push(finding(&refusal)),
-                Err(Stop::Unlisted(why)) => findings.push(factorium::finding(why)),
-            }
-            let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
-            match tally(&mut store, &from) {
-                Ok((tools, read)) => {
-                    cursor = Some(read);
-                    tools
-                }
-                Err(refusal) => {
-                    findings.push(finding(&refusal));
-                    Vec::new()
-                }
-            }
-        }
-        Err(refusal) => {
+    // Without factorium's word on the control center nothing is counted:
+    // which frictions count is not known.
+    let counted = || {
+        let mut store =
+            Store::open(BINARY, process.db.as_deref(), STEPS).map_err(|e| finding(&e))?;
+        let host = factorium::host(&mut findings).map_err(factorium::finding)?;
+        if let Err(refusal) = scan(&mut store, &host.tools, since, &mut findings, &mut read) {
             findings.push(finding(&refusal));
-            Vec::new()
+        }
+        let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
+        tally(&mut store, host.control_center.as_deref(), &from).map_err(|e| finding(&e))
+    };
+    let (mut tools, cursor) = match counted() {
+        Ok((tools, cursor)) => (tools, Some(cursor)),
+        Err(stopped) => {
+            findings.push(stopped);
+            (Vec::new(), None)
         }
     };
-    let mut tools = tools;
     for tool in &mut tools {
         match factorium::reports(&tool.tool) {
             Ok(reports) => {
@@ -180,16 +173,39 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     Some(out.trim().to_owned())
 }
 
-/// Each tool's frictions found at `from` or later, but those of a session
-/// that works on the tool, by tool and friction key, the most first; and
-/// the cursor of the store's changes, read first in the same transaction,
-/// whose snapshot the counts read: `changes --since` it answers every
-/// write after what it counted, once.
-fn tally(store: &mut Store, from: &str) -> Result<(Vec<ToolFrictions>, String), Refusal> {
+/// `path` by its real path: its nearest directory that exists, symbolic
+/// links followed, then the rest as written.
+pub(crate) fn real(path: &Path) -> String {
+    let found = path.ancestors().find_map(|above| {
+        let mut found = above.canonicalize().ok()?;
+        found.extend(path.strip_prefix(above).ok()?);
+        Some(found)
+    });
+    let real = found.unwrap_or_else(|| path.to_owned());
+    real.to_string_lossy().into_owned()
+}
+
+/// Which rows `f` of the table `friction` count, SQL: none of a session that
+/// works on the tool it read, and none of one that ran in the control
+/// center, `?1` (`factorium::Host`; null, there is none), or below it.
+pub(crate) const COUNTS: &str = "NOT EXISTS (SELECT 1 FROM working w \
+       WHERE w.session = f.session AND w.tool = f.tool) \
+     AND NOT EXISTS (SELECT 1 FROM ran r \
+       WHERE r.session = f.session AND substr(r.dir || '/', 1, length(?1)) = ?1)";
+
+/// Each tool's frictions found at `from` or later that count (`COUNTS`),
+/// by tool and friction key, the most first; and the cursor of the store's
+/// changes, read first in the same transaction, whose snapshot the counts
+/// read: `changes --since` it answers every write after what it counted,
+/// once.
+fn tally(
+    store: &mut Store,
+    control_center: Option<&str>,
+    from: &str,
+) -> Result<(Vec<ToolFrictions>, String), Refusal> {
     let mut connection = store.connection().transaction().map_err(failed)?;
     let cursor = connection.cursor()?;
-    let counted = "FROM friction f WHERE at >= ?1 AND NOT EXISTS \
-                   (SELECT 1 FROM working w WHERE w.session = f.session AND w.tool = f.tool)";
+    let counted = format!("FROM friction f WHERE {COUNTS} AND at >= ?2");
     let mut tools: Vec<ToolFrictions> = Vec::new();
     let mut statement = connection
         .prepare(&format!(
@@ -197,7 +213,7 @@ fn tally(store: &mut Store, from: &str) -> Result<(Vec<ToolFrictions>, String), 
         ))
         .map_err(failed)?;
     let rows = statement
-        .query_map([from], |row| {
+        .query_map((control_center, from), |row| {
             Ok(ToolFrictions {
                 tool: row.get(0)?,
                 frictions: row.get(1)?,
@@ -217,7 +233,7 @@ fn tally(store: &mut Store, from: &str) -> Result<(Vec<ToolFrictions>, String), 
         ))
         .map_err(failed)?;
     let rows = statement
-        .query_map([from], |row| {
+        .query_map((control_center, from), |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 KeyFrictions {

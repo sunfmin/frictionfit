@@ -14,8 +14,8 @@ use frictionfit_core::record::{Evidence, Friction};
 use frictionfit_core::report::{self, Act, Report};
 use frictionfit_core::{Answer, BINARY, Commented, Filed, Finding, Read, STEPS};
 
-use crate::scan::{Stop, scan};
-use crate::{Process, factorium, failed, finding};
+use crate::scan::scan;
+use crate::{COUNTS, Process, factorium, failed, finding};
 
 /// A friction not yet reported, and the row it is kept as.
 struct New {
@@ -35,21 +35,28 @@ pub(crate) fn next(process: &Process, dry_run: bool) -> Answer {
     let mut commented = Vec::new();
     match Store::open(BINARY, process.db.as_deref(), STEPS) {
         Ok(mut store) => {
-            match scan(&mut store, None, &mut findings, &mut read) {
-                Ok(()) => {}
-                Err(Stop::Store(refusal)) => findings.push(finding(&refusal)),
-                // With no tool listed it has nothing to file: refused, so a
-                // run that files nothing is not read as done.
-                Err(Stop::Unlisted(why)) => return factorium::refused(why),
-            }
-            let mut plan = Plan {
-                store: &mut store,
-                dry_run,
-                findings: &mut findings,
-                filed: &mut filed,
-                commented: &mut commented,
+            let host = match factorium::host(&mut findings) {
+                Ok(host) => host,
+                // Not knowing the tools or the control center, it has nothing
+                // to file: refused, so a run that files nothing is not read
+                // as done.
+                Err(why) => return factorium::refused(why),
             };
-            if let Err(refusal) = plan.run() {
+            // A scan cut short may not know yet where each session ran: what
+            // counts is filed by the next run.
+            let done =
+                scan(&mut store, &host.tools, None, &mut findings, &mut read).and_then(|()| {
+                    Plan {
+                        store: &mut store,
+                        control_center: host.control_center,
+                        dry_run,
+                        findings: &mut findings,
+                        filed: &mut filed,
+                        commented: &mut commented,
+                    }
+                    .run()
+                });
+            if let Err(refusal) = done {
                 findings.push(finding(&refusal));
             }
         }
@@ -68,6 +75,7 @@ pub(crate) fn next(process: &Process, dry_run: bool) -> Answer {
 /// One run's filing: where it keeps what it did, and what it answers.
 struct Plan<'a> {
     store: &'a mut Store,
+    control_center: Option<String>,
     dry_run: bool,
     findings: &'a mut Vec<Finding>,
     filed: &'a mut Vec<Filed>,
@@ -77,7 +85,7 @@ struct Plan<'a> {
 impl Plan<'_> {
     /// Each tool's new frictions, filed or commented.
     fn run(&mut self) -> Result<(), Refusal> {
-        for (tool, news) in unreported(self.store)? {
+        for (tool, news) in unreported(self.store, self.control_center.as_deref())? {
             let reports = match factorium::reports(&tool) {
                 Ok(reports) => reports,
                 Err(why) => {
@@ -177,22 +185,24 @@ impl Plan<'_> {
     }
 }
 
-/// The frictions no report holds yet, but those of a session that works on
-/// the tool, by tool, each tool's in the order they happened.
-fn unreported(store: &mut Store) -> Result<BTreeMap<String, Vec<New>>, Refusal> {
+/// The frictions no report holds yet that count (`COUNTS`), by tool, each
+/// tool's in the order they happened.
+fn unreported(
+    store: &mut Store,
+    control_center: Option<&str>,
+) -> Result<BTreeMap<String, Vec<New>>, Refusal> {
     let connection = store.connection();
     let mut statement = connection
-        .prepare(
+        .prepare(&format!(
             "SELECT record, line, tool, file, session, at, evidence FROM friction f \
-             WHERE NOT EXISTS (SELECT 1 FROM working w \
-               WHERE w.session = f.session AND w.tool = f.tool) \
+             WHERE {COUNTS} \
              AND NOT EXISTS (SELECT 1 FROM reported r WHERE r.record = f.record \
                AND r.line = f.line AND r.tool = f.tool AND r.file = f.file) \
-             ORDER BY tool, at, record, line, file",
-        )
+             ORDER BY tool, at, record, line, file"
+        ))
         .map_err(failed)?;
     let rows = statement
-        .query_map([], |row| {
+        .query_map([control_center], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, i64>(1)?,
