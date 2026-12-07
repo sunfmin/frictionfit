@@ -44,18 +44,18 @@ pub(crate) fn next(process: &Process, dry_run: bool) -> Answer {
             };
             // A scan cut short may not know yet where each session ran: what
             // counts is filed by the next run.
-            let done = match scan(&mut store, &host.tools, None, &mut findings, &mut read) {
-                Ok(()) => Plan {
-                    store: &mut store,
-                    control_center: host.control_center,
-                    dry_run,
-                    findings: &mut findings,
-                    filed: &mut filed,
-                    commented: &mut commented,
-                }
-                .run(),
-                Err(refusal) => Err(refusal),
-            };
+            let done =
+                scan(&mut store, &host.tools, None, &mut findings, &mut read).and_then(|()| {
+                    Plan {
+                        store: &mut store,
+                        control_center: host.control_center,
+                        dry_run,
+                        findings: &mut findings,
+                        filed: &mut filed,
+                        commented: &mut commented,
+                    }
+                    .run()
+                });
             if let Err(refusal) = done {
                 findings.push(finding(&refusal));
             }

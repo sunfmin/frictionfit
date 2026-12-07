@@ -1120,8 +1120,7 @@ fn counted(world: &World) -> Vec<String> {
 fn desks(test: &str) -> World {
     let world = bare(test);
     let (desk, two) = (world.dir("desk/notes"), world.dir("desk-two"));
-    let subagents = world.dir(".claude/projects/-work/s-desk/subagents");
-    assert!(subagents.is_dir());
+    world.dir(".claude/projects/-work/s-desk/subagents");
     reads_in(&world, "s-desk.jsonl", "s-desk", &desk, 9, &["desk.rs"]);
     let record = "s-desk/subagents/agent-a.jsonl";
     reads_in(

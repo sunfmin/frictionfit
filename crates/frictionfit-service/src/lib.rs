@@ -112,7 +112,19 @@ pub(crate) fn began(connection: &rusqlite::Connection) -> Result<Option<String>,
 fn doctor(process: &Process, since: Option<String>) -> Answer {
     let mut findings = Vec::new();
     let mut read = Read::default();
-    let (mut tools, cursor) = match counted(process, since, &mut findings, &mut read) {
+    // Without factorium's word on the control center nothing is counted:
+    // which frictions count is not known.
+    let counted = || {
+        let mut store =
+            Store::open(BINARY, process.db.as_deref(), STEPS).map_err(|e| finding(&e))?;
+        let host = factorium::host(&mut findings).map_err(factorium::finding)?;
+        if let Err(refusal) = scan(&mut store, &host.tools, since, &mut findings, &mut read) {
+            findings.push(finding(&refusal));
+        }
+        let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
+        tally(&mut store, host.control_center.as_deref(), &from).map_err(|e| finding(&e))
+    };
+    let (mut tools, cursor) = match counted() {
         Ok((tools, cursor)) => (tools, Some(cursor)),
         Err(stopped) => {
             findings.push(stopped);
@@ -136,25 +148,6 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
         tools,
         cursor,
     }
-}
-
-/// `doctor`'s scan, then its counts and their cursor; what left nothing
-/// counted, as a finding. Without factorium's word on the control center
-/// none are: which frictions count is not known.
-fn counted(
-    process: &Process,
-    since: Option<String>,
-    findings: &mut Vec<Finding>,
-    read: &mut Read,
-) -> Result<(Vec<ToolFrictions>, String), Finding> {
-    let mut store =
-        Store::open(BINARY, process.db.as_deref(), STEPS).map_err(|refusal| finding(&refusal))?;
-    let host = factorium::host(findings).map_err(factorium::finding)?;
-    if let Err(refusal) = scan(&mut store, &host.tools, since, findings, read) {
-        findings.push(finding(&refusal));
-    }
-    let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
-    tally(&mut store, host.control_center.as_deref(), &from).map_err(|refusal| finding(&refusal))
 }
 
 /// A refusal of the runtime's, as a finding.
