@@ -1,0 +1,37 @@
+{
+  "tip": "1211246fc0e42c0cb33669e02b5e7e458bc4c9f5",
+  "from": "eca67000aca1e2e54b581557e28e6dc858d9a9ca",
+  "pool": 36,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/next.rs:194:5: replace unreported -> Result<BTreeMap<String, Vec<New>>, Refusal> with Ok(BTreeMap::from_iter([(String::new(), vec![Default::default()])]))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:37:5: replace scan -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:88:5: replace host -> Result<Host, String> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:129:8: delete ! in scan_record",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/kept.rs:88:9: replace Ran::id -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:124:68: replace * with / in doctor",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/kept.rs:88:9: replace Ran::id -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

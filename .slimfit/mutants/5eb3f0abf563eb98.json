@@ -1,0 +1,22 @@
+{
+  "tree": "1211246fc0e42c0cb33669e02b5e7e458bc4c9f5+1fc123eab880ebd5",
+  "picker": "codex:01a25037-ccc4-7c92-8847-c90853138bdd:default",
+  "author": "claude-code:3346f9e7-ec48-5d0e-a051-513a40e95be0:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:99:37: replace match guard dir.is_empty() with false in control_center",
+        "why": "The stand-in returns JSON null when unset, so the tests may miss an empty JSON string being treated as a configured directory.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:124:68: replace * with + in doctor",
+        "why": "The control-center fixtures use tomorrow's timestamps, so they would still count if the 30-day window shrank to roughly one day.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 141
+}
