@@ -2,9 +2,11 @@
 # (`agent-cli help gate`).
 [gate]
 fast = "./gate.sh"
-# About twice what `./gate.sh` takes from an empty target on a quiet host:
-# time it, and set it so.
-fast_limit = 600
+# Set as `agent-cli help gate` says, about twice what `./gate.sh` takes cold:
+# under factorium's queue, at load 166 to 332 on 18 cores, it took 118s with no
+# target/. With a warm one, landings took 21s at load 127 to 150 and 67s at
+# load 258 to 273.
+fast_limit = 240
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.
 regenerated = [".slimfit/baseline.json", ".docfit/baseline.json"]
