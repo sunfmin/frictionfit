@@ -1,0 +1,45 @@
+{
+  "tip": "ab26c374f3c845eb8c59a4b989c9fff5ee8b8f0d",
+  "from": "538f79dfc8817b23afb94ddc5b314d037c11d9fa",
+  "pool": 12,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:143:5: replace workers -> Result<(HashMap<PathBuf, Worker>, PathBuf), String> with Ok((HashMap::new(), Default::default()))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:45:5: replace counted -> Result<(Vec<Kept>, String), Refusal> with Ok((vec![Default::default()], String::new()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:45:5: replace counted -> Result<(Vec<Kept>, String), Refusal> with Ok((vec![Default::default()], \"xyzzy\".into()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:82:17: replace != with == in counted",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:121:9: replace Host::is_watch -> bool with true",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:143:5: replace workers -> Result<(HashMap<PathBuf, Worker>, PathBuf), String> with Ok((HashMap::from_iter([(Default::default(), Default::default())]), Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:121:9: replace Host::is_watch -> bool with false",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:129:5: replace host -> Result<Host, String> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:148:36: delete ! in workers",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
