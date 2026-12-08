@@ -2,11 +2,11 @@
 # (`agent-cli help gate`).
 [gate]
 fast = "./gate.sh"
-# Set as `agent-cli help gate` says, about twice what `./gate.sh` takes cold:
+# The floor `agent-cli help gate` gives, above twice what `./gate.sh` takes cold:
 # under factorium's queue, at a load average of 166% to 332% of the 18 cores
 # (factorium's `load`; 30 to 60 in `uptime`), it took 118s with no target/. The
 # slowest gate of the landings up to 2026-12-08 took 76s, at 62% to 86%.
-fast_limit = 240
+fast_limit = 600
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.
 regenerated = [".slimfit/baseline.json", ".docfit/baseline.json"]
@@ -28,6 +28,6 @@ limit = 2700
 # (its [cut], begun once on this host by `frictionfit init`) files the agents'
 # reads of tools' source on this host, as docs/adr/0001 says.
 [idle]
-tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && agent-cli next --all && frictionfit --version && frictionfit next --all"
+tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all && truefit next --all && docfit next --all && agent-cli next --all && frictionfit --version && frictionfit next --all"
 every = 86400
 limit = 3600
