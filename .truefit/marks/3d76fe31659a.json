@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**Every read of a worker that bumps the tool**: it would hide the files read to adapt to a new version, where a help does fall short.",
+  "source": "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:17",
+  "why": "a considered option the ADR rejects, not behaviour frictionfit has"
+}

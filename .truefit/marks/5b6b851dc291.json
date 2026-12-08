@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "It is the scan's own place in each session record (lines and bytes read), upserted on every scan of a grown record: nothing a follower acts on, and a change of it on every scan would bury the frictions.",
+  "source": "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md:11",
+  "why": "why the table scanned is no kind of change, not what a run does; that a scan appends only frictions, working sessions and directories is held by the promise one-change-per-thing"
+}

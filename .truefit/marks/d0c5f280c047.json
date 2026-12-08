@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "agent-cli's rule (`agent-cli help database`, \"Changes\"; the owner's decision of 2026-12-06): every write that changed something appends one change per thing it changed, and every read answers the store's cursor.",
+  "source": "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md:3",
+  "why": "a behaviour frictionfit promises of itself that a run could break"
+}

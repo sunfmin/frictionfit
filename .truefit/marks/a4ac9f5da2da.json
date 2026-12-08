@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Each rule here is applied when frictions are counted or filed, as ADR 0003's is: the store keeps every read, and the counts follow with no rescan.",
+  "source": "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:3",
+  "why": "a behaviour frictionfit promises of itself that a run could break"
+}

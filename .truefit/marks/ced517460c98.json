@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Every session's is kept, not only the control center's: which directory that is may change.",
+  "source": "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md:8",
+  "why": "a behaviour frictionfit promises of itself that a run could break"
+}
