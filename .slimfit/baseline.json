@@ -32,6 +32,60 @@
       "test": "frictionfit::binary::a_scan_starts_at_init_and_since_reads_back_by_hand",
       "hash": "f4ea217da29435c0",
       "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, from a friction at the start itself, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence",
+      "hash": "a25dd3d1d57a7fee",
+      "reason": "It checks what next --all files: a dry run's plan is the run's, each report's title, key lines and evidence, by and tasks, doctor's reports counts. The other only runs doctor and checks the frictions' counts and what a later scan reads: folding the filing in would hide which of the two failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
+      "hash": "071ccef35e3fd223",
+      "reason": "It checks changes: each write's change once, none for a dry run or a rescan, masked text, the cursors. The other never reads a change, and edits its records between scans, which would change the changes counted here"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction",
+      "hash": "b06fd26cc2c1d3b0",
+      "reason": "It checks the rule of a bump's issue, on directories, against an issue that bumps another tool or none; the other checks the rule of a file an issue names. Each rule must fail by its own name"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is",
+      "hash": "91e43e06ffe035bb",
+      "reason": "It moves the control center between directories, a link and unset, the counts following; the other takes the store back to the version before, so its first counts after it must come from a migrated store"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_file_the_worker_s_issue_names_makes_no_friction_and_the_next_one_it_reads_does",
+      "hash": "8d35e7920c317997",
+      "reason": "It checks the rule of a file the worker's issue names; the other checks whose worktree a removed directory was. Each rule must fail by its own name"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once",
+      "hash": "009f9b84caee8920",
+      "reason": "It checks a session in the tool's own worktree: no friction, its working row and change once, nothing appended by a rescan. The other follows changes as they are written and ends with its reader, and has no such session"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it",
+      "hash": "a2f0ac9715b25aa5",
+      "reason": "It checks --follow: a write printed within a second by a process already running, and its quiet end once its reader closed. The other runs changes --since alone, never a stream"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::init_with_dry_run_answers_the_write_and_writes_nothing",
+      "hash": "5834ef33582e40e3",
+      "reason": "It checks init's whole answer, dry, written and dry again, and every table of a new store's export; the other checks only which of them append a change"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::without_factorium_s_checkouts_next_all_is_refused_with_the_fix_doctor_s_finding_names",
+      "hash": "762403755fda4c3f",
+      "reason": "Its factorium fails every call, the checkout list first, and it checks the fix; the other's answers the checkouts and fails only the control center's setting, so the setups conflict"
     }
   ],
   "kept_mutants": [
