@@ -1,0 +1,165 @@
+//! Which of the frictions the store keeps count: those `doctor` counts and
+//! `next --all` files. A scan keeps every read of a tool's source; whether
+//! the session was hunting for help is decided here, each time, by what
+//! factorium says then (ADR 0003, ADR 0005).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use agent_cli_runtime::Refusal;
+use agent_cli_runtime::changes::Log;
+use agent_cli_runtime::db::Store;
+
+use frictionfit_core::Finding;
+use frictionfit_core::issue::Issue;
+use frictionfit_core::record::Friction;
+
+use crate::factorium::{Host, Worker, finding};
+use crate::failed;
+use crate::places::{ignored, is_dir};
+
+/// A friction, and the record line it is kept by.
+pub(crate) struct Kept {
+    pub record: String,
+    pub line: i64,
+    pub friction: Friction,
+}
+
+/// Which frictions are asked for.
+pub(crate) enum Which<'a> {
+    /// Those found at this time or later.
+    From(&'a str),
+    /// Those no report holds yet.
+    Unreported,
+}
+
+/// The frictions `which` asks for that count on `host`, by tool, each tool's
+/// in the order they happened; and the cursor of the store's changes as they
+/// were read. One not known to count, factorium or git not answering, is left
+/// out, and why is a finding.
+pub(crate) fn counted(
+    store: &mut Store,
+    host: &Host,
+    which: Which,
+    findings: &mut Vec<Finding>,
+) -> Result<(Vec<Kept>, String), Refusal> {
+    let Stored {
+        mut kept,
+        ran,
+        cursor,
+    } = stored(store, host, which)?;
+    // The workers each session was: those in whose worktree it ran.
+    let mut workers: BTreeMap<&str, Vec<&Worker>> = BTreeMap::new();
+    for (session, dir) in &ran {
+        if let Some(worker) = host.worker(dir) {
+            workers.entry(session).or_default().push(worker);
+        }
+    }
+    // The files of each tool that were read and are its source.
+    let mut sources: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for Kept { friction, .. } in &kept {
+        let files = sources.entry(friction.tool.clone()).or_default();
+        files.insert(friction.file.clone());
+    }
+    sources.retain(|tool, files| {
+        // A checkout no longer listed, or with no program, is no tool.
+        let Some(clone) = host.clones.get(tool) else {
+            return false;
+        };
+        let asked: Vec<&str> = files.iter().map(String::as_str).collect();
+        match ignored(clone, &asked) {
+            Ok(ignored) => files.retain(|file| !ignored.contains(file)),
+            Err(held) => {
+                findings.push(held);
+                return false;
+            }
+        }
+        true
+    });
+    let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
+    kept.retain(|Kept { friction, .. }| {
+        let (tool, file) = (&friction.tool, &friction.file);
+        if !sources.get(tool).is_some_and(|files| files.contains(file)) {
+            return false;
+        }
+        let mut workers = workers.get(friction.session.as_str()).into_iter().flatten();
+        // Not one of them was on the tool, or sent by its issue to what it read.
+        workers.all(|worker| {
+            if worker.checkout == *tool {
+                return false;
+            }
+            let issue = issues.entry((&worker.checkout, worker.number));
+            let issue = issue.or_insert_with(|| {
+                let issue = worker.issue();
+                issue.map_err(|why| findings.push(finding(why))).ok()
+            });
+            issue.as_ref().is_some_and(|issue| {
+                let looks = || issue.bumps(tool) && is_dir(&host.clones[tool].join(file));
+                !issue.names(tool, file) && !looks()
+            })
+        })
+    });
+    Ok((kept, cursor))
+}
+
+/// What the store holds that `counted` decides by, read in one transaction.
+struct Stored {
+    /// The frictions asked for, but those of a session that ran in the
+    /// tool's own repository or in the control center.
+    kept: Vec<Kept>,
+    /// Each session and a directory it ran in.
+    ran: Vec<(String, String)>,
+    /// The cursor of the store's changes, read first: `changes --since` it
+    /// answers every write after what was read, once.
+    cursor: String,
+}
+
+/// Reads what `which` asks for.
+fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusal> {
+    let mut connection = store.connection().transaction().map_err(failed)?;
+    let cursor = connection.cursor()?;
+    let mut statement = connection
+        .prepare("SELECT session, dir FROM ran")
+        .map_err(failed)?;
+    let ran = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT record, line, tool, file, session, at, evidence FROM friction f \
+             WHERE NOT EXISTS (SELECT 1 FROM working w \
+               WHERE w.session = f.session AND w.tool = f.tool) \
+             AND NOT EXISTS (SELECT 1 FROM ran r \
+               WHERE r.session = f.session AND substr(r.dir || '/', 1, length(?1)) = ?1) \
+             AND CASE WHEN ?2 IS NOT NULL THEN at >= ?2 \
+               ELSE NOT EXISTS (SELECT 1 FROM reported r WHERE r.record = f.record \
+                 AND r.line = f.line AND r.tool = f.tool AND r.file = f.file) END \
+             ORDER BY tool, at, record, line, file",
+        )
+        .map_err(failed)?;
+    let from = match which {
+        Which::From(from) => Some(from),
+        Which::Unreported => None,
+    };
+    let rows = statement
+        .query_map((&host.control_center, from), |row| {
+            let evidence: String = row.get(6)?;
+            let evidence = serde_json::from_str(&evidence)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+            Ok(Kept {
+                record: row.get(0)?,
+                line: row.get(1)?,
+                friction: Friction {
+                    tool: row.get(2)?,
+                    file: row.get(3)?,
+                    session: row.get(4)?,
+                    at: row.get(5)?,
+                    evidence,
+                },
+            })
+        })
+        .map_err(failed)?;
+    let kept = rows.collect::<Result<_, _>>().map_err(failed)?;
+    Ok(Stored { kept, ran, cursor })
+}

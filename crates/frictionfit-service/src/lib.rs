@@ -6,6 +6,8 @@
 //! It keeps the tool's store with `agent_cli_runtime::db::Store`, migrated
 //! by `frictionfit_core::STEPS` each time it opens it.
 
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -17,6 +19,7 @@ use agent_cli_runtime::stream::Events;
 use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior::{Deferred, Immediate};
 
+mod counts;
 mod factorium;
 mod next;
 mod places;
@@ -24,11 +27,13 @@ mod scan;
 
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::kept::Began;
+use frictionfit_core::report::key;
 use frictionfit_core::{Answer, Request};
 use frictionfit_core::{
     BINARY, Finding, KeyFrictions, Read, Reports, STEPS, ToolFrictions, WINDOW_DAYS,
 };
 
+use counts::{Kept, Which, counted};
 use scan::scan;
 
 /// What the process that runs `handle` was given, on its own machine: where
@@ -112,9 +117,9 @@ pub(crate) fn began(connection: &rusqlite::Connection) -> Result<Option<String>,
 fn doctor(process: &Process, since: Option<String>) -> Answer {
     let mut findings = Vec::new();
     let mut read = Read::default();
-    // Without factorium's word on the control center nothing is counted:
+    // Without factorium's word on the host nothing is counted:
     // which frictions count is not known.
-    let counted = || {
+    let scanned = || {
         let mut store =
             Store::open(BINARY, process.db.as_deref(), STEPS).map_err(|e| finding(&e))?;
         let host = factorium::host(&mut findings).map_err(factorium::finding)?;
@@ -122,10 +127,10 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
             findings.push(finding(&refusal));
         }
         let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
-        tally(&mut store, host.control_center.as_deref(), &from).map_err(|e| finding(&e))
+        counted(&mut store, &host, Which::From(&from), &mut findings).map_err(|e| finding(&e))
     };
-    let (mut tools, cursor) = match counted() {
-        Ok((tools, cursor)) => (tools, Some(cursor)),
+    let (mut tools, cursor) = match scanned() {
+        Ok((kept, cursor)) => (tally(&kept), Some(cursor)),
         Err(stopped) => {
             findings.push(stopped);
             (Vec::new(), None)
@@ -158,72 +163,37 @@ pub(crate) fn finding(refusal: &Refusal) -> Finding {
     }
 }
 
-/// Which rows `f` of the table `friction` count, SQL: none of a session that
-/// works on the tool it read, and none of one that ran in the control
-/// center, `?1` (`factorium::Host`; null, there is none), or below it.
-pub(crate) const COUNTS: &str = "NOT EXISTS (SELECT 1 FROM working w \
-       WHERE w.session = f.session AND w.tool = f.tool) \
-     AND NOT EXISTS (SELECT 1 FROM ran r \
-       WHERE r.session = f.session AND substr(r.dir || '/', 1, length(?1)) = ?1)";
-
-/// Each tool's frictions found at `from` or later that count (`COUNTS`),
-/// by tool and friction key, the most first; and the cursor of the store's
-/// changes, read first in the same transaction, whose snapshot the counts
-/// read: `changes --since` it answers every write after what it counted,
-/// once.
-fn tally(
-    store: &mut Store,
-    control_center: Option<&str>,
-    from: &str,
-) -> Result<(Vec<ToolFrictions>, String), Refusal> {
-    let mut connection = store.connection().transaction().map_err(failed)?;
-    let cursor = connection.cursor()?;
-    let counted = format!("FROM friction f WHERE {COUNTS} AND at >= ?2");
-    let mut tools: Vec<ToolFrictions> = Vec::new();
-    let mut statement = connection
-        .prepare(&format!(
-            "SELECT tool, count(*), count(DISTINCT session) {counted} GROUP BY tool ORDER BY tool"
-        ))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map((control_center, from), |row| {
-            Ok(ToolFrictions {
-                tool: row.get(0)?,
-                frictions: row.get(1)?,
-                sessions: row.get(2)?,
-                keys: Vec::new(),
-                reports: Reports::default(),
+/// Each tool's frictions, `kept`, by tool and friction key, the most first.
+fn tally(kept: &[Kept]) -> Vec<ToolFrictions> {
+    // The session of each friction, by tool and file.
+    let mut tools: BTreeMap<&str, BTreeMap<&str, Vec<&str>>> = BTreeMap::new();
+    for Kept { friction, .. } in kept {
+        let files = tools.entry(&friction.tool).or_default();
+        let sessions = files.entry(&friction.file).or_default();
+        sessions.push(&friction.session);
+    }
+    let distinct = |sessions: &[&str]| sessions.iter().collect::<BTreeSet<_>>().len() as i64;
+    let mut tallied = Vec::new();
+    for (tool, files) in tools {
+        let all: Vec<&str> = files.values().flatten().copied().collect();
+        let mut keys: Vec<KeyFrictions> = files
+            .iter()
+            .map(|(file, sessions)| KeyFrictions {
+                key: key(tool, file),
+                frictions: sessions.len() as i64,
+                sessions: distinct(sessions),
             })
-        })
-        .map_err(failed)?;
-    for row in rows {
-        tools.push(row.map_err(failed)?);
+            .collect();
+        keys.sort_by_key(|key| Reverse(key.frictions));
+        tallied.push(ToolFrictions {
+            tool: tool.to_owned(),
+            frictions: all.len() as i64,
+            sessions: distinct(&all),
+            keys,
+            reports: Reports::default(),
+        });
     }
-    let mut statement = connection
-        .prepare(&format!(
-            "SELECT tool, file, count(*), count(DISTINCT session) {counted} \
-             GROUP BY tool, file ORDER BY tool, count(*) DESC, file"
-        ))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map((control_center, from), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                KeyFrictions {
-                    key: format!("{}:{}", row.get::<_, String>(0)?, row.get::<_, String>(1)?),
-                    frictions: row.get(2)?,
-                    sessions: row.get(3)?,
-                },
-            ))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (tool, key) = row.map_err(failed)?;
-        if let Some(tool) = tools.iter_mut().find(|counted| counted.tool == tool) {
-            tool.keys.push(key);
-        }
-    }
-    Ok((tools, cursor))
+    tallied
 }
 
 /// `db export`: the whole store, as JSON, and the cursor of its changes,

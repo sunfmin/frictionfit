@@ -1,16 +1,19 @@
 //! factorium, the one program frictionfit drives, as the `factorium` on the
 //! PATH: the checkouts it lists (the tools), the directory it knows the
-//! owner's control center by, and the issues of each tool, where friction
-//! reports are filed. Every call to it is here, so a test stands
+//! owner's control center by, the workers it started, and the issues of each
+//! tool, where friction reports are filed. Every call to it is here, so a test stands
 //! in for it with a program of that name (`tests/fakes/factorium`, held to
 //! the real one by truefit.toml's `[[standin]]`).
 
+use std::collections::{BTreeMap, HashMap};
+use std::env::{self, consts::EXE_SUFFIX};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
+use frictionfit_core::issue::Issue;
 use frictionfit_core::origin::origin;
 use frictionfit_core::record::Tool;
 use frictionfit_core::report::{Report, of_tool, titled};
@@ -77,22 +80,84 @@ pub fn refused(why: String) -> Answer {
 /// What factorium says of this host, read on each scan.
 pub struct Host {
     pub tools: Vec<Tool>,
-    /// Where each tool's checkout is.
-    pub clones: Vec<PathBuf>,
+    /// Where each tool's checkout is, by the tool's name.
+    pub clones: BTreeMap<String, PathBuf>,
     /// The owner's control center, its real path ending in `/`: none while
     /// factorium has none set.
     pub control_center: Option<String>,
+    /// Every worker it started, the ended ones too, by its worktree's real
+    /// path, which factorium names after it is removed.
+    workers: HashMap<PathBuf, Worker>,
 }
 
-/// The tools and the control center; why not, when factorium does not say
-/// either: an unknown control center is never read as none.
+/// A worker factorium started: the checkout and the number of its issue.
+pub struct Worker {
+    pub checkout: String,
+    pub number: u64,
+}
+
+impl Worker {
+    /// The issue it works, as it is now.
+    pub fn issue(&self) -> Result<Issue, String> {
+        let (checkout, number) = (&self.checkout, self.number.to_string());
+        let shown = run(&["issue", "show", checkout, &number], None)?;
+        let text = |key| shown.get(key).and_then(Value::as_str).map(str::to_owned);
+        match (text("title"), text("body")) {
+            (Some(title), Some(body)) => Ok(Issue { title, body }),
+            _ => Err(format!(
+                "factorium issue show {checkout} {number} answered no title and body"
+            )),
+        }
+    }
+}
+
+impl Host {
+    /// The worker in whose worktree `dir`, a real path, is.
+    pub fn worker(&self, dir: &str) -> Option<&Worker> {
+        let mut up = Path::new(dir).ancestors();
+        up.find_map(|dir| self.workers.get(dir))
+    }
+}
+
+/// What factorium says of this host; why not, when it does not say all of
+/// it: an unknown control center is never read as none, nor are unknown
+/// workers.
 pub fn host(findings: &mut Vec<Finding>) -> Result<Host, String> {
     let (tools, clones) = tools(findings)?;
     Ok(Host {
         tools,
         clones,
         control_center: control_center()?,
+        workers: workers()?,
     })
+}
+
+/// The workers `factorium workers --all` answers.
+fn workers() -> Result<HashMap<PathBuf, Worker>, String> {
+    let answer = run(&["workers", "--all"], None)?;
+    let rows = answer.get("workers").and_then(Value::as_array);
+    let rows =
+        rows.ok_or_else(|| String::from("factorium workers --all answered no list of workers"))?;
+    // Thousands of worktrees are in a few directories: each is asked about once.
+    let mut parents: HashMap<&Path, PathBuf> = HashMap::new();
+    let mut workers = HashMap::new();
+    for row in rows {
+        let text = |key| row.get(key).and_then(Value::as_str);
+        let number = row.get("number").and_then(Value::as_u64);
+        let (Some(checkout), Some(number), Some(worktree)) =
+            (text("checkout"), number, text("worktree"))
+        else {
+            continue;
+        };
+        let worktree = Path::new(worktree);
+        let (Some(parent), Some(name)) = (worktree.parent(), worktree.file_name()) else {
+            continue;
+        };
+        let parent = parents.entry(parent).or_insert_with(|| real(parent));
+        let checkout = checkout.to_owned();
+        workers.insert(parent.join(name), Worker { checkout, number });
+    }
+    Ok(workers)
 }
 
 /// The directory `factorium settings owner_chat_dir` answers as its `value`.
@@ -112,16 +177,29 @@ fn control_center() -> Result<Option<String>, String> {
     }
 }
 
-/// The tools: each checkout `factorium checkout list` answers, by its
-/// origin, and where each is; why not, when it lists none. What stops one checkout being known
-/// is a finding.
-fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, Vec<PathBuf>), String> {
+/// Whether the checkout `name`, at `clone`, has a program, so a help: one of
+/// its name is on the PATH, or it tracks a `src/main.rs`, whatever the name
+/// of what that builds.
+fn has_program(name: &str, clone: &Path) -> Result<bool, Finding> {
+    let program = format!("{name}{EXE_SUFFIX}");
+    let path = env::var_os("PATH").unwrap_or_default();
+    if env::split_paths(&path).any(|dir| dir.join(&program).is_file()) {
+        return Ok(true);
+    }
+    let tracked = git(clone, &["ls-files", "src/main.rs", "*/src/main.rs"])?;
+    Ok(tracked.is_some_and(|files| !files.is_empty()))
+}
+
+/// The tools: each checkout `factorium checkout list` answers that has a
+/// program, by its origin, and where each is; why not, when it lists none.
+/// What stops one checkout being known is a finding.
+fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, BTreeMap<String, PathBuf>), String> {
     let listed = run(&["checkout", "list"], None)?;
     let rows = listed
         .as_array()
         .or_else(|| listed.get("checkouts").and_then(|rows| rows.as_array()))
         .ok_or_else(|| String::from("factorium checkout list answered no list of checkouts"))?;
-    let (mut tools, mut clones) = (Vec::new(), Vec::new());
+    let (mut tools, mut clones) = (Vec::new(), BTreeMap::new());
     for row in rows {
         let (Some(name), Some(path)) = (
             row.get("name").and_then(|name| name.as_str()),
@@ -132,13 +210,17 @@ fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, Vec<PathBuf>), Strin
         let url = git(Path::new(path), &["config", "--get", "remote.origin.url"]);
         match url.map(|url| url.as_deref().and_then(origin)) {
             Err(held) => findings.push(held),
-            Ok(Some(origin)) => {
-                tools.push(Tool {
-                    name: name.to_owned(),
-                    origin,
-                });
-                clones.push(PathBuf::from(path));
-            }
+            Ok(Some(origin)) => match has_program(name, Path::new(path)) {
+                Err(held) => findings.push(held),
+                Ok(false) => {}
+                Ok(true) => {
+                    clones.insert(name.to_owned(), PathBuf::from(path));
+                    tools.push(Tool {
+                        name: name.to_owned(),
+                        origin,
+                    });
+                }
+            },
             Ok(None) => findings.push(Finding {
                 finding: format!(
                     "checkout {name} at {path} has no origin: its frictions are not found"

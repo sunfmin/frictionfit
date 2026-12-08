@@ -8,3 +8,4 @@ issue	comment	tool	1	More frictions of this key.
 issue	close	tool	1	--reason	its help holds it
 issue	list	tool
 issue	list	tool	--closed
+workers	--all

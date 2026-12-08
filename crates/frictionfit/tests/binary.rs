@@ -102,6 +102,22 @@ impl World {
         self.factorium(&["settings", "owner_chat_dir", dir]);
     }
 
+    /// A worker of `checkout`, on a new issue of it titled `title`: its
+    /// worktree, which factorium still names, removed since it landed.
+    fn worker(&self, checkout: &str, title: &str, body: &str) -> PathBuf {
+        let text = self.0.join("body.txt");
+        std::fs::write(&text, body).unwrap();
+        let text = text.to_str().unwrap();
+        let issue = self.factorium(&["issue", "add", checkout, title, "--body-file", text]);
+        let mut answer = self.factorium(&["workers", "--all"]);
+        let workspace = self.dir(&format!("orca/workspaces/{checkout}"));
+        let worktree = workspace.join(format!("{checkout}-{}-1", issue["number"]));
+        answer["workers"].as_array_mut().unwrap().push(json!({
+            "checkout": checkout, "number": issue["number"], "worktree": worktree }));
+        std::fs::write(self.0.join("factorium/workers.json"), answer.to_string()).unwrap();
+        worktree
+    }
+
     /// An executable `name` first on the binary's PATH.
     fn program(&self, name: &str, script: &str) {
         let path = self.0.join("bin").join(name);
@@ -135,9 +151,10 @@ impl World {
     }
 
     /// Puts each of `checkouts`, a name and a path, on the stand-in
-    /// factorium's list.
+    /// factorium's list, a program of its name on the binary's PATH.
     fn checkouts(&self, checkouts: &[(&str, &Path)]) {
         for (name, path) in checkouts {
+            self.program(name, "#!/bin/sh\n");
             self.factorium(&["checkout", "add", name, path.to_str().unwrap()]);
         }
     }
@@ -754,6 +771,19 @@ fn reads_in(world: &World, record: &str, session: &str, cwd: &Path, hour: u32, f
     world.write_record(record, &text);
 }
 
+/// A session that reads each of `paths`, wherever it is.
+fn reads_paths(world: &World, paths: &[PathBuf]) {
+    let mut text = String::new();
+    for path in paths {
+        let at = format!("{}T09:00:00.000Z", date(1));
+        let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": "s", "timestamp": at,
+            "message": { "role": "assistant", "content": [
+                { "type": "tool_use", "id": "t", "name": "Read", "input": { "file_path": path } } ] } });
+        text.push_str(&format!("{line}\n"));
+    }
+    world.write_record("s.jsonl", &text);
+}
+
 /// The `friction-key:` lines of `text`, in order.
 fn key_lines(text: &str) -> Vec<&str> {
     text.lines()
@@ -1246,6 +1276,162 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     assert_eq!(answer["read"]["records"], 0, "{answer}");
 }
 
+/// A world begun now with one more checkout, hoist, whose workers read
+/// slimfit.
+fn hoisted(test: &str) -> World {
+    let world = bare(test);
+    let hoist = world.repo("checkouts/hoist", "git@github.com:sunfmin/hoist.git");
+    world.checkouts(&[("hoist", &hoist)]);
+    world
+}
+
+#[test]
+fn a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_another_s_does() {
+    let world = hoisted("removed");
+    let own = world.worker("slimfit", "Keep less", "Keep less.");
+    let other = world.worker("hoist", "Hoist more", "Hoist more.");
+    // Below its worktree, then where factorium started it.
+    let below = own.join("crates");
+    reads_in(&world, "own.jsonl", "own", &below, 9, &["own.rs"]);
+    reads_in(
+        &world,
+        "own-2.jsonl",
+        "own",
+        Path::new("/tmp"),
+        10,
+        &["role.rs"],
+    );
+    reads_in(&world, "other.jsonl", "other", &other, 11, &["other.rs"]);
+    // Its name only begins as the worker's worktree does.
+    let beside = PathBuf::from(format!("{}0", own.display()));
+    reads_in(
+        &world,
+        "beside.jsonl",
+        "beside",
+        &beside,
+        12,
+        &["beside.rs"],
+    );
+    assert_eq!(counted(&world), ["beside.rs", "other.rs"]);
+    let answer = next(&world, &[]);
+    let keys = ["slimfit:other.rs", "slimfit:beside.rs"];
+    assert_eq!(filed_keys(&answer), keys, "{answer}");
+}
+
+#[test]
+fn a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does() {
+    let world = bare("ignored");
+    let checkout = world.home().join("checkouts/slimfit");
+    std::fs::write(checkout.join(".gitignore"), "out/\n").unwrap();
+    std::fs::create_dir_all(checkout.join("out")).unwrap();
+    std::fs::write(checkout.join("out/kept.rs"), "").unwrap();
+    let mut git = world.git();
+    git.arg("-C")
+        .arg(&checkout)
+        .args(["add", "-f", "out/kept.rs"]);
+    assert!(git.status().unwrap().success());
+    // git refuses to say of a path past a symbolic link: the others are told.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("src", checkout.join("link")).unwrap();
+    let files = ["link/a.rs", "out/kept.rs", "out/test.log", "src/keep.rs"];
+    reads(&world, "s", 9, &files);
+    let source = ["link/a.rs", "out/kept.rs", "src/keep.rs"];
+    assert_eq!(counted(&world), source);
+    let answer = next(&world, &[]);
+    let keys = source.map(|file| format!("slimfit:{file}"));
+    assert_eq!(filed_keys(&answer), keys, "{answer}");
+}
+
+#[test]
+fn a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does() {
+    let world = bare("library");
+    let library = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
+    let path = library.to_str().unwrap();
+    world.factorium(&["checkout", "add", "ops-library", path]);
+    reads_paths(&world, &[library.join("src/keep.rs")]);
+    let answer = next(&world, &[]);
+    let nothing = (&json!([]), &json!([]));
+    assert_eq!((&answer["filed"], &answer["findings"]), nothing, "{answer}");
+    // A program by another name than the checkout's.
+    let main = "crates/ops/src/main.rs";
+    std::fs::create_dir_all(library.join("crates/ops/src")).unwrap();
+    std::fs::write(library.join(main), "fn main() {}\n").unwrap();
+    let git = |args: &[&str]| {
+        let status = world.git().arg("-C").arg(&library).args(args).status();
+        assert!(status.unwrap().success());
+    };
+    git(&["add", main]);
+    let answer = world.doctor(&["--since", &date(0)]);
+    assert_eq!(answer["tools"][0]["tool"], "ops-library", "{answer}");
+    // One kept while it had a program leaves the counts with it.
+    git(&["rm", "-q", "--cached", main]);
+    assert_eq!(world.doctor(&[])["tools"], json!([]));
+}
+
+#[test]
+fn a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction() {
+    let world = hoisted("bump");
+    let title = "Bump slimfit to its cut v0.2.0 (03db263)";
+    let bumps = world.worker("hoist", title, "Move the pin, adapt.");
+    let files = [".", "src", "src/keep.rs"];
+    reads_in(&world, "bump.jsonl", "bump", &bumps, 9, &files);
+    assert_eq!(counted(&world), ["src/keep.rs"]);
+    // Another issue's worker, and one that bumps another tool.
+    let title = "Bump agent-xcode to its base tip (e977ced)";
+    for (session, title, file) in [("other", "Hoist more", "."), ("xcode", title, "src")] {
+        let worktree = world.worker("hoist", title, "Do it.");
+        let record = format!("{session}.jsonl");
+        reads_in(&world, &record, session, &worktree, 10, &[file]);
+    }
+    assert_eq!(counted(&world), files);
+    let filed = next(&world, &[]);
+    assert_eq!(filed["filed"][0]["frictions"], 3, "{filed}");
+}
+
+#[test]
+fn a_file_the_worker_s_issue_names_makes_no_friction_and_the_next_one_it_reads_does() {
+    let world = hoisted("named");
+    let named = world.worker("hoist", "Keep", "Do as slimfit's `src/keep.rs:3-9` does.");
+    let files = ["src/keep.rs", "src/next.rs"];
+    reads_in(&world, "named.jsonl", "named", &named, 9, &files);
+    assert_eq!(counted(&world), ["src/next.rs"]);
+    let other = world.worker("hoist", "Keep", "Keep as slimfit does.");
+    reads_in(&world, "other.jsonl", "other", &other, 10, &["src/keep.rs"]);
+    let answer = next(&world, &[]);
+    let keys = ["slimfit:src/next.rs", "slimfit:src/keep.rs"];
+    assert_eq!(filed_keys(&answer), keys, "{answer}");
+}
+
+#[test]
+fn a_worker_factorium_does_not_answer_for_is_never_read_as_none() {
+    let world = hoisted("unanswered");
+    let worker = world.worker("hoist", "Hoist more", "Hoist more.");
+    let files = ["src/a.rs", "src/b.rs"];
+    reads_in(&world, "worker.jsonl", "worker", &worker, 9, &files);
+    reads(&world, "s", 10, &["src/keep.rs"]);
+    // Its issue unknown, its frictions wait, with one finding.
+    let issue = world.0.join("factorium/issues/hoist/1.json");
+    let text = std::fs::read(&issue).unwrap();
+    std::fs::remove_file(&issue).unwrap();
+    let answer = next(&world, &[]);
+    assert_eq!(filed_keys(&answer), ["slimfit:src/keep.rs"], "{answer}");
+    let findings = answer["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{answer}");
+    let finding = findings[0]["finding"].as_str().unwrap();
+    assert!(finding.contains("hoist#1 does not exist"), "{answer}");
+    std::fs::write(&issue, text).unwrap();
+    // The workers unknown, nothing is filed.
+    let workers = world.0.join("factorium/workers.json");
+    let text = std::fs::read(&workers).unwrap();
+    std::fs::write(&workers, "{}").unwrap();
+    let (answer, code) = world.run(&["next", "--all"]);
+    let said = "factorium workers --all answered no list of workers";
+    assert_eq!((&answer["error"], code), (&json!(said), 3), "{answer}");
+    std::fs::write(&workers, text).unwrap();
+    let answer = next(&world, &[]);
+    assert_eq!(answer["commented"][0]["frictions"], 2, "{answer}");
+}
+
 /// The paths of `answer`'s filed reports, as friction keys.
 fn filed_keys(answer: &Value) -> Vec<&str> {
     let filed = answer["filed"].as_array().unwrap().iter();
@@ -1330,15 +1516,7 @@ fn git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there() {
         gone,
         listed.join("src/keep.rs"),
     ];
-    let mut text = String::new();
-    for path in paths {
-        let at = format!("{}T09:00:00.000Z", date(1));
-        let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": "s", "timestamp": at,
-            "message": { "role": "assistant", "content": [
-                { "type": "tool_use", "id": "t", "name": "Read", "input": { "file_path": path } } ] } });
-        text.push_str(&format!("{line}\n"));
-    }
-    world.write_record("s.jsonl", &text);
+    reads_paths(&world, &paths);
     let answer = next(&world, &[]);
     assert_eq!(answer["findings"], json!([]), "{answer}");
     assert_eq!(filed_keys(&answer), ["docfit:src/keep.rs"], "{answer}");

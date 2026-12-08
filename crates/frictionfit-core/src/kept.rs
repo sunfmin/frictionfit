@@ -71,7 +71,8 @@ impl Working {
 
 /// A directory a session ran in, by its real path, a row of the table
 /// `ran`: while factorium says the control center is that directory or one
-/// above it, doctor counts none of the session's frictions.
+/// above it, doctor counts none of the session's frictions; where it says a
+/// worker's worktree is, the session is that worker's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Ran {

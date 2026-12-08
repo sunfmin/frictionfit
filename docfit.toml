@@ -8,6 +8,7 @@
 "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md" = "adr"
 "docs/adr/0003-a-control-center-session-makes-no-frictions.md" = "adr"
 "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md" = "adr"
+"docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md" = "adr"
 "docs/agents/domain.md" = "agent"
 "docs/agents/issue-tracker.md" = "agent"
 "fixtures/README.md" = "readme"

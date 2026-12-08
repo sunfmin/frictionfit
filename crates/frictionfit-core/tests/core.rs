@@ -1,5 +1,6 @@
 //! The pure crate's seams: masking, origins, and what a command line reads.
 
+use frictionfit_core::issue::Issue;
 use frictionfit_core::mask::masked;
 use frictionfit_core::origin::{gh_api, origin};
 use frictionfit_core::shell::{Help, Simple, reads, simple_commands};
@@ -305,4 +306,57 @@ fn a_kept_thing_s_id_is_its_table_s_key() {
         issue: 9,
     };
     assert_eq!(reported.id(), "s1.jsonl:3:slimfit:src/keep.rs");
+}
+
+#[test]
+fn an_issue_names_a_file_only_where_it_writes_it_as_the_tool_s() {
+    let (gate, keep) = ("apps/gate.sh", "scripts/keep.sh");
+    let cases = [
+        (
+            "imealagent 的 `apps/gate.sh:77-87`，或 rollmind 的 `scripts/keep.sh`。",
+            keep,
+            true,
+        ),
+        ("only rollmind（`scripts/keep.sh`）does", keep, true),
+        (
+            "See `~/Developments/rollmind/gate.sh` lines 14-45:",
+            "gate.sh",
+            true,
+        ),
+        ("as rollmind's `scripts/keep.sh keep` does", keep, true),
+        ("friction-key: rollmind:scripts/keep.sh", keep, true),
+        ("read sunfmin/rollmind, `scripts/`.", "scripts", false),
+        ("read rollmind/scripts/.", "scripts", true),
+        ("copy it from rollmind/scripts/keep.sh.", keep, true),
+        // Another tool's, the worker's own, or another file.
+        (
+            "imealagent 的 `apps/gate.sh:77-87`，或 rollmind 的 `scripts/keep.sh`。",
+            gate,
+            false,
+        ),
+        (
+            "rollmind 0.1.58 drift-release: scripts/keep.sh answers no mode",
+            keep,
+            false,
+        ),
+        ("rollmind\nscripts/keep.sh", keep, false),
+        ("not-rollmind/scripts/keep.sh", keep, false),
+        ("rollmind's old/scripts/keep.sh", keep, false),
+        ("rollmind's scripts/keep.sh.bak", keep, false),
+        // A command's word, and the root.
+        ("run `rollmind help tests`", "help", false),
+        ("in rollmind. And so on", ".", false),
+    ];
+    for (text, file, named) in cases {
+        let (title, body) = (String::from("Keep"), text.to_owned());
+        let issue = Issue { title, body };
+        assert_eq!(issue.names("rollmind", file), named, "{file} in {text}");
+        let (title, body) = (text.to_owned(), String::from("Keep."));
+        let issue = Issue { title, body };
+        assert_eq!(
+            issue.names("rollmind", file),
+            named,
+            "{file} in title {text}"
+        );
+    }
 }
