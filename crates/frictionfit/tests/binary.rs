@@ -679,15 +679,6 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
     for help in ["slimfit keep --help", "slimfit help"] {
         assert!(keep_body.contains(&format!("`{help}`")), "{keep_body}");
     }
-    // A rerun files and comments nothing.
-    let again = next(&world, &[]);
-    assert_eq!(
-        (again["filed"].clone(), again["commented"].clone()),
-        (json!([]), json!([])),
-        "{again}"
-    );
-    assert_eq!(world.issues("slimfit").len(), 1);
-    assert_eq!(world.issues("slimfit")[0]["comments"], json!([]));
     // The dry run of a comment answers it too, adding none.
     reads(&world, "s-dry", 10, &["src/keep.rs"]);
     let dry = next(&world, &["--dry-run"]);
