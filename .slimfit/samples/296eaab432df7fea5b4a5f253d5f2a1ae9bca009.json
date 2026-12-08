@@ -1,0 +1,33 @@
+{
+  "tip": "296eaab432df7fea5b4a5f253d5f2a1ae9bca009",
+  "from": "c5f3622ef0e789cfeb3511e3c2de74e411856691",
+  "pool": 82,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/places.rs:189:5: replace is_dir -> bool with false",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:23:9: replace Issue::names -> bool with false",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:178:59: replace / with % in ignored",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:45:5: replace counted -> Result<(Vec<Kept>, String), Refusal> with Ok((vec![Default::default()], String::new()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:32:57: replace && with || in Issue::names",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:177:45: replace > with >= in ignored",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
