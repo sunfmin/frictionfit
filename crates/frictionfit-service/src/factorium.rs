@@ -99,15 +99,11 @@ pub struct Worker {
 impl Worker {
     /// The issue it works, as it is now.
     pub fn issue(&self) -> Result<Issue, String> {
-        let (checkout, number) = (&self.checkout, self.number.to_string());
-        let shown = run(&["issue", "show", checkout, &number], None)?;
-        let text = |key| shown.get(key).and_then(Value::as_str).map(str::to_owned);
-        match (text("title"), text("body")) {
-            (Some(title), Some(body)) => Ok(Issue { title, body }),
-            _ => Err(format!(
-                "factorium issue show {checkout} {number} answered no title and body"
-            )),
-        }
+        let number = self.number.to_string();
+        let shown = run(&["issue", "show", &self.checkout, &number], None)?;
+        let text = |key| shown.get(key).and_then(Value::as_str).unwrap_or("");
+        let (title, body) = (text("title").to_owned(), text("body").to_owned());
+        Ok(Issue { title, body })
     }
 }
 
@@ -139,7 +135,7 @@ fn workers() -> Result<HashMap<PathBuf, Worker>, String> {
     let rows =
         rows.ok_or_else(|| String::from("factorium workers --all answered no list of workers"))?;
     // Thousands of worktrees are in a few directories: each is asked about once.
-    let mut parents: HashMap<&Path, PathBuf> = HashMap::new();
+    let mut parents: HashMap<&str, PathBuf> = HashMap::new();
     let mut workers = HashMap::new();
     for row in rows {
         let text = |key| row.get(key).and_then(Value::as_str);
@@ -149,11 +145,10 @@ fn workers() -> Result<HashMap<PathBuf, Worker>, String> {
         else {
             continue;
         };
-        let worktree = Path::new(worktree);
-        let (Some(parent), Some(name)) = (worktree.parent(), worktree.file_name()) else {
-            continue;
-        };
-        let parent = parents.entry(parent).or_insert_with(|| real(parent));
+        let (parent, name) = worktree.rsplit_once('/').unwrap_or(("", worktree));
+        let parent = parents
+            .entry(parent)
+            .or_insert_with(|| real(Path::new(parent)));
         let checkout = checkout.to_owned();
         workers.insert(parent.join(name), Worker { checkout, number });
     }
@@ -207,21 +202,20 @@ fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, BTreeMap<String, Pat
         ) else {
             continue;
         };
-        let url = git(Path::new(path), &["config", "--get", "remote.origin.url"]);
-        match url.map(|url| url.as_deref().and_then(origin)) {
+        let clone = Path::new(path);
+        let url = git(clone, &["config", "--get", "remote.origin.url"]);
+        let known = url.and_then(|url| Ok((url, has_program(name, clone)?)));
+        match known.map(|(url, program)| (url.as_deref().and_then(origin), program)) {
             Err(held) => findings.push(held),
-            Ok(Some(origin)) => match has_program(name, Path::new(path)) {
-                Err(held) => findings.push(held),
-                Ok(false) => {}
-                Ok(true) => {
-                    clones.insert(name.to_owned(), PathBuf::from(path));
-                    tools.push(Tool {
-                        name: name.to_owned(),
-                        origin,
-                    });
-                }
-            },
-            Ok(None) => findings.push(Finding {
+            Ok((_, false)) => {}
+            Ok((Some(origin), true)) => {
+                tools.push(Tool {
+                    name: name.to_owned(),
+                    origin,
+                });
+                clones.insert(name.to_owned(), clone.to_owned());
+            }
+            Ok((None, true)) => findings.push(Finding {
                 finding: format!(
                     "checkout {name} at {path} has no origin: its frictions are not found"
                 ),

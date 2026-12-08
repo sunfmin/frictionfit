@@ -66,14 +66,13 @@ pub(crate) fn counted(
             return false;
         };
         let asked: Vec<&str> = files.iter().map(String::as_str).collect();
-        match ignored(clone, &asked) {
-            Ok(ignored) => files.retain(|file| !ignored.contains(file)),
-            Err(held) => {
-                findings.push(held);
-                return false;
-            }
-        }
-        true
+        let ignored = ignored(clone, &asked).map_err(|held| findings.push(held));
+        files.retain(|file| {
+            ignored
+                .as_ref()
+                .is_ok_and(|ignored| !ignored.contains(file))
+        });
+        !files.is_empty()
     });
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|Kept { friction, .. }| {

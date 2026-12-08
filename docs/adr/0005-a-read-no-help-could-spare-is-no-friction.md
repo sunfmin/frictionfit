@@ -4,7 +4,7 @@ A friction costs its tool a report and a worker. Many reads are not a hunt for w
 
 - **A worker of the tool**: git says whose repository a directory is in only while it exists, and factorium removes a worker's worktree once it lands, most often before the daily scan. `factorium workers --all` still names each worker's worktree and checkout: a session that ran in the worktree of a worker of the tool works on the tool.
 - **A file the tool's repository ignores**: build output is no source. The tool's checkout is asked (`git check-ignore`), not the clone that was read, which may be gone.
-- **A checkout with no program**: a library or an app is no tool. It has no `--help` to grow, and a library's manual, its README and rustdoc, is read in its source: the report could never be met. A checkout has a program when one of its name is on the PATH, or when it tracks a `src/main.rs`, whatever that program's name.
+- **A checkout with no program**: a library or an app is no tool. It has no `--help` to grow, and a library's manual, its README and rustdoc, is read in its source: the report could never be met. A checkout has a program when one of its name is on the PATH, or when it tracks a Rust main (src/main.rs), whatever that program's name.
 - **A worker that bumps the tool**: its issue, titled `Bump <tool> to …` by factorium, asks it to look at what changed. Its reads of the tool's directories are that look; a single file it reads may still hold what the help lacks, and counts.
 - **A file the worker's issue names**: the worker followed its issue. Only a path written as the tool's is named: right after the tool's name (`rollmind's scripts/keep.sh`), or below it (`~/Developments/rollmind/scripts/keep.sh`). What it reads next to it still counts.
 
