@@ -1,0 +1,51 @@
+{
+  "tree": "bb2fae82d7fb8947db35762f8e7574a8b8b8e8b0+d1fba762150c532c",
+  "picker": "codex:01a25648-49f9-7e80-898f-a4f62a3e3cd1:default",
+  "author": "claude-code:3dd1c1c6-3f9c-5dc7-81e7-3cf3ddbf41bf:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/keep.rs:89:67: replace > with >= in Keeping<'_>::add",
+        "why": "An ignored insert can append a duplicate change even when the scan and filing answers look right.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/kept.rs:112:9: replace Reported::id -> String with \"xyzzy\".into()",
+        "why": "The merged filing test checks which issue receives the comment and may miss reported changes that all carry the same ID.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/kept.rs:90:9: replace Ran::id -> String with \"xyzzy\".into()",
+        "why": "The control-center counts can follow the stored directories even if their change entries all carry the same ID.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:136:44: replace < with <= in scan_record",
+        "why": "The init and backread checks may miss a record file whose modification time lands exactly on the scan cutoff.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:52:5: replace of_tool -> bool with true",
+        "why": "The merged legacy-report test has one open report, so it may miss a comment routed to an open issue that fails the tool match.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/src/evidence.rs:100: a_long_text_is_cut_at_the_limit",
+      "crates/frictionfit/tests/binary.rs:300: a_session_in_the_tool_s_own_worktree_reads_its_source_without_friction",
+      "crates/frictionfit/tests/binary.rs:514: doctor_without_factorium_s_checkouts_names_the_fix",
+      "crates/frictionfit/tests/binary.rs:880: an_old_per_key_report_still_open_takes_the_tool_s_new_frictions_as_a_comment",
+      "crates/frictionfit/tests/binary.rs:905: next_all_without_factorium_s_checkouts_is_refused_with_the_fix",
+      "crates/frictionfit/tests/binary.rs:1114: a_scan_appends_each_working_session_once_and_a_rescan_appends_nothing_again",
+      "crates/frictionfit/tests/binary.rs:1531: a_checkout_git_never_answers_in_leaves_out_only_its_tool"
+    ]
+  },
+  "added_lines": 110
+}

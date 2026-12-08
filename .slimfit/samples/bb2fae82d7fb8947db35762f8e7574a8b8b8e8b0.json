@@ -1,0 +1,29 @@
+{
+  "tip": "bb2fae82d7fb8947db35762f8e7574a8b8b8e8b0",
+  "from": "b176b5184eb8a8941313bc5e6e3b6d29fef325f1",
+  "pool": 12,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/keep.rs:96:12: delete ! in Keeping<'_>::commit",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/keep.rs:72:9: replace Keeping<'_>::reported -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/keep.rs:41:9: replace Keeping<'_>::ran -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/keep.rs:33:9: replace Keeping<'_>::working -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/keep.rs:89:9: replace Keeping<'_>::add -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
