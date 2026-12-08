@@ -21,6 +21,7 @@ use rusqlite::TransactionBehavior::{Deferred, Immediate};
 
 mod counts;
 mod factorium;
+mod keep;
 mod next;
 mod places;
 mod scan;
