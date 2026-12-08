@@ -122,6 +122,33 @@
       "test": "frictionfit-core::core::help_commands_are_found_without_their_redirections",
       "hash": "9f1c12c777458095",
       "reason": "It asserts the help commands of one line, their redirections and pipes left out; the binary's test asserts no help"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it",
+      "kind": "slow-test",
+      "hash": "8a0d33cd5d664845",
+      "seconds": 0.8560000000000001,
+      "suite_seconds": 10.828,
+      "reason": "Its time is the real binary run five times on one store and one tracker, each run's filing read from the issues the run before left: report, comment, nothing, report after a close, comment on a per-key report. Fewer runs would leave out a step; its setup starts no git"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence",
+      "kind": "slow-test",
+      "hash": "a25dd3d1d57a7fee",
+      "seconds": 0.771,
+      "suite_seconds": 10.828,
+      "reason": "Its time is the real binary: a dry run and the run that carries its plan out, for a report and for a comment, then doctor reading the reports. Each pair is what it checks; its rerun for nothing new was taken out, another test's"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
+      "kind": "slow-test",
+      "hash": "071ccef35e3fd223",
+      "seconds": 0.741,
+      "suite_seconds": 10.828,
+      "reason": "Its time is the real binary: each write run, run again or run dry, and the changes read after it, which is what it checks"
     }
   ],
   "kept_mutants": [
