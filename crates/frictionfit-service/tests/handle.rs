@@ -58,3 +58,19 @@ fn a_store_that_does_not_open_is_doctor_s_and_next_s_one_finding() {
         assert!(fix.contains("the store's path is a file"), "{fix}");
     }
 }
+
+#[test]
+fn what_sqlite_refuses_is_the_command_s_refusal_in_sqlite_s_words() {
+    let dir = Dir::new("refused");
+    let db = dir.0.join("store.db");
+    let init = || answer(&db, Request::Init { dry_run: false });
+    assert!(matches!(init(), Answer::Started(_)));
+    let store = rusqlite::Connection::open(&db).unwrap();
+    store.execute_batch("DROP TABLE started").unwrap();
+    let refused = init();
+    assert_eq!(refused.exit_code().get(), 1, "{refused:?}");
+    let printed = serde_json::to_value(&refused).unwrap();
+    assert_eq!(printed["faults"][0]["code"], "store", "{printed}");
+    let error = printed["error"].as_str().unwrap();
+    assert!(error.contains("no such table: started"), "{error}");
+}
