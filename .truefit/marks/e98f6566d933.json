@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**A worker of the tool**: git says whose repository a directory is in only while it exists, and factorium removes a worker's worktree once it lands, most often before the daily scan.",
+  "source": "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:5",
+  "why": "what macOS, git or factorium does, the reason for the rule, not a promise of frictionfit's"
+}

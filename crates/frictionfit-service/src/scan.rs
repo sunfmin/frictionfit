@@ -8,10 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use agent_cli_runtime::Refusal;
-use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
 use rusqlite::OptionalExtension;
-use rusqlite::TransactionBehavior::Immediate;
 
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::kept::{Found, Ran, Working};
@@ -19,6 +17,7 @@ use frictionfit_core::record::{Session, Tool, entry};
 use frictionfit_core::{BINARY, Finding, Read};
 
 use crate::factorium::Host;
+use crate::keep::Keeping;
 use crate::places::Places;
 use crate::{began, failed, iso};
 
@@ -99,9 +98,8 @@ struct Scan<'a> {
 /// line, with `rescan`) give frictions, each found from the start on; the
 /// lines before them only tell the session's help commands and text, and
 /// where it ran, for which alone a record read before that was kept is read
-/// again, once. Each friction, working session and directory ran in it
-/// keeps that was not kept before appends its change, in the record's
-/// transaction; how far it read appends none.
+/// again, once. What it keeps, and how far it read, is one transaction a
+/// record; how far it read appends no change.
 fn scan_record(
     store: &mut Store,
     file: &Path,
@@ -113,11 +111,9 @@ fn scan_record(
         return Ok(());
     };
     let record = file.to_string_lossy().into_owned();
-    let mut transaction = store
-        .connection()
-        .transaction_with_behavior(Immediate)
-        .map_err(failed)?;
-    let (lines, bytes, placed): (i64, i64, bool) = transaction
+    let mut keeping = Keeping::begin(store)?;
+    let (lines, bytes, placed): (i64, i64, bool) = keeping
+        .transaction
         .query_row(
             "SELECT lines, bytes, placed FROM scanned WHERE record = ?1",
             [&record],
@@ -156,7 +152,6 @@ fn scan_record(
     };
     read.records += 1;
     let mut session = Session::default();
-    let mut edits = Vec::new();
     let mut ran = BTreeSet::new();
     for (index, line) in whole.split(|byte| *byte == b'\n').enumerate() {
         let index = index as i64;
@@ -179,68 +174,26 @@ fn scan_record(
         }
         let taken = session.take(&entry, &places.of(&entry.paths()), scan.tools);
         for tool in taken.working {
-            let added = transaction
-                .execute(
-                    "INSERT OR IGNORE INTO working (session, tool) VALUES (?1, ?2)",
-                    [&entry.session, &tool],
-                )
-                .map_err(failed)?;
-            if added > 0 {
-                let working = Working {
-                    session: entry.session.clone(),
-                    tool,
-                };
-                edits.push(Edit::of(Working::KIND, working.id(), None, Some(&working))?);
-            }
+            let session = entry.session.clone();
+            keeping.working(&Working { session, tool })?;
         }
         if entry.at.as_str() < scan.start {
             continue;
         }
         for friction in taken.frictions {
-            let evidence =
-                serde_json::to_string(&friction.evidence).map_err(|error| Refusal::Store {
-                    message: error.to_string(),
-                })?;
-            let added = transaction
-                .execute(
-                    "INSERT OR IGNORE INTO friction \
-                     (record, line, tool, file, session, at, evidence) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    rusqlite::params![
-                        record,
-                        index,
-                        friction.tool,
-                        friction.file,
-                        friction.session,
-                        friction.at,
-                        evidence
-                    ],
-                )
-                .map_err(failed)?;
-            if added > 0 {
-                let found = Found {
-                    record: record.clone(),
-                    line: index,
-                    friction,
-                };
-                edits.push(Edit::of(Found::KIND, found.id(), None, Some(&found))?);
-            }
+            keeping.found(&Found {
+                record: record.clone(),
+                line: index,
+                friction,
+            })?;
         }
     }
     for (session, cwd) in ran {
         let dir = places.real(&cwd);
-        let added = transaction
-            .execute(
-                "INSERT OR IGNORE INTO ran (session, dir) VALUES (?1, ?2)",
-                [&session, &dir],
-            )
-            .map_err(failed)?;
-        if added > 0 {
-            let ran = Ran { session, dir };
-            edits.push(Edit::of(Ran::KIND, ran.id(), None, Some(&ran))?);
-        }
+        keeping.ran(&Ran { session, dir })?;
     }
-    transaction
+    keeping
+        .transaction
         .execute(
             "INSERT INTO scanned (record, lines, bytes, placed) VALUES (?1, ?2, ?3, 1) \
              ON CONFLICT (record) DO UPDATE SET lines = ?2, bytes = ?3, placed = 1",
@@ -251,10 +204,7 @@ fn scan_record(
             ],
         )
         .map_err(failed)?;
-    if !edits.is_empty() {
-        transaction.append(&edits)?;
-    }
-    transaction.commit().map_err(failed)
+    keeping.commit()
 }
 
 /// Adds every `.jsonl` file under `dir`, at any depth, to `files`.

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Some never answer: macOS holds the `open` of a folder it guards until somebody answers its prompt, and a daily run has nobody there.",
+  "source": "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md:3",
+  "why": "what macOS, git or factorium does, the reason for the rule, not a promise of frictionfit's"
+}

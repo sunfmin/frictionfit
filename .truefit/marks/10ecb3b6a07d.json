@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The store keeps where every session ran, and the rule is applied when frictions are counted or filed, not when they are found: the setting changed, the counts follow with no rescan.",
+  "source": "docs/adr/0003-a-control-center-session-makes-no-frictions.md:7",
+  "why": "a behaviour frictionfit promises of itself that a run could break"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "It has no `--help` to grow, and a library's manual, its README and rustdoc, is read in its source: the report could never be met.",
+  "source": "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:7",
+  "why": "why a library is no tool; the rule itself is the promise a-checkout-with-no-program-is-no-tool"
+}

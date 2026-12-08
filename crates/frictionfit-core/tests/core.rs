@@ -129,6 +129,13 @@ fn a_command_substitution_is_read_and_a_here_document_is_not() {
 }
 
 #[test]
+fn a_comment_reads_nothing_up_to_its_line_s_end_and_a_hash_in_a_word_begins_none() {
+    let line = "cat a.rs # then cat b.rs; cat c.rs\ncat d#e.rs f.rs";
+    let read = ["/w/a.rs", "/w/d#e.rs", "/w/f.rs"];
+    assert_eq!(reads(line, "/w", "/h").local, read);
+}
+
+#[test]
 fn a_backquoted_substitution_runs_first_and_stays_written_in_its_word() {
     let simple = |words: &[&str]| Simple {
         words: words.iter().map(|word| word.to_string()).collect(),

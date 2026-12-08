@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`AgentText`'s schema is written by hand: a derive's mark on a field would be an attribute only outside Flux, which `verify.sh --gate` refuses for every attribute but the derive itself.",
+  "source": "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md:15",
+  "why": "how a schema is written in the source, and what the gate refuses: no run of frictionfit could break it"
+}

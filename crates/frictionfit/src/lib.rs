@@ -277,4 +277,29 @@ mod tests {
     fn the_command_tree_is_well_formed() {
         <super::Cli as clap::CommandFactory>::command().debug_assert();
     }
+
+    /// What `frictionfit args` prints, and its exit code.
+    fn printed(args: &[&str]) -> (String, u8) {
+        let args = ["frictionfit"].iter().chain(args);
+        match super::run(args.map(std::ffi::OsString::from)) {
+            super::Printed::Help(markdown) => (markdown, 0),
+            super::Printed::Answer(answer) => (super::json(&answer), answer.exit_code().get()),
+            super::Printed::Done(code) => (String::new(), code),
+        }
+    }
+
+    #[test]
+    fn help_answers_the_index_the_whole_manual_or_a_refusal_naming_the_topic() {
+        let index = printed(&["help"]);
+        assert_eq!(index, printed(&["--help"]));
+        // Only the whole manual holds a command's own flags.
+        let since = "`--since <SINCE>`";
+        let (all, code) = printed(&["help", "all"]);
+        assert_eq!((all.contains(since), code), (true, 0), "{all}");
+        assert!(!index.0.contains(since), "{}", index.0);
+        let (refused, code) = printed(&["help", "nope"]);
+        assert_eq!(code, 2, "{refused}");
+        assert!(refused.contains("\"code\":\"usage\""), "{refused}");
+        assert!(refused.contains("nope"), "{refused}");
+    }
 }

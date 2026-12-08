@@ -54,6 +54,25 @@ source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:14"
 kept = "frictionfit is still a skeleton: its doctor is the generated one, reading the entry store; the frictions doctor that must file nothing is not built yet"
 kept_until = "2027-03-05"
 
+[[promise]]
+name = "one-open-report-a-tool"
+says = "A tool has at most one open report, its frictions grouped by session"
+source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:10"
+check = ["test a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it", "test a_report_holds_every_file_s_key_line_and_its_evidence_by_session"]
+
+# ADR 0002's.
+[[promise]]
+name = "one-change-per-thing"
+says = "every write that changed something appends one change per thing it changed, and every read answers the store's cursor."
+source = "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md:3"
+check = ["test changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none", "test a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once"]
+
+[[promise]]
+name = "every-session-s-directory-is-kept"
+says = "Every session's is kept, not only the control center's"
+source = "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md:8"
+check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is"]
+
 # ADR 0003's.
 [[promise]]
 name = "control-center-makes-no-friction"
@@ -66,6 +85,12 @@ name = "unknown-control-center-files-nothing"
 says = "factorium not answering is never read as unset: `next --all` is refused, and `doctor` counts nothing."
 source = "docs/adr/0003-a-control-center-session-makes-no-frictions.md:5"
 check = ["test with_the_control_center_unknown_nothing_is_counted_nor_filed"]
+
+[[promise]]
+name = "the-counts-follow-the-setting"
+says = "the setting changed, the counts follow with no rescan."
+source = "docs/adr/0003-a-control-center-session-makes-no-frictions.md:7"
+check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is"]
 
 # ADR 0004's.
 [[promise]]
@@ -87,6 +112,12 @@ source = "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md:7"
 check = ["test a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_it"]
 
 # ADR 0005's.
+[[promise]]
+name = "the-counts-follow-each-rule"
+says = "the store keeps every read, and the counts follow with no rescan."
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:3"
+check = ["test a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does", "test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
+
 [[promise]]
 name = "a-removed-worktree-s-worker-works-on-the-tool"
 says = "a session that ran in the worktree of a worker of the tool works on the tool."

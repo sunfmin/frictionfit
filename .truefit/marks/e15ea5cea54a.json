@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**Every table a kind, `scanned` too**: the rule read to the letter; rejected for the noise above.",
+  "source": "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md:19",
+  "why": "a considered option the ADR rejects, not behaviour frictionfit has"
+}

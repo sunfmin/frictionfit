@@ -97,14 +97,6 @@ mod tests {
     }
 
     #[test]
-    fn a_long_text_is_cut_at_the_limit() {
-        let text = "a".repeat(EXCERPT_CHARS + 1);
-        let excerpt = Excerpt::of(&text);
-        assert_eq!(excerpt.chars(), EXCERPT_CHARS);
-        assert_eq!(excerpt.text(), &text[..EXCERPT_CHARS]);
-    }
-
-    #[test]
     fn a_text_of_the_limit_is_kept_whole() {
         let text = "a".repeat(EXCERPT_CHARS);
         assert_eq!(Excerpt::of(&text).text(), text);

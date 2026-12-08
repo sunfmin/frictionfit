@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A tool has at most one open report, its frictions grouped by session: an agent hunting one fact reads several files.",
+  "source": "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:10",
+  "why": "a behaviour frictionfit promises of itself that a run could break"
+}

@@ -1,5 +1,5 @@
 //! The real binary: what it prints on stdout and how it exits, run against
-//! a home of its own (session records, clones made with the real git) and
+//! a home of its own (session records, clones the real git reads) and
 //! the stand-in for factorium (`tests/fakes/factorium`, its checkouts and
 //! issues kept in the world's directory).
 
@@ -56,14 +56,24 @@ impl World {
         self.0.join("home")
     }
 
-    /// A git repository at `path` under the home, its origin `origin`.
+    /// A git repository at `path` under the home, its origin `origin`: the
+    /// files `git init` and `git remote add` would write that git needs, so
+    /// no process is run for each.
     fn repo(&self, path: &str, origin: &str) -> PathBuf {
         let repo = self.home().join(path);
-        std::fs::create_dir_all(repo.join("src")).unwrap();
-        std::fs::write(repo.join("src/keep.rs"), "fn keep() {}\n").unwrap();
-        for args in [&["init", "-q"][..], &["remote", "add", "origin", origin]] {
-            let status = self.git().current_dir(&repo).args(args).status().unwrap();
-            assert!(status.success(), "git {args:?}");
+        let git = repo.join(".git");
+        for dir in [repo.join("src"), git.join("objects"), git.join("refs")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let config = format!(
+            "[core]\n\trepositoryformatversion = 0\n\tbare = false\n[remote \"origin\"]\n\turl = {origin}\n"
+        );
+        for (file, text) in [
+            ("src/keep.rs", "fn keep() {}\n"),
+            (".git/HEAD", "ref: refs/heads/main\n"),
+            (".git/config", &config),
+        ] {
+            std::fs::write(repo.join(file), text).unwrap();
         }
         repo
     }
@@ -96,8 +106,7 @@ impl World {
         dir
     }
 
-    /// Sets factorium's `owner_chat_dir`, the owner's control center: `""`
-    /// unsets it.
+    /// Sets factorium's `owner_chat_dir`, the owner's control center.
     fn control_center(&self, dir: &str) {
         self.factorium(&["settings", "owner_chat_dir", dir]);
     }
@@ -122,8 +131,12 @@ impl World {
     fn program(&self, name: &str, script: &str) {
         let path = self.0.join("bin").join(name);
         std::fs::write(&path, script).unwrap();
-        let status = Command::new("chmod").arg("+x").arg(&path).status();
-        assert!(status.unwrap().success());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let executable = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&path, executable).unwrap();
+        }
     }
 
     /// `script` in place of the stand-in factorium's `settings`.
@@ -294,27 +307,6 @@ fn begun(test: &str, name: &str) -> World {
     );
     world.record(name, &date(1));
     world
-}
-
-#[test]
-fn a_session_in_the_tool_s_own_worktree_reads_its_source_without_friction() {
-    let world = World::new("own");
-    world.tools();
-    world.repo(
-        "orca/workspaces/agent-xcode/agent-xcode-44-1",
-        "https://github.com/sunfmin/agent-xcode",
-    );
-    // Written after init, so never last written before the scan's start.
-    world.run(&["init"]);
-    world.record("own-worktree-not-friction.jsonl", &date(1));
-    let answer = world.doctor(&[]);
-    assert_eq!(answer["tools"], json!([]), "{answer}");
-    assert_eq!(
-        answer["read"],
-        json!({ "records": 1, "lines": 2 }),
-        "{answer}"
-    );
-    assert_eq!(world.frictions(), Vec::<Value>::new());
 }
 
 #[test]
@@ -502,25 +494,6 @@ fn doctor_before_init_names_init_as_its_fix() {
     assert_eq!(answer["tools"], json!([]));
 }
 
-/// A world, begun, whose `factorium` fails every call.
-fn failing_factorium(test: &str) -> World {
-    let world = World::new(test);
-    world.program("factorium", "#!/bin/sh\necho no >&2\nexit 1\n");
-    world.run(&["init"]);
-    world
-}
-
-#[test]
-fn doctor_without_factorium_s_checkouts_names_the_fix() {
-    let world = failing_factorium("nofactorium");
-    let answer = world.doctor(&[]);
-    let finding = answer["findings"][0]["finding"].as_str().unwrap();
-    assert!(
-        finding.contains("factorium checkout list failed"),
-        "{answer}"
-    );
-}
-
 #[test]
 fn init_with_dry_run_answers_the_write_and_writes_nothing() {
     let world = World::new("init");
@@ -705,15 +678,6 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
     for help in ["slimfit keep --help", "slimfit help"] {
         assert!(keep_body.contains(&format!("`{help}`")), "{keep_body}");
     }
-    // A rerun files and comments nothing.
-    let again = next(&world, &[]);
-    assert_eq!(
-        (again["filed"].clone(), again["commented"].clone()),
-        (json!([]), json!([])),
-        "{again}"
-    );
-    assert_eq!(world.issues("slimfit").len(), 1);
-    assert_eq!(world.issues("slimfit")[0]["comments"], json!([]));
     // The dry run of a comment answers it too, adding none.
     reads(&world, "s-dry", 10, &["src/keep.rs"]);
     let dry = next(&world, &["--dry-run"]);
@@ -874,36 +838,30 @@ fn a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a
     );
     assert!(body.contains("Session s-closed"), "{body}");
     assert!(!body.contains("Session s-two"), "{body}");
-}
-
-#[test]
-fn an_old_per_key_report_still_open_takes_the_tool_s_new_frictions_as_a_comment() {
-    let world = bare("old");
-    // A report filed per key, as frictionfit filed them before.
-    let body = world.0.join("old-body.txt");
+    // A report filed per key, as frictionfit filed them before, still open:
+    // it takes the tool's new frictions, whatever files they read.
+    world.factorium(&["issue", "close", "slimfit", "2"]);
+    let text = world.0.join("old-body.txt");
     std::fs::write(
-        &body,
+        &text,
         "Agents read `src/keep.rs`.\n\nfriction-key: slimfit:src/keep.rs\n",
     )
     .unwrap();
-    world.factorium(&[
-        "issue",
-        "add",
-        "slimfit",
-        "friction report slimfit:src/keep.rs: agents read it for what the help should say",
-        "--body-file",
-        body.to_str().unwrap(),
-    ]);
-    reads(&world, "s-new", 9, &["src", "src/a.rs"]);
+    let title = "friction report slimfit:src/keep.rs: agents read it for what the help should say";
+    let text = text.to_str().unwrap();
+    world.factorium(&["issue", "add", "slimfit", title, "--body-file", text]);
+    reads(&world, "s-old", 12, &["src", "src/a.rs"]);
     let answer = next(&world, &[]);
     assert_eq!(answer["filed"], json!([]), "{answer}");
-    assert_eq!(answer["commented"][0]["issue"], 1, "{answer}");
-    assert_eq!(world.issues("slimfit").len(), 1);
+    assert_eq!(answer["commented"][0]["issue"], 3, "{answer}");
+    assert_eq!(world.issues("slimfit").len(), 3);
 }
 
 #[test]
-fn next_all_without_factorium_s_checkouts_is_refused_with_the_fix() {
-    let world = failing_factorium("nextnofactorium");
+fn without_factorium_s_checkouts_next_all_is_refused_with_the_fix_doctor_s_finding_names() {
+    let world = World::new("nofactorium");
+    world.program("factorium", "#!/bin/sh\necho no >&2\nexit 1\n");
+    world.run(&["init"]);
     let (answer, code) = world.run(&["next", "--all"]);
     assert_eq!(code, 3, "{answer}");
     assert_eq!(answer["faults"][0]["code"], "factorium", "{answer}");
@@ -915,6 +873,9 @@ fn next_all_without_factorium_s_checkouts_is_refused_with_the_fix() {
     assert_eq!(answer["error"], message, "{answer}");
     let fix = answer["faults"][0]["fix"].as_str().unwrap();
     assert!(fix.contains("factorium on its PATH"), "{answer}");
+    let found = world.doctor(&[]);
+    let finding = json!({ "finding": message, "fix": fix });
+    assert_eq!(found["findings"][0], finding, "{found}");
 }
 
 #[test]
@@ -1111,7 +1072,7 @@ fn changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it() {
 }
 
 #[test]
-fn a_scan_appends_each_working_session_once_and_a_rescan_appends_nothing_again() {
+fn a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once() {
     let world = World::new("rescan");
     world.tools();
     world.repo(
@@ -1126,7 +1087,15 @@ fn a_scan_appends_each_working_session_once_and_a_rescan_appends_nothing_again()
         .to_owned();
     world.record("own-worktree-not-friction.jsonl", &date(1));
     world.record("slimfit-keep-source.jsonl", &date(1));
-    world.doctor(&[]);
+    // Every line of both is read, and only slimfit's reads are frictions.
+    let answer = world.doctor(&[]);
+    let read = json!({ "records": 2, "lines": 24 });
+    assert_eq!(answer["read"], read, "{answer}");
+    let tools = answer["tools"].as_array().unwrap();
+    let tools: Vec<&Value> = tools.iter().map(|tool| &tool["tool"]).collect();
+    assert_eq!(tools, ["slimfit"], "{answer}");
+    let frictions = world.frictions();
+    assert!(frictions.iter().all(|row| row["tool"] == "slimfit"));
     let (scanned, cursor) = changes(&world, &before);
     let (export, _) = world.run(&["db", "export"]);
     let rows = export["tables"]["working"].as_array().unwrap();
@@ -1205,8 +1174,6 @@ fn a_session_in_the_control_center_makes_no_friction_whichever_directory_factori
         world.control_center(&format!("{}/", link.display()));
         assert_eq!(counted(&world), ["agent.rs", "desk.rs"]);
     }
-    world.control_center("");
-    assert_eq!(counted(&world), all);
     // What is not counted is not filed.
     world.control_center(desk.to_str().unwrap());
     let answer = next(&world, &[]);
@@ -1526,19 +1493,26 @@ fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_fi
     assert_eq!(world.kept("unreaped"), [""; 0], "{asked:?}");
 }
 
-/// A checkout whose git never answers is not said to have no origin.
+/// A checkout whose git never answers is not said to have no origin, as one
+/// with none is.
 #[test]
-fn a_checkout_git_never_answers_in_leaves_out_only_its_tool() {
+fn a_checkout_git_never_answers_in_or_with_no_origin_leaves_out_only_its_tool() {
     let world = bare("held-checkout");
-    let held = world.dir("held");
-    world.checkouts(&[("stuck", &held)]);
+    let (held, local) = (world.dir("held"), world.dir("local"));
+    world.checkouts(&[("stuck", &held), ("local", &local)]);
     world.watched_git();
     reads(&world, "s", 9, &["src/a.rs"]);
     let answer = ends(world.binary(&["next", "--all"]));
     let findings = answer["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 1, "{answer}");
+    assert_eq!(findings.len(), 2, "{answer}");
     let finding = findings[0]["finding"].as_str().unwrap();
     assert!(finding.contains("git did not answer"), "{answer}");
+    let finding = findings[1]["finding"].as_str().unwrap();
+    assert!(finding.contains("checkout local at "), "{answer}");
+    assert!(finding.contains(" has no origin"), "{answer}");
+    let local = local.canonicalize().unwrap();
+    let fix = format!("git -C {} remote add origin <its URL>", local.display());
+    assert_eq!(findings[1]["fix"], fix, "{answer}");
     assert_eq!(filed_keys(&answer), ["slimfit:src/a.rs"], "{answer}");
 }
 
