@@ -3,7 +3,7 @@
 //! far each record was read. `scan` is its one entry; `doctor` and
 //! `next --all` each begin with it.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -15,21 +15,22 @@ use rusqlite::TransactionBehavior::Immediate;
 
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::kept::{Found, Ran, Working};
-use frictionfit_core::origin::origin;
-use frictionfit_core::record::{Place, Session, Tool, entry};
+use frictionfit_core::record::{Session, Tool, entry};
 use frictionfit_core::{BINARY, Finding, Read};
 
-use crate::{began, failed, git, iso, real};
+use crate::factorium::Host;
+use crate::places::Places;
+use crate::{began, failed, iso};
 
 /// Where Claude Code keeps its session records, under the user's home.
 const RECORDS: &str = ".claude/projects";
 
-/// Scans every session record under the user's home for reads of `tools`,
+/// Scans every session record under the user's home for reads of `host`'s tools,
 /// from where the last scan stopped (from the start of each, with `since`), keeping in `store`
 /// each friction from the start on, which records it read and how far.
 pub(crate) fn scan(
     store: &mut Store,
-    tools: &[Tool],
+    host: &Host,
     since: Option<String>,
     findings: &mut Vec<Finding>,
     read: &mut Read,
@@ -53,7 +54,7 @@ pub(crate) fn scan(
         });
         return Ok(());
     };
-    if tools.is_empty() {
+    if host.tools.is_empty() {
         return Ok(());
     }
     let records = home.join(RECORDS);
@@ -67,15 +68,15 @@ pub(crate) fn scan(
     let mut files = Vec::new();
     jsonl(&records, &mut files);
     files.sort();
+    let mut places = Places::new(&home, &host.clones, findings);
     let home = home.to_string_lossy().into_owned();
-    let mut places = Places::default();
     for file in files {
         scan_record(
             store,
             &file,
             &Scan {
                 home: &home,
-                tools,
+                tools: &host.tools,
                 start: &start,
                 rescan,
             },
@@ -227,7 +228,7 @@ fn scan_record(
         }
     }
     for (session, cwd) in ran {
-        let dir = places.real(cwd);
+        let dir = places.real(&cwd);
         let added = transaction
             .execute(
                 "INSERT OR IGNORE INTO ran (session, dir) VALUES (?1, ?2)",
@@ -270,77 +271,5 @@ fn jsonl(dir: &Path, files: &mut Vec<PathBuf>) {
             }
             _ => {}
         }
-    }
-}
-
-/// The repository of each directory asked about, its root and origin, as
-/// git answers, and the real path of each ran in: asked once each.
-#[derive(Default)]
-struct Places {
-    repos: HashMap<PathBuf, Option<(PathBuf, String)>>,
-    reals: HashMap<String, String>,
-}
-
-impl Places {
-    /// The place of each of `paths` that is in a repository with an origin.
-    fn of(&mut self, paths: &[String]) -> BTreeMap<String, Place> {
-        let mut places = BTreeMap::new();
-        for path in paths {
-            if let Some(place) = self.place(Path::new(path)) {
-                places.insert(path.clone(), place);
-            }
-        }
-        places
-    }
-
-    /// Where `path` is: in the repository of its nearest directory that
-    /// exists, its file the rest of it.
-    fn place(&mut self, path: &Path) -> Option<Place> {
-        let mut existing = path;
-        while !existing.exists() {
-            existing = existing.parent()?;
-        }
-        let rest = path.strip_prefix(existing).ok()?;
-        let (dir, name) = if existing.is_dir() {
-            (existing, None)
-        } else {
-            (existing.parent()?, existing.file_name())
-        };
-        let dir = dir.canonicalize().ok()?;
-        let (root, origin) = self.repo(&dir)?;
-        let mut full = dir;
-        if let Some(name) = name {
-            full.push(name);
-        }
-        full.push(rest);
-        let file = full
-            .strip_prefix(&root)
-            .ok()?
-            .to_str()?
-            .trim_end_matches('/');
-        let file = if file.is_empty() { "." } else { file };
-        Some(Place {
-            origin,
-            file: file.to_owned(),
-        })
-    }
-
-    /// The real path of `cwd`, a directory a session ran in.
-    fn real(&mut self, cwd: String) -> String {
-        let reals = self.reals.entry(cwd);
-        reals.or_insert_with_key(|cwd| real(Path::new(cwd))).clone()
-    }
-
-    /// The root and origin of the repository `dir` is in.
-    fn repo(&mut self, dir: &Path) -> Option<(PathBuf, String)> {
-        self.repos
-            .entry(dir.to_owned())
-            .or_insert_with(|| {
-                let root = git(dir, &["rev-parse", "--show-toplevel"])?;
-                let root = Path::new(&root).canonicalize().ok()?;
-                let origin = origin(&git(dir, &["config", "--get", "remote.origin.url"])?)?;
-                Some((root, origin))
-            })
-            .clone()
     }
 }

@@ -67,6 +67,25 @@ says = "factorium not answering is never read as unset: `next --all` is refused,
 source = "docs/adr/0003-a-control-center-session-makes-no-frictions.md:5"
 check = ["test with_the_control_center_unknown_nothing_is_counted_nor_filed"]
 
+# ADR 0004's.
+[[promise]]
+name = "a-held-git-is-a-finding"
+says = "a directory git does not answer in within 5 seconds is taken as in no repository, and is a finding that names it; the scan goes on."
+source = "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md:5"
+check = ["test a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed"]
+
+[[promise]]
+name = "no-git-in-a-guarded-folder"
+says = "git is not started in a folder of the home macOS guards"
+source = "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md:6"
+check = ["test git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there"]
+
+[[promise]]
+name = "a-held-file-system-is-a-finding"
+says = "the first directory on the way down that did not answer is the finding: nothing below it is asked about again."
+source = "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md:7"
+check = ["test a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_it"]
+
 # The programs frictionfit drives, each held to its stand-in the tests run
 # (`truefit help contract`).
 [contract]

@@ -5,8 +5,8 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -102,9 +102,9 @@ impl World {
         self.factorium(&["settings", "owner_chat_dir", dir]);
     }
 
-    /// An executable `factorium` before the stand-in on the binary's PATH.
-    fn program(&self, script: &str) {
-        let path = self.0.join("bin/factorium");
+    /// An executable `name` first on the binary's PATH.
+    fn program(&self, name: &str, script: &str) {
+        let path = self.0.join("bin").join(name);
         std::fs::write(&path, script).unwrap();
         let status = Command::new("chmod").arg("+x").arg(&path).status();
         assert!(status.unwrap().success());
@@ -112,9 +112,24 @@ impl World {
 
     /// `script` in place of the stand-in factorium's `settings`.
     fn settings(&self, script: &str) {
-        self.program(&format!(
+        self.program("factorium", &format!(
             "#!/bin/sh\nif [ \"$1\" = settings ]; then {script}; exit; fi\nexec '{FAKES}/factorium' \"$@\"\n"
         ));
+    }
+
+    /// A `git` that never answers in a directory named `held`, its pid kept,
+    /// and is the real one in any other, each directory asked about kept.
+    fn watched_git(&self) {
+        let (world, path) = (self.0.display(), std::env::var("PATH").unwrap());
+        self.program("git", &format!(
+            "#!/bin/sh\necho \"$2\" >> '{world}/asked'\ncase \"$2\" in */held) echo $$ >> '{world}/pids'; exec /bin/sleep 600;; esac\nPATH='{path}' exec git \"$@\"\n"
+        ));
+    }
+
+    /// The lines of the file `name` `watched_git` keeps.
+    fn kept(&self, name: &str) -> Vec<String> {
+        let text = std::fs::read_to_string(self.0.join(name)).unwrap_or_default();
+        text.lines().map(str::to_owned).collect()
     }
 
     /// Puts each of `checkouts`, a name and a path, on the stand-in
@@ -471,7 +486,7 @@ fn doctor_before_init_names_init_as_its_fix() {
 /// A world, begun, whose `factorium` fails every call.
 fn failing_factorium(test: &str) -> World {
     let world = World::new(test);
-    world.program("#!/bin/sh\necho no >&2\nexit 1\n");
+    world.program("factorium", "#!/bin/sh\necho no >&2\nexit 1\n");
     world.run(&["init"]);
     world
 }
@@ -1010,8 +1025,6 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
 #[test]
 fn changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it() {
     use std::io::{BufRead, BufReader};
-    use std::process::Stdio;
-    use std::time::{Duration, Instant};
 
     let world = World::new("follow");
     world.tools();
@@ -1229,4 +1242,138 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     // Once: the next scan opens no record again.
     let answer = world.doctor(&[]);
     assert_eq!(answer["read"]["records"], 0, "{answer}");
+}
+
+/// The paths of `answer`'s filed reports, as friction keys.
+fn filed_keys(answer: &Value) -> Vec<&str> {
+    let filed = answer["filed"].as_array().unwrap().iter();
+    filed
+        .flat_map(|report| report["keys"].as_array().unwrap())
+        .map(|key| key.as_str().unwrap())
+        .collect()
+}
+
+/// What `command` answers: killed, and the test failed, when it has not
+/// ended well past the bound of one held directory.
+fn ends(mut command: Command) -> Value {
+    let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
+    let start = Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > Duration::from_secs(60) {
+            child.kill().unwrap();
+            panic!("still running: {command:?}");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let output = child.wait_with_output().unwrap();
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed() {
+    let world = bare("held-git");
+    let held = world.dir("held").canonicalize().unwrap();
+    world.watched_git();
+    // Two lines ran in it: it is asked about once.
+    reads_in(&world, "s.jsonl", "s", &held, 9, &["src/a.rs", "src/b.rs"]);
+    let answer = ends(world.binary(&["next", "--all"]));
+    let findings = answer["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{answer}");
+    let finding = findings[0]["finding"].as_str().unwrap();
+    assert!(finding.contains(held.to_str().unwrap()), "{answer}");
+    let keys = ["slimfit:src/a.rs", "slimfit:src/b.rs"];
+    assert_eq!(filed_keys(&answer), keys, "{answer}");
+    let pids = world.kept("pids");
+    assert_eq!(pids.len(), 1, "{pids:?}");
+    let alive = Command::new("kill").args(["-0", &pids[0]]).output();
+    assert!(!alive.unwrap().status.success(), "git {pids:?} still runs");
+}
+
+/// A checkout whose git never answers is not said to have no origin.
+#[test]
+fn a_checkout_git_never_answers_in_leaves_out_only_its_tool() {
+    let world = bare("held-checkout");
+    let held = world.dir("held");
+    world.checkouts(&[("stuck", &held)]);
+    world.watched_git();
+    reads(&world, "s", 9, &["src/a.rs"]);
+    let answer = ends(world.binary(&["next", "--all"]));
+    let findings = answer["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{answer}");
+    let finding = findings[0]["finding"].as_str().unwrap();
+    assert!(finding.contains("git did not answer"), "{answer}");
+    assert_eq!(filed_keys(&answer), ["slimfit:src/a.rs"], "{answer}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there() {
+    let world = bare("guarded");
+    let unlisted = world.repo("Downloads/slimfit", "git@github.com:sunfmin/slimfit.git");
+    let origin = "git@github.com:sunfmin/docfit.git";
+    let listed = world.repo("Documents/docfit", origin);
+    world.checkouts(&[("docfit", &listed)]);
+    // However the path is written: a link to a guarded folder is guarded.
+    let link = world.home().join("link");
+    std::os::unix::fs::symlink(world.home().join("Downloads"), &link).unwrap();
+    world.watched_git();
+    let gone = world.home().join("Downloads/gone.rs");
+    let paths = [
+        unlisted.join("src/keep.rs"),
+        link.join("slimfit/src/keep.rs"),
+        gone,
+        listed.join("src/keep.rs"),
+    ];
+    let mut text = String::new();
+    for path in paths {
+        let at = format!("{}T09:00:00.000Z", date(1));
+        let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": "s", "timestamp": at,
+            "message": { "role": "assistant", "content": [
+                { "type": "tool_use", "id": "t", "name": "Read", "input": { "file_path": path } } ] } });
+        text.push_str(&format!("{line}\n"));
+    }
+    world.write_record("s.jsonl", &text);
+    let answer = next(&world, &[]);
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    assert_eq!(filed_keys(&answer), ["docfit:src/keep.rs"], "{answer}");
+    let asked = world.kept("asked");
+    assert!(!asked.is_empty());
+    assert!(
+        !asked.iter().any(|dir| dir.contains("Downloads")),
+        "{asked:?}"
+    );
+}
+
+/// `tests/fakes/held.c` stands in for a file system that stopped answering
+/// (a network share whose server is gone): no `stat` at or below a
+/// directory named `dead` ever returns.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_it() {
+    let world = bare("held-files");
+    let dead = world.dir("dead");
+    let library = world.0.join("held.dylib");
+    let built = Command::new("cc")
+        .args(["-dynamiclib", "-o"])
+        .arg(&library)
+        .arg(format!("{FAKES}/held.c"))
+        .status();
+    assert!(built.unwrap().success());
+    for (name, below) in [("one", "a"), ("two", "b/c")] {
+        let record = format!("{name}.jsonl");
+        let file = format!("src/{name}.rs");
+        reads_in(&world, &record, name, &dead.join(below), 9, &[&file]);
+    }
+    let mut command = world.binary(&["next", "--all"]);
+    command.env("DYLD_INSERT_LIBRARIES", &library);
+    let answer = ends(command);
+    let findings = answer["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{answer}");
+    let finding = findings[0]["finding"].as_str().unwrap();
+    assert!(
+        finding.contains(&format!("{}:", dead.display())),
+        "{answer}"
+    );
+    let keys = ["slimfit:src/one.rs", "slimfit:src/two.rs"];
+    assert_eq!(filed_keys(&answer), keys, "{answer}");
 }
