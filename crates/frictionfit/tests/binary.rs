@@ -106,8 +106,7 @@ impl World {
         dir
     }
 
-    /// Sets factorium's `owner_chat_dir`, the owner's control center: `""`
-    /// unsets it.
+    /// Sets factorium's `owner_chat_dir`, the owner's control center.
     fn control_center(&self, dir: &str) {
         self.factorium(&["settings", "owner_chat_dir", dir]);
     }
@@ -1175,8 +1174,6 @@ fn a_session_in_the_control_center_makes_no_friction_whichever_directory_factori
         world.control_center(&format!("{}/", link.display()));
         assert_eq!(counted(&world), ["agent.rs", "desk.rs"]);
     }
-    world.control_center("");
-    assert_eq!(counted(&world), all);
     // What is not counted is not filed.
     world.control_center(desk.to_str().unwrap());
     let answer = next(&world, &[]);
