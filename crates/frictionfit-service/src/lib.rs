@@ -7,8 +7,7 @@
 //! by `frictionfit_core::STEPS` each time it opens it.
 
 use std::io::BufRead;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_cli_runtime::Refusal;
@@ -20,6 +19,7 @@ use rusqlite::TransactionBehavior::{Deferred, Immediate};
 
 mod factorium;
 mod next;
+mod places;
 mod scan;
 
 // Apart from the imports above, so its place does not hang on the name.
@@ -118,7 +118,7 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
         let mut store =
             Store::open(BINARY, process.db.as_deref(), STEPS).map_err(|e| finding(&e))?;
         let host = factorium::host(&mut findings).map_err(factorium::finding)?;
-        if let Err(refusal) = scan(&mut store, &host.tools, since, &mut findings, &mut read) {
+        if let Err(refusal) = scan(&mut store, &host, since, &mut findings, &mut read) {
             findings.push(finding(&refusal));
         }
         let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
@@ -156,33 +156,6 @@ pub(crate) fn finding(refusal: &Refusal) -> Finding {
         finding: refusal.message(),
         fix: refusal.fix(),
     }
-}
-
-/// What `git -C dir args` prints, trimmed: none when it fails.
-pub(crate) fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let out = String::from_utf8(output.stdout).ok()?;
-    Some(out.trim().to_owned())
-}
-
-/// `path` by its real path: its nearest directory that exists, symbolic
-/// links followed, then the rest as written.
-pub(crate) fn real(path: &Path) -> String {
-    let found = path.ancestors().find_map(|above| {
-        let mut found = above.canonicalize().ok()?;
-        found.extend(path.strip_prefix(above).ok()?);
-        Some(found)
-    });
-    let real = found.unwrap_or_else(|| path.to_owned());
-    real.to_string_lossy().into_owned()
 }
 
 /// Which rows `f` of the table `friction` count, SQL: none of a session that

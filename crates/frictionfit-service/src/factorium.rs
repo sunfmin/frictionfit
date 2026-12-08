@@ -6,7 +6,7 @@
 //! the real one by truefit.toml's `[[standin]]`).
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
@@ -16,7 +16,7 @@ use frictionfit_core::record::Tool;
 use frictionfit_core::report::{Report, of_tool, titled};
 use frictionfit_core::{Answer, Fault, Finding, Refusal};
 
-use crate::{git, real};
+use crate::places::{git, real};
 
 /// The program's name, on the PATH.
 const PROGRAM: &str = "factorium";
@@ -77,6 +77,8 @@ pub fn refused(why: String) -> Answer {
 /// What factorium says of this host, read on each scan.
 pub struct Host {
     pub tools: Vec<Tool>,
+    /// Where each tool's checkout is.
+    pub clones: Vec<PathBuf>,
     /// The owner's control center, its real path ending in `/`: none while
     /// factorium has none set.
     pub control_center: Option<String>,
@@ -85,8 +87,10 @@ pub struct Host {
 /// The tools and the control center; why not, when factorium does not say
 /// either: an unknown control center is never read as none.
 pub fn host(findings: &mut Vec<Finding>) -> Result<Host, String> {
+    let (tools, clones) = tools(findings)?;
     Ok(Host {
-        tools: tools(findings)?,
+        tools,
+        clones,
         control_center: control_center()?,
     })
 }
@@ -99,6 +103,7 @@ fn control_center() -> Result<Option<String>, String> {
         Some(Value::String(dir)) if dir.is_empty() => Ok(None),
         Some(Value::String(dir)) => {
             let dir = real(Path::new(dir));
+            let dir = dir.to_string_lossy();
             Ok(Some(format!("{}/", dir.trim_end_matches('/'))))
         }
         _ => Err(String::from(
@@ -108,15 +113,15 @@ fn control_center() -> Result<Option<String>, String> {
 }
 
 /// The tools: each checkout `factorium checkout list` answers, by its
-/// origin; why not, when it lists none. What stops one checkout being known
+/// origin, and where each is; why not, when it lists none. What stops one checkout being known
 /// is a finding.
-fn tools(findings: &mut Vec<Finding>) -> Result<Vec<Tool>, String> {
+fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, Vec<PathBuf>), String> {
     let listed = run(&["checkout", "list"], None)?;
     let rows = listed
         .as_array()
         .or_else(|| listed.get("checkouts").and_then(|rows| rows.as_array()))
         .ok_or_else(|| String::from("factorium checkout list answered no list of checkouts"))?;
-    let mut tools = Vec::new();
+    let (mut tools, mut clones) = (Vec::new(), Vec::new());
     for row in rows {
         let (Some(name), Some(path)) = (
             row.get("name").and_then(|name| name.as_str()),
@@ -124,15 +129,17 @@ fn tools(findings: &mut Vec<Finding>) -> Result<Vec<Tool>, String> {
         ) else {
             continue;
         };
-        match git(Path::new(path), &["config", "--get", "remote.origin.url"])
-            .as_deref()
-            .and_then(origin)
-        {
-            Some(origin) => tools.push(Tool {
-                name: name.to_owned(),
-                origin,
-            }),
-            None => findings.push(Finding {
+        let url = git(Path::new(path), &["config", "--get", "remote.origin.url"]);
+        match url.map(|url| url.as_deref().and_then(origin)) {
+            Err(held) => findings.push(held),
+            Ok(Some(origin)) => {
+                tools.push(Tool {
+                    name: name.to_owned(),
+                    origin,
+                });
+                clones.push(PathBuf::from(path));
+            }
+            Ok(None) => findings.push(Finding {
                 finding: format!(
                     "checkout {name} at {path} has no origin: its frictions are not found"
                 ),
@@ -140,7 +147,7 @@ fn tools(findings: &mut Vec<Finding>) -> Result<Vec<Tool>, String> {
             }),
         }
     }
-    Ok(tools)
+    Ok((tools, clones))
 }
 
 /// The friction reports `tool`'s checkout holds, open and closed: each

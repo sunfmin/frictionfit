@@ -1,0 +1,10 @@
+{
+  "tree": "75434469be8b24192d71cab14cc286758ec2c2b5+2e8dba5773a619d7",
+  "lines": 126,
+  "serves": "frictionfit#73",
+  "considered": "Command::output and the old git(), real() and Places, which had no bound: moved into places.rs and replaced, not kept beside it; std has no wait with a timeout, and no dependency in the lock file gives one; factorium.rs run() drives a program with stdin and answers JSON, unbounded",
+  "reviewer": "codex:01a25579-f4ea-7a72-b588-defd671841e6:default",
+  "author": "claude-code:68ff16a2-8d8d-55c2-8e82-2e0a8fc3323f:opus",
+  "cut": "In crates/frictionfit-service/src/places.rs, reuse the old repository cache’s entry API for both caches and use the guaranteed piped stdout directly in the git reader. In crates/frictionfit-service/src/factorium.rs, match the bounded git result after mapping its output through origin, so one match handles a known origin, a missing origin, and a timeout. In crates/frictionfit/tests/binary.rs, exercise the held checkout and held session directory in one scan, keeping distinct assertions for each finding, continued filing, and reaping both git processes.",
+  "answer": "Made the three source cuts: the entry API in both caches, the piped stdout read directly, one match in factorium.rs. Not the test merge: two held directories in one scan wait out the 5 s bound one after the other, so the slowest test would take twice as long; apart they run at once."
+}
