@@ -1526,19 +1526,26 @@ fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_fi
     assert_eq!(world.kept("unreaped"), [""; 0], "{asked:?}");
 }
 
-/// A checkout whose git never answers is not said to have no origin.
+/// A checkout whose git never answers is not said to have no origin, as one
+/// with none is.
 #[test]
-fn a_checkout_git_never_answers_in_leaves_out_only_its_tool() {
+fn a_checkout_git_never_answers_in_or_with_no_origin_leaves_out_only_its_tool() {
     let world = bare("held-checkout");
-    let held = world.dir("held");
-    world.checkouts(&[("stuck", &held)]);
+    let (held, local) = (world.dir("held"), world.dir("local"));
+    world.checkouts(&[("stuck", &held), ("local", &local)]);
     world.watched_git();
     reads(&world, "s", 9, &["src/a.rs"]);
     let answer = ends(world.binary(&["next", "--all"]));
     let findings = answer["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 1, "{answer}");
+    assert_eq!(findings.len(), 2, "{answer}");
     let finding = findings[0]["finding"].as_str().unwrap();
     assert!(finding.contains("git did not answer"), "{answer}");
+    let finding = findings[1]["finding"].as_str().unwrap();
+    assert!(finding.contains("checkout local at "), "{answer}");
+    assert!(finding.contains(" has no origin"), "{answer}");
+    let local = local.canonicalize().unwrap();
+    let fix = format!("git -C {} remote add origin <its URL>", local.display());
+    assert_eq!(findings[1]["fix"], fix, "{answer}");
     assert_eq!(filed_keys(&answer), ["slimfit:src/a.rs"], "{answer}");
 }
 
