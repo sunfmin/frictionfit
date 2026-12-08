@@ -1,0 +1,22 @@
+{
+  "tree": "296eaab432df7fea5b4a5f253d5f2a1ae9bca009+d1fba762150c532c",
+  "picker": "codex:01a255b9-b723-72c1-a5a4-efecaf3a520b:default",
+  "author": "claude-code:019d6dce-8d82-58ea-af6c-28bf1205cf93:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/places.rs:221:38: replace + with - in answered",
+        "why": "The timeout tests may check the finding without checking whether Git is reaped during the grace period after it is killed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:129:68: replace * with + in doctor",
+        "why": "Recent fixtures may still count with a roughly one-day window, leaving the promised 30-day cutoff untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 311
+}
