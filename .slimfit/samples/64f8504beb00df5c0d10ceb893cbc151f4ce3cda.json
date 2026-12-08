@@ -1,0 +1,33 @@
+{
+  "tip": "64f8504beb00df5c0d10ceb893cbc151f4ce3cda",
+  "from": "bdf9f8c24cacb2138d2a0c9c470945127b77ae1b",
+  "pool": 47,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/places.rs:197:40: replace < with > in ended",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:197:40: replace < with == in ended",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:253:5: replace unanswered -> Finding with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:100:5: replace control_center -> Result<Option<String>, String> with Ok(None)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:79:9: replace Places<'a>::of -> BTreeMap<String, Place> with BTreeMap::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:90:9: replace Places<'a>::real -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
