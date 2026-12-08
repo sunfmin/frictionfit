@@ -1,0 +1,10 @@
+{
+  "tree": "34c8b53b814e34a40bdab0971820be5542600b3f+d1fba762150c532c",
+  "lines": 175,
+  "serves": "frictionfit#77",
+  "considered": "the SQL rule COUNTS and the two queries of doctor and next (now one query, in counts.rs), Places' bounded git and locate (reused for check-ignore and the directory test), factorium::run and issue show (reused for a worker's issue), and the table working (not widened: deciding when counting needs no rescan)",
+  "reviewer": "codex:01a255b0-dcc9-7070-bf48-6272bbd0d41e:default",
+  "author": "claude-code:e1c02eab-6ab1-57de-9863-ce4afe81915c:opus",
+  "cut": "In crates/frictionfit-service/src/counts.rs, reuse next.rs’s sorted tool grouping to batch git checks and cache only each tool’s ignored paths, deleting the copied source-file allowlist. In crates/frictionfit-service/src/lib.rs, tally each tool from its group directly, dropping the outer map and flattened session vector. In crates/frictionfit-core/src/issue.rs, chain the title and body line iterators so the match pattern is built once. Workspace access was unavailable, so this review used the supplied diff.",
+  "answer": "Made all three: by_tool groups for next, tally and the git checks, and only ignored paths are kept; tally works from each tool's group; Issue::names chains title and body. Tests, clippy and Flux green after; the counts of the host's store are the same key by key."
+}

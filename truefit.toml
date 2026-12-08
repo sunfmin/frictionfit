@@ -86,13 +86,51 @@ says = "the first directory on the way down that did not answer is the finding: 
 source = "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md:7"
 check = ["test a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_it"]
 
+# ADR 0005's.
+[[promise]]
+name = "a-removed-worktree-s-worker-works-on-the-tool"
+says = "a session that ran in the worktree of a worker of the tool works on the tool."
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:5"
+check = ["test a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_another_s_does"]
+
+[[promise]]
+name = "an-ignored-file-is-no-source"
+says = "build output is no source."
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:6"
+check = ["test a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does"]
+
+[[promise]]
+name = "a-checkout-with-no-program-is-no-tool"
+says = "a library or an app is no tool."
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:7"
+check = ["test a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does"]
+
+[[promise]]
+name = "a-bump-s-look-is-no-friction"
+says = "Its reads of the tool's directories are that look; a single file it reads may still hold what the help lacks, and counts."
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:8"
+check = ["test a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction"]
+
+[[promise]]
+name = "a-file-the-issue-names-is-no-friction"
+says = "Only a path written as the tool's is named"
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:9"
+check = ["test a_file_the_worker_s_issue_names_makes_no_friction_and_the_next_one_it_reads_does", "test an_issue_names_a_file_only_where_it_writes_it_as_the_tool_s"]
+
+[[promise]]
+name = "unknown-workers-file-nothing"
+says = "One issue it does not answer is a finding, and its worker's frictions wait for the next run."
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:11"
+check = ["test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
+
 # The programs frictionfit drives, each held to its stand-in the tests run
 # (`truefit help contract`).
 [contract]
 standins = ["crates/frictionfit/tests/fakes/factorium"]
 
 # factorium: its checkouts (the tools), the control center's directory
-# (`settings owner_chat_dir`) and the issues friction reports are filed as
+# (`settings owner_chat_dir`), its workers (`workers --all`; a case's world
+# starts none, so only their empty list is compared) and the issues friction reports are filed as
 # (crates/frictionfit-service/src/factorium.rs, every call to it).
 # Each case's steps run on both sides through tests/contracts/seq, in a
 # world of its own (home, database, a repository and its origin), printing

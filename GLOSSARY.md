@@ -2,9 +2,11 @@
 
 The words frictionfit uses, each once.
 
-- **Tool**: a program whose repository is a checkout on this host's factorium, known by its origin URL. Any other program (git, xcodebuild, a third party's) is not a tool here.
+- **Tool**: a program whose repository is a checkout on this host's factorium, known by its origin URL. A checkout with no program (a library, an app) is not a tool: it has no help. Any other program (git, xcodebuild, a third party's) is not a tool here.
 - **Help**: what a tool says about itself through its own commands (`<tool> --help`, `<tool> help <topic>`): its only manual.
-- **Friction**: one time an agent read a tool's source to learn what the tool's help should have said: a local file in a clone of the tool's repository (its README, docs and ADRs included), or the repository fetched through `gh api …/contents|git/trees|git/blobs`, `gh repo clone` or `git clone`. Reading a tool's source from a session whose working directory is inside that tool's own repository or worktree is not a friction: that session is working on the tool. Nor is any read from a session in the control center. _Avoid_: help gap.
+- **Friction**: one time an agent read a tool's source to learn what the tool's help should have said: a local file in a clone of the tool's repository (its README, docs and ADRs included), or the repository fetched through `gh api …/contents|git/trees|git/blobs`, `gh repo clone` or `git clone`. _Avoid_: help gap.
+
+  Reading a tool's source from a session whose working directory is inside that tool's own repository or worktree is not a friction: that session is working on the tool, and so is a worker of the tool's checkout whose worktree is gone. Nor is any read from a session in the control center, of a file the tool's repository ignores, of a directory of the tool by a worker whose issue bumps it, or of a file the worker's own issue names as the tool's.
 - **Control center**: the directory the owner's own sessions run the projects from, the one factorium's setting `owner_chat_dir` names; none while that is unset. A session whose working directory is in it or below it, its subagents with it, makes no frictions, of any tool.
 - **Friction key**: `<tool>:<file>`, the name of what a friction read: the tool and the file of its repository. A friction report holds one `friction-key:` line per file it covers.
 - **Friction report**: the issue filed on a tool's checkout for that tool's frictions, at most one open per tool: its body holds one line `friction-key: <tool>:<file>` per file read, and the evidence grouped by session; later frictions are added as comments while it is open.

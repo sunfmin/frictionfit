@@ -4,7 +4,7 @@
 //! whose server is gone), so nothing here waits past `BOUND` for one
 //! (ADR 0004).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -62,12 +62,16 @@ pub(crate) struct Places<'a> {
 impl<'a> Places<'a> {
     /// No path asked about yet, for the user whose home is `home`, on the
     /// host whose factorium lists `clones`.
-    pub fn new(home: &Path, clones: &[PathBuf], findings: &'a mut Vec<Finding>) -> Places<'a> {
+    pub fn new(
+        home: &Path,
+        clones: &BTreeMap<String, PathBuf>,
+        findings: &'a mut Vec<Finding>,
+    ) -> Places<'a> {
         let home = real(home);
         Places {
             findings,
             guarded: GUARDED.iter().map(|folder| home.join(folder)).collect(),
-            clones: clones.iter().map(|clone| real(clone)).collect(),
+            clones: clones.values().map(|clone| real(clone)).collect(),
             located: HashMap::new(),
             held: Vec::new(),
             repos: HashMap::new(),
@@ -158,6 +162,36 @@ fn ask(dir: &Path) -> Result<Option<(PathBuf, String)>, Finding> {
 /// What `git -C dir args` prints, trimmed: none when it fails; the finding,
 /// when it does not answer within `BOUND`, git ended.
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Option<String>, Finding> {
+    let answer = answered(dir, args)?;
+    Ok(answer.and_then(|(code, out)| (code == Some(0)).then_some(out)))
+}
+
+/// Those of `files`, paths in the repository at `clone`, it ignores; the
+/// finding, when git is held. A tracked file is never ignored.
+pub(crate) fn ignored(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, Finding> {
+    let asked = ["-c", "core.quotePath=false", "check-ignore", "--"];
+    match answered(clone, &[&asked, files].concat())? {
+        Some((Some(0), out)) => Ok(out.lines().map(str::to_owned).collect()),
+        // One path git refuses (past a symbolic link) fails them all: each
+        // half is asked about alone.
+        Some((Some(128), _)) if files.len() > 1 => {
+            let (one, other) = files.split_at(files.len() / 2);
+            let mut both = ignored(clone, one)?;
+            both.extend(ignored(clone, other)?);
+            Ok(both)
+        }
+        _ => Ok(BTreeSet::new()),
+    }
+}
+
+/// Whether `path` is a directory: not one when its file system is held.
+pub(crate) fn is_dir(path: &Path) -> bool {
+    matches!(locate(path), Ok(Some((_, rest))) if rest.as_os_str().is_empty())
+}
+
+/// How `git -C dir args` exited and what it printed, trimmed: none when it
+/// does not run; the finding, when it is held, as `git` says.
+fn answered(dir: &Path, args: &[&str]) -> Result<Option<(Option<i32>, String)>, Finding> {
     let until = Instant::now() + BOUND;
     // `-C`, not this process's `current_dir`: only git enters `dir`.
     let spawned = Command::new("git")
@@ -180,13 +214,14 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Option<String>, Finding> 
     });
     let out = heard.recv_timeout(BOUND);
     if let (Ok(out), Some(status)) = (out, ended(&mut child, until)) {
-        let out = out.filter(|_| status.success());
         let out = out.and_then(|out| String::from_utf8(out).ok());
-        return Ok(out.map(|out| out.trim().to_owned()));
+        return Ok(out.map(|out| (status.code(), out.trim().to_owned())));
     }
     let _ = child.kill();
     ended(&mut child, Instant::now() + KILLED);
-    let look = format!("git -C '{}' {}", dir.display(), args.join(" "));
+    // Its first words: never every file asked about.
+    let args = args[..args.len().min(3)].join(" ");
+    let look = format!("git -C '{}' {args}", dir.display());
     Err(unanswered("git", dir, &look))
 }
 

@@ -8,6 +8,7 @@
 extern crate flux_alloc;
 extern crate flux_core;
 
+pub mod issue;
 pub mod kept;
 pub mod mask;
 pub mod origin;
@@ -44,7 +45,7 @@ agent_help::binary!(BINARY);
 ///   is read from the reports themselves, never from here.
 /// - `ran`: each directory a session ran in, by its real path, so a session
 ///   of the control center is known whichever directory factorium says that
-///   is. `scanned.placed` is 0 for a record read before this table was: the
+///   is, and a worker's by its worktree. `scanned.placed` is 0 for a record read before this table was: the
 ///   next scan reads where its lines ran, and nothing else of them again.
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
@@ -223,7 +224,7 @@ pub struct Fault {
 pub enum Refusal {
     /// The arguments do not parse: the message names what is wrong, and the command's `--help` says what it takes.
     Usage,
-    /// `next --all` could not read the tools or the control center (`factorium checkout list` or `factorium settings owner_chat_dir` failed, factorium not on the PATH or refusing), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH. `doctor` answers the same as a finding.
+    /// `next --all` could not read the tools, the control center or the workers (`factorium checkout list`, `factorium settings owner_chat_dir` or `factorium workers --all` failed, factorium not on the PATH or refusing), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH. `doctor` answers the same as a finding.
     Factorium,
 }
 
