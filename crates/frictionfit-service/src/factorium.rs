@@ -129,22 +129,17 @@ fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, Vec<PathBuf>), Strin
         ) else {
             continue;
         };
-        let url = match git(Path::new(path), &["config", "--get", "remote.origin.url"]) {
-            Ok(url) => url,
-            Err(held) => {
-                findings.push(held);
-                continue;
-            }
-        };
-        match url.as_deref().and_then(origin) {
-            Some(origin) => {
+        let url = git(Path::new(path), &["config", "--get", "remote.origin.url"]);
+        match url.map(|url| url.as_deref().and_then(origin)) {
+            Err(held) => findings.push(held),
+            Ok(Some(origin)) => {
                 tools.push(Tool {
                     name: name.to_owned(),
                     origin,
                 });
                 clones.push(PathBuf::from(path));
             }
-            None => findings.push(Finding {
+            Ok(None) => findings.push(Finding {
                 finding: format!(
                     "checkout {name} at {path} has no origin: its frictions are not found"
                 ),

@@ -111,12 +111,11 @@ impl<'a> Places<'a> {
 
     /// `path` as found: none when nothing of it is, or it is held.
     fn locate(&mut self, path: &Path) -> Option<Located> {
-        if let Some(located) = self.located.get(path) {
-            return located.clone();
-        }
-        let located = if self.held.iter().any(|held| path.starts_with(held)) {
-            None
-        } else {
+        let located = self.located.entry(path.to_owned());
+        let find = || {
+            if self.held.iter().any(|held| path.starts_with(held)) {
+                return None;
+            }
             locate(path).unwrap_or_else(|held| {
                 let look = format!("ls -ld '{}'", held.display());
                 self.findings
@@ -125,26 +124,23 @@ impl<'a> Places<'a> {
                 None
             })
         };
-        self.located.insert(path.to_owned(), located.clone());
-        located
+        located.or_insert_with(find).clone()
     }
 
     /// The root and origin of the repository `dir`, a real path, is in.
     fn repo(&mut self, dir: &Path) -> Option<(PathBuf, String)> {
-        if let Some(repo) = self.repos.get(dir) {
-            return repo.clone();
-        }
-        let below = |folders: &[PathBuf]| folders.iter().any(|folder| dir.starts_with(folder));
-        let repo = if below(&self.guarded) && !below(&self.clones) {
-            None
-        } else {
+        let repo = self.repos.entry(dir.to_owned());
+        let find = || {
+            let below = |folders: &[PathBuf]| folders.iter().any(|folder| dir.starts_with(folder));
+            if below(&self.guarded) && !below(&self.clones) {
+                return None;
+            }
             ask(dir).unwrap_or_else(|held| {
                 self.findings.push(held);
                 None
             })
         };
-        self.repos.insert(dir.to_owned(), repo.clone());
-        repo
+        repo.or_insert_with(find).clone()
     }
 }
 
@@ -176,11 +172,11 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Option<String>, Finding> 
         return Ok(None);
     };
     let (said, heard) = mpsc::channel();
-    let stdout = child.stdout.take();
+    let mut stdout = child.stdout.take().expect("stdout is piped");
     thread::spawn(move || {
         let mut out = Vec::new();
-        let read = stdout.map(|mut stdout| stdout.read_to_end(&mut out));
-        let _ = said.send(read.and_then(|read| read.ok()).map(|_| out));
+        let read = stdout.read_to_end(&mut out);
+        let _ = said.send(read.ok().map(|_| out));
     });
     let out = heard.recv_timeout(BOUND);
     if let (Ok(out), Some(status)) = (out, ended(&mut child, until)) {
