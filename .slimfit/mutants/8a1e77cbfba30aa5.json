@@ -1,0 +1,7 @@
+{
+  "tree": "ab26c374f3c845eb8c59a4b989c9fff5ee8b8f0d+d1fba762150c532c",
+  "picker": "codex:01a255eb-4f2f-7851-90d0-9f8048acc644:default",
+  "author": "claude-code:87ca443b-a095-58c5-977a-0b02fed4eaba:opus",
+  "none": "The binary test checks watch filtering, retained factorium reads, the sibling path boundary, and refusals for missing or empty watch directories. The buildable candidates each break one of those assertions.",
+  "added_lines": 22
+}
