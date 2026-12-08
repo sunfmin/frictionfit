@@ -1432,6 +1432,51 @@ fn a_worker_factorium_does_not_answer_for_is_never_read_as_none() {
     assert_eq!(answer["commented"][0]["frictions"], 2, "{answer}");
 }
 
+#[test]
+fn the_watch_makes_no_friction_but_with_factorium() {
+    let world = bare("watch");
+    let factorium = world.repo(
+        "checkouts/factorium",
+        "git@github.com:sunfmin/factorium.git",
+    );
+    // Its program is the stand-in, on the PATH already.
+    let path = factorium.to_str().unwrap();
+    world.factorium(&["checkout", "add", "factorium", path]);
+    let answer = world.factorium(&["workers", "--all"]);
+    let watch = PathBuf::from(answer["watch"]["dir"].as_str().unwrap());
+    // It ran there, its subagent elsewhere.
+    let source = factorium.join("src/keep.rs");
+    let files = ["factorium.toml", source.to_str().unwrap()];
+    reads_in(&world, "watch.jsonl", "watch", &watch, 9, &files);
+    let tmp = Path::new("/tmp");
+    reads_in(&world, "watch-2.jsonl", "watch", tmp, 10, &["gate.sh"]);
+    // Its name only begins as the watch's directory does.
+    let beside = PathBuf::from(format!("{}er", watch.display()));
+    reads_in(&world, "beside.jsonl", "beside", &beside, 11, &["two.rs"]);
+    assert_eq!(counted(&world), ["factorium:src/keep.rs", "two.rs"]);
+    // The directory unknown is never read as no watch.
+    let workers = world.0.join("factorium/workers.json");
+    let said = "factorium workers --all answered no directory of the watch";
+    for unknown in [json!({}), json!({ "dir": "" })] {
+        let answer = json!({ "workers": [], "watch": unknown });
+        std::fs::write(&workers, answer.to_string()).unwrap();
+        let (answer, code) = world.run(&["next", "--all"]);
+        assert_eq!((&answer["error"], code), (&json!(said), 3), "{answer}");
+        let answer = world.doctor(&[]);
+        assert_eq!(answer["findings"][0]["finding"], said, "{answer}");
+        assert_eq!(answer["tools"], json!([]), "{answer}");
+    }
+    std::fs::remove_file(&workers).unwrap();
+    let answer = next(&world, &[]);
+    let filed = answer["filed"].as_array().unwrap();
+    let keys: Vec<&Value> = filed.iter().map(|report| &report["keys"]).collect();
+    let others = [
+        &json!(["factorium:src/keep.rs"]),
+        &json!(["slimfit:two.rs"]),
+    ];
+    assert_eq!(keys, others, "{answer}");
+}
+
 /// The paths of `answer`'s filed reports, as friction keys.
 fn filed_keys(answer: &Value) -> Vec<&str> {
     let filed = answer["filed"].as_array().unwrap().iter();
