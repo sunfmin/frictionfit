@@ -43,7 +43,7 @@ shape() {
     "issue show" | "issue add" | "issue close") jq -c '{number, title, body: (.body | rtrimstr("\n")), status}' ;;
     "issue comment") jq -c '{number, comments: [.comments[].text | rtrimstr("\n")]}' ;;
     "settings "*) jq -c '{value}' ;;
-    "workers --all") jq -c '{workers: [.workers[] | {checkout, number, worktree}]}' ;;
+    "workers --all") jq -c --arg here "$here/" '{workers: [.workers[] | {checkout, number, worktree}], watch: {dir: .watch.dir | ltrimstr($here)}}' ;;
     esac
 }
 

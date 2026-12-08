@@ -13,7 +13,7 @@ use frictionfit_core::Finding;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::Friction;
 
-use crate::factorium::{Host, Worker, finding};
+use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
 use crate::places::{ignored, is_dir};
 
@@ -47,9 +47,14 @@ pub(crate) fn counted(
         ran,
         cursor,
     } = stored(store, host, which)?;
-    // The workers each session was: those in whose worktree it ran.
+    // The workers each session was: those in whose worktree it ran; and the
+    // sessions of the watch.
     let mut workers: BTreeMap<&str, Vec<&Worker>> = BTreeMap::new();
+    let mut watch: BTreeSet<&str> = BTreeSet::new();
     for (session, dir) in &ran {
+        if host.is_watch(dir) {
+            watch.insert(session);
+        }
         if let Some(worker) = host.worker(dir) {
             workers.entry(session).or_default().push(worker);
         }
@@ -71,6 +76,10 @@ pub(crate) fn counted(
     kept.retain(|Kept { friction, .. }| {
         let (tool, file) = (&friction.tool, &friction.file);
         if ignores.get(tool).is_none_or(|files| files.contains(file)) {
+            return false;
+        }
+        // The watch repairs every checkout, and uses only factorium.
+        if tool != PROGRAM && watch.contains(friction.session.as_str()) {
             return false;
         }
         let mut workers = workers.get(friction.session.as_str()).into_iter().flatten();

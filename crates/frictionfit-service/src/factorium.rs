@@ -1,7 +1,7 @@
 //! factorium, the one program frictionfit drives, as the `factorium` on the
 //! PATH: the checkouts it lists (the tools), the directory it knows the
-//! owner's control center by, the workers it started, and the issues of each
-//! tool, where friction reports are filed. Every call to it is here, so a test stands
+//! owner's control center by, the workers it started and where its watch runs,
+//! and the issues of each tool, where friction reports are filed. Every call to it is here, so a test stands
 //! in for it with a program of that name (`tests/fakes/factorium`, held to
 //! the real one by truefit.toml's `[[standin]]`).
 
@@ -22,7 +22,7 @@ use frictionfit_core::{Answer, Fault, Finding, Refusal};
 use crate::places::{git, real};
 
 /// The program's name, on the PATH.
-const PROGRAM: &str = "factorium";
+pub const PROGRAM: &str = "factorium";
 
 /// What fixes factorium not answering.
 const FIX: &str = "run frictionfit on the host factorium runs, factorium on its PATH";
@@ -88,6 +88,8 @@ pub struct Host {
     /// Every worker it started, the ended ones too, by its worktree's real
     /// path, which factorium names after it is removed.
     workers: HashMap<PathBuf, Worker>,
+    /// The real path of the directory every session of its watch runs in.
+    watch: PathBuf,
 }
 
 /// A worker factorium started: the checkout and the number of its issue.
@@ -113,27 +115,39 @@ impl Host {
         let mut up = Path::new(dir).ancestors();
         up.find_map(|dir| self.workers.get(dir))
     }
+
+    /// Whether a session that ran in `dir`, a real path, is the watch's.
+    pub fn is_watch(&self, dir: &str) -> bool {
+        Path::new(dir).starts_with(&self.watch)
+    }
 }
 
 /// What factorium says of this host; why not, when it does not say all of
 /// it: an unknown control center is never read as none, nor are unknown
-/// workers.
+/// workers or an unknown watch.
 pub fn host(findings: &mut Vec<Finding>) -> Result<Host, String> {
     let (tools, clones) = tools(findings)?;
+    let (workers, watch) = workers()?;
     Ok(Host {
         tools,
         clones,
         control_center: control_center()?,
-        workers: workers()?,
+        workers,
+        watch,
     })
 }
 
-/// The workers `factorium workers --all` answers.
-fn workers() -> Result<HashMap<PathBuf, Worker>, String> {
+/// The workers `factorium workers --all` answers, and the watch's directory,
+/// which it answers whether or not a watch is running.
+fn workers() -> Result<(HashMap<PathBuf, Worker>, PathBuf), String> {
     let answer = run(&["workers", "--all"], None)?;
     let rows = answer.get("workers").and_then(Value::as_array);
     let rows =
         rows.ok_or_else(|| String::from("factorium workers --all answered no list of workers"))?;
+    let watch = answer.pointer("/watch/dir").and_then(Value::as_str);
+    let watch = watch.filter(|dir| !dir.is_empty()).ok_or_else(|| {
+        String::from("factorium workers --all answered no directory of the watch")
+    })?;
     // Thousands of worktrees are in a few directories: each is asked about once.
     let mut parents: HashMap<&str, PathBuf> = HashMap::new();
     let mut workers = HashMap::new();
@@ -152,7 +166,7 @@ fn workers() -> Result<HashMap<PathBuf, Worker>, String> {
         let checkout = checkout.to_owned();
         workers.insert(parent.join(name), Worker { checkout, number });
     }
-    Ok(workers)
+    Ok((workers, real(Path::new(watch))))
 }
 
 /// The directory `factorium settings owner_chat_dir` answers as its `value`.

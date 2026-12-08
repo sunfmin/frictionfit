@@ -94,7 +94,13 @@ case "${1:-} ${2:-}" in
     jq . "$file"
     ;;
 "workers --all")
-    if [ -f "$state/workers.json" ]; then jq . "$state/workers.json"; else printf '{"workers": []}\n'; fi
+    if [ -f "$state/workers.json" ]; then
+        jq . "$state/workers.json"
+    else
+        # The watch's directory is beside the database, the watch running or not.
+        data=$(cd "$(dirname "${FACTORIUM_DB:-$state/factorium.db}")" && pwd -P)
+        jq -n --arg dir "$data/watch" '{workers: [], watch: {dir: $dir}}'
+    fi
     ;;
 "settings owner_chat_dir")
     dir="$state/owner_chat_dir"
