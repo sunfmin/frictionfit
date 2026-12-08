@@ -297,27 +297,6 @@ fn begun(test: &str, name: &str) -> World {
 }
 
 #[test]
-fn a_session_in_the_tool_s_own_worktree_reads_its_source_without_friction() {
-    let world = World::new("own");
-    world.tools();
-    world.repo(
-        "orca/workspaces/agent-xcode/agent-xcode-44-1",
-        "https://github.com/sunfmin/agent-xcode",
-    );
-    // Written after init, so never last written before the scan's start.
-    world.run(&["init"]);
-    world.record("own-worktree-not-friction.jsonl", &date(1));
-    let answer = world.doctor(&[]);
-    assert_eq!(answer["tools"], json!([]), "{answer}");
-    assert_eq!(
-        answer["read"],
-        json!({ "records": 1, "lines": 2 }),
-        "{answer}"
-    );
-    assert_eq!(world.frictions(), Vec::<Value>::new());
-}
-
-#[test]
 fn evidence_masks_a_token_and_quotes_no_tool_output_nor_user_message() {
     let world = World::new("mask");
     world.tools();
@@ -500,25 +479,6 @@ fn doctor_before_init_names_init_as_its_fix() {
     let answer = world.doctor(&[]);
     assert_eq!(answer["findings"][0]["fix"], "frictionfit init", "{answer}");
     assert_eq!(answer["tools"], json!([]));
-}
-
-/// A world, begun, whose `factorium` fails every call.
-fn failing_factorium(test: &str) -> World {
-    let world = World::new(test);
-    world.program("factorium", "#!/bin/sh\necho no >&2\nexit 1\n");
-    world.run(&["init"]);
-    world
-}
-
-#[test]
-fn doctor_without_factorium_s_checkouts_names_the_fix() {
-    let world = failing_factorium("nofactorium");
-    let answer = world.doctor(&[]);
-    let finding = answer["findings"][0]["finding"].as_str().unwrap();
-    assert!(
-        finding.contains("factorium checkout list failed"),
-        "{answer}"
-    );
 }
 
 #[test]
@@ -874,36 +834,30 @@ fn a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a
     );
     assert!(body.contains("Session s-closed"), "{body}");
     assert!(!body.contains("Session s-two"), "{body}");
-}
-
-#[test]
-fn an_old_per_key_report_still_open_takes_the_tool_s_new_frictions_as_a_comment() {
-    let world = bare("old");
-    // A report filed per key, as frictionfit filed them before.
-    let body = world.0.join("old-body.txt");
+    // A report filed per key, as frictionfit filed them before, still open:
+    // it takes the tool's new frictions, whatever files they read.
+    world.factorium(&["issue", "close", "slimfit", "2"]);
+    let text = world.0.join("old-body.txt");
     std::fs::write(
-        &body,
+        &text,
         "Agents read `src/keep.rs`.\n\nfriction-key: slimfit:src/keep.rs\n",
     )
     .unwrap();
-    world.factorium(&[
-        "issue",
-        "add",
-        "slimfit",
-        "friction report slimfit:src/keep.rs: agents read it for what the help should say",
-        "--body-file",
-        body.to_str().unwrap(),
-    ]);
-    reads(&world, "s-new", 9, &["src", "src/a.rs"]);
+    let title = "friction report slimfit:src/keep.rs: agents read it for what the help should say";
+    let text = text.to_str().unwrap();
+    world.factorium(&["issue", "add", "slimfit", title, "--body-file", text]);
+    reads(&world, "s-old", 12, &["src", "src/a.rs"]);
     let answer = next(&world, &[]);
     assert_eq!(answer["filed"], json!([]), "{answer}");
-    assert_eq!(answer["commented"][0]["issue"], 1, "{answer}");
-    assert_eq!(world.issues("slimfit").len(), 1);
+    assert_eq!(answer["commented"][0]["issue"], 3, "{answer}");
+    assert_eq!(world.issues("slimfit").len(), 3);
 }
 
 #[test]
-fn next_all_without_factorium_s_checkouts_is_refused_with_the_fix() {
-    let world = failing_factorium("nextnofactorium");
+fn without_factorium_s_checkouts_next_all_is_refused_with_the_fix_doctor_s_finding_names() {
+    let world = World::new("nofactorium");
+    world.program("factorium", "#!/bin/sh\necho no >&2\nexit 1\n");
+    world.run(&["init"]);
     let (answer, code) = world.run(&["next", "--all"]);
     assert_eq!(code, 3, "{answer}");
     assert_eq!(answer["faults"][0]["code"], "factorium", "{answer}");
@@ -915,6 +869,9 @@ fn next_all_without_factorium_s_checkouts_is_refused_with_the_fix() {
     assert_eq!(answer["error"], message, "{answer}");
     let fix = answer["faults"][0]["fix"].as_str().unwrap();
     assert!(fix.contains("factorium on its PATH"), "{answer}");
+    let found = world.doctor(&[]);
+    let finding = json!({ "finding": message, "fix": fix });
+    assert_eq!(found["findings"][0], finding, "{found}");
 }
 
 #[test]
@@ -1111,7 +1068,7 @@ fn changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it() {
 }
 
 #[test]
-fn a_scan_appends_each_working_session_once_and_a_rescan_appends_nothing_again() {
+fn a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once() {
     let world = World::new("rescan");
     world.tools();
     world.repo(
@@ -1126,7 +1083,15 @@ fn a_scan_appends_each_working_session_once_and_a_rescan_appends_nothing_again()
         .to_owned();
     world.record("own-worktree-not-friction.jsonl", &date(1));
     world.record("slimfit-keep-source.jsonl", &date(1));
-    world.doctor(&[]);
+    // Every line of both is read, and only slimfit's reads are frictions.
+    let answer = world.doctor(&[]);
+    let read = json!({ "records": 2, "lines": 24 });
+    assert_eq!(answer["read"], read, "{answer}");
+    let tools = answer["tools"].as_array().unwrap();
+    let tools: Vec<&Value> = tools.iter().map(|tool| &tool["tool"]).collect();
+    assert_eq!(tools, ["slimfit"], "{answer}");
+    let frictions = world.frictions();
+    assert!(frictions.iter().all(|row| row["tool"] == "slimfit"));
     let (scanned, cursor) = changes(&world, &before);
     let (export, _) = world.run(&["db", "export"]);
     let rows = export["tables"]["working"].as_array().unwrap();
