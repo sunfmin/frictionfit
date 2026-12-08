@@ -118,11 +118,13 @@ impl World {
     }
 
     /// A `git` that never answers in a directory named `held`, its pid kept,
-    /// and is the real one in any other, each directory asked about kept.
+    /// and is the real one in any other, each directory asked about kept, and
+    /// each held pid not reaped by then (`kill -0` finds a zombie too).
+    /// The real one's answer is whole a moment before its process ends.
     fn watched_git(&self) {
         let (world, path) = (self.0.display(), std::env::var("PATH").unwrap());
         self.program("git", &format!(
-            "#!/bin/sh\necho \"$2\" >> '{world}/asked'\ncase \"$2\" in */held) echo $$ >> '{world}/pids'; exec /bin/sleep 600;; esac\nPATH='{path}' exec git \"$@\"\n"
+            "#!/bin/sh\necho \"$2\" >> '{world}/asked'\ncase \"$2\" in */held) echo $$ >> '{world}/pids'; exec /bin/sleep 600;; esac\nfor pid in $(cat '{world}/pids' 2>/dev/null); do kill -0 $pid 2>/dev/null && echo $pid >> '{world}/unreaped'; done\nPATH='{path}' git \"$@\"\ncode=$?\nexec >&-\n/bin/sleep 0.1\nexit $code\n"
         ));
     }
 
@@ -1287,6 +1289,10 @@ fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_fi
     assert_eq!(pids.len(), 1, "{pids:?}");
     let alive = Command::new("kill").args(["-0", &pids[0]]).output();
     assert!(!alive.unwrap().status.success(), "git {pids:?} still runs");
+    // Reaped before the scan goes on to the next directory.
+    let asked = world.kept("asked");
+    assert!(!asked.last().unwrap().ends_with("/held"), "{asked:?}");
+    assert_eq!(world.kept("unreaped"), [""; 0], "{asked:?}");
 }
 
 /// A checkout whose git never answers is not said to have no origin.
