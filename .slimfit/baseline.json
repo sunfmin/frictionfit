@@ -151,6 +151,24 @@
       "reason": "Its time is the real binary: each write run, run again or run dry, and the changes read after it, which is what it checks"
     }
   ],
+  "kept_files": [
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/lib.rs",
+      "prod_lines": 273,
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "It is the crate's one interface: each command's request and answer as data, the refusals and the exit codes and statuses they derive, the store's steps. Its logic is already in modules of its own (record, shell, report, issue, kept, mask, origin), and its commits are each feature's fields on those types: splitting them would spread one answer over files"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/lib.rs",
+      "prod_lines": 191,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "One public function, handle, over the whole effect crate; the scan, what counts, filing, keeping, places and factorium are modules each behind one entry. What is left is init, doctor and export, each read whole in one function, and the clock they share; its commits were those modules moving out"
+    }
+  ],
   "kept_mutants": [
     {
       "suite": "rust",
