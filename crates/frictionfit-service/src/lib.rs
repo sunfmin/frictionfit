@@ -33,7 +33,7 @@ use frictionfit_core::{
     BINARY, Finding, KeyFrictions, Read, Reports, STEPS, ToolFrictions, WINDOW_DAYS,
 };
 
-use counts::{Kept, Which, counted};
+use counts::{Kept, Which, by_tool, counted};
 use scan::scan;
 
 /// What the process that runs `handle` was given, on its own machine: where
@@ -165,35 +165,32 @@ pub(crate) fn finding(refusal: &Refusal) -> Finding {
 
 /// Each tool's frictions, `kept`, by tool and friction key, the most first.
 fn tally(kept: &[Kept]) -> Vec<ToolFrictions> {
-    // The session of each friction, by tool and file.
-    let mut tools: BTreeMap<&str, BTreeMap<&str, Vec<&str>>> = BTreeMap::new();
-    for Kept { friction, .. } in kept {
-        let files = tools.entry(&friction.tool).or_default();
-        let sessions = files.entry(&friction.file).or_default();
-        sessions.push(&friction.session);
-    }
-    let distinct = |sessions: &[&str]| sessions.iter().collect::<BTreeSet<_>>().len() as i64;
-    let mut tallied = Vec::new();
-    for (tool, files) in tools {
-        let all: Vec<&str> = files.values().flatten().copied().collect();
-        let mut keys: Vec<KeyFrictions> = files
-            .iter()
-            .map(|(file, sessions)| KeyFrictions {
-                key: key(tool, file),
-                frictions: sessions.len() as i64,
-                sessions: distinct(sessions),
-            })
-            .collect();
+    let sessions = |kept: &[&Kept]| {
+        let sessions: BTreeSet<&str> = kept.iter().map(|k| k.friction.session.as_str()).collect();
+        sessions.len() as i64
+    };
+    let tool = |(tool, kept): (&str, &[Kept])| {
+        let all = Vec::from_iter(kept);
+        let mut files: BTreeMap<&str, Vec<&Kept>> = BTreeMap::new();
+        for kept in kept {
+            files.entry(&kept.friction.file).or_default().push(kept);
+        }
+        let key = |(file, kept): (&str, Vec<&Kept>)| KeyFrictions {
+            key: key(tool, file),
+            frictions: kept.len() as i64,
+            sessions: sessions(&kept),
+        };
+        let mut keys: Vec<KeyFrictions> = files.into_iter().map(key).collect();
         keys.sort_by_key(|key| Reverse(key.frictions));
-        tallied.push(ToolFrictions {
+        ToolFrictions {
             tool: tool.to_owned(),
             frictions: all.len() as i64,
-            sessions: distinct(&all),
+            sessions: sessions(&all),
             keys,
             reports: Reports::default(),
-        });
-    }
-    tallied
+        }
+    };
+    by_tool(kept).map(tool).collect()
 }
 
 /// `db export`: the whole store, as JSON, and the cursor of its changes,

@@ -54,30 +54,23 @@ pub(crate) fn counted(
             workers.entry(session).or_default().push(worker);
         }
     }
-    // The files of each tool that were read and are its source.
-    let mut sources: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for Kept { friction, .. } in &kept {
-        let files = sources.entry(friction.tool.clone()).or_default();
-        files.insert(friction.file.clone());
-    }
-    sources.retain(|tool, files| {
-        // A checkout no longer listed, or with no program, is no tool.
+    // What each tool's repository ignores of the files read: none for what is
+    // no tool (no longer listed, or with no program), or while git is held.
+    let mut ignores: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (tool, reads) in by_tool(&kept) {
         let Some(clone) = host.clones.get(tool) else {
-            return false;
+            continue;
         };
-        let asked: Vec<&str> = files.iter().map(String::as_str).collect();
-        let ignored = ignored(clone, &asked).map_err(|held| findings.push(held));
-        files.retain(|file| {
-            ignored
-                .as_ref()
-                .is_ok_and(|ignored| !ignored.contains(file))
-        });
-        !files.is_empty()
-    });
+        let files: BTreeSet<&str> = reads.iter().map(|r| r.friction.file.as_str()).collect();
+        match ignored(clone, &Vec::from_iter(files)) {
+            Ok(ignored) => drop(ignores.insert(tool.to_owned(), ignored)),
+            Err(held) => findings.push(held),
+        }
+    }
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|Kept { friction, .. }| {
         let (tool, file) = (&friction.tool, &friction.file);
-        if !sources.get(tool).is_some_and(|files| files.contains(file)) {
+        if ignores.get(tool).is_none_or(|files| files.contains(file)) {
             return false;
         }
         let mut workers = workers.get(friction.session.as_str()).into_iter().flatten();
@@ -98,6 +91,12 @@ pub(crate) fn counted(
         })
     });
     Ok((kept, cursor))
+}
+
+/// Each tool and its frictions, of `kept` as `counted` orders them.
+pub(crate) fn by_tool(kept: &[Kept]) -> impl Iterator<Item = (&str, &[Kept])> {
+    let groups = kept.chunk_by(|one, next| one.friction.tool == next.friction.tool);
+    groups.map(|group| (group[0].friction.tool.as_str(), group))
 }
 
 /// What the store holds that `counted` decides by, read in one transaction.

@@ -15,32 +15,28 @@ impl Issue {
         self.title.starts_with(&format!("Bump {tool} to "))
     }
 
-    /// Whether it names `file` as `tool`'s.
+    /// Whether a line of it names `file` as `tool`'s: below the tool's name
+    /// (`~/Developments/<tool>/<file>`), or right after it
+    /// (`<tool>'s <file>:77`), where a word with no `/` or `.` is a command's,
+    /// not a file.
     pub fn names(&self, tool: &str, file: &str) -> bool {
-        names(&self.title, tool, file) || names(&self.body, tool, file)
-    }
-}
-
-/// Whether a line of `text` names `file` as `tool`'s: below the tool's name
-/// (`~/Developments/<tool>/<file>`), or right after it (`<tool>'s <file>:77`),
-/// where a word with no `/` or `.` is a command's, not a file.
-fn names(text: &str, tool: &str, file: &str) -> bool {
-    let below = format!("{tool}/{file}");
-    let path = file.contains('/') || file.contains('.');
-    for line in text.lines() {
-        let mut after = false;
-        for word in line.split(apart) {
-            let word = word.trim_end_matches(['/', '.']);
-            if word.is_empty() || word == "s" {
-                continue;
+        let below = format!("{tool}/{file}");
+        let path = file.contains('/') || file.contains('.');
+        for line in self.title.lines().chain(self.body.lines()) {
+            let mut after = false;
+            for word in line.split(apart) {
+                let word = word.trim_end_matches(['/', '.']);
+                if word.is_empty() || word == "s" {
+                    continue;
+                }
+                if ends(word, &below) || (after && path && word == file) {
+                    return true;
+                }
+                after = ends(word, tool);
             }
-            if ends(word, &below) || (after && path && word == file) {
-                return true;
-            }
-            after = ends(word, tool);
         }
+        false
     }
-    false
 }
 
 /// Whether the path `word` is `end`, or ends in it.

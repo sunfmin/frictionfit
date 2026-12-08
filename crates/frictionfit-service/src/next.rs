@@ -12,7 +12,7 @@ use frictionfit_core::record::Friction;
 use frictionfit_core::report::{self, Act, Report};
 use frictionfit_core::{Answer, BINARY, Commented, Filed, Finding, Read, STEPS};
 
-use crate::counts::{Kept, Which, counted};
+use crate::counts::{Kept, Which, by_tool, counted};
 use crate::factorium::Host;
 use crate::scan::scan;
 use crate::{Process, factorium, failed, finding};
@@ -78,8 +78,7 @@ impl Plan<'_> {
     /// Each tool's new frictions, filed or commented.
     fn run(&mut self) -> Result<(), Refusal> {
         let (news, _) = counted(self.store, self.host, Which::Unreported, self.findings)?;
-        for news in news.chunk_by(|one, next| one.friction.tool == next.friction.tool) {
-            let tool = &news[0].friction.tool;
+        for (tool, news) in by_tool(&news) {
             let reports = match factorium::reports(tool) {
                 Ok(reports) => reports,
                 Err(why) => {
