@@ -86,6 +86,42 @@
       "test": "frictionfit::binary::without_factorium_s_checkouts_next_all_is_refused_with_the_fix_doctor_s_finding_names",
       "hash": "762403755fda4c3f",
       "reason": "Its factorium fails every call, the checkout list first, and it checks the fix; the other's answers the checkouts and fails only the control center's setting, so the setups conflict"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_cd_moves_where_later_paths_are_read_and_patterns_are_not_paths",
+      "hash": "ade7849235e46abe",
+      "reason": "It asserts the paths one command line reads after a cd, a pattern and an --include left out; the binary's test asserts a count of frictions from a fixture, which no such line is in, and takes a hundred times as long"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_command_substitution_is_read_and_a_here_document_is_not",
+      "hash": "30b407e33925f111",
+      "reason": "It asserts that a substitution's paths are read, a here-document's are not and a quoted ) closes nothing; the binary's test runs the lines over fixtures and asserts none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_part_the_shell_expands_is_cut_off",
+      "hash": "270f26a753cb070b",
+      "reason": "It asserts where a path with a variable or a glob is cut, remote and local; the binary's test asserts only the one path its fixture reads"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_report_holds_every_file_s_key_line_and_its_evidence_by_session",
+      "hash": "0e5dbafd697a6240",
+      "reason": "It asserts the order of sessions and calls, a help and a text quoted once a session, one file's title and the comment's first line; the binary's test asserts only that the filed body contains its parts"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_names_a_file_only_where_it_writes_it_as_the_tool_s",
+      "hash": "8020ac2b179b250e",
+      "reason": "Its table holds sixteen ways an issue may write a path, in title and body; the binary's test has one of them"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::help_commands_are_found_without_their_redirections",
+      "hash": "9f1c12c777458095",
+      "reason": "It asserts the help commands of one line, their redirections and pipes left out; the binary's test asserts no help"
     }
   ],
   "kept_mutants": [
