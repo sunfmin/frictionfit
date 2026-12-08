@@ -1,5 +1,5 @@
 //! The real binary: what it prints on stdout and how it exits, run against
-//! a home of its own (session records, clones made with the real git) and
+//! a home of its own (session records, clones the real git reads) and
 //! the stand-in for factorium (`tests/fakes/factorium`, its checkouts and
 //! issues kept in the world's directory).
 
@@ -56,14 +56,24 @@ impl World {
         self.0.join("home")
     }
 
-    /// A git repository at `path` under the home, its origin `origin`.
+    /// A git repository at `path` under the home, its origin `origin`: the
+    /// files `git init` and `git remote add` would write that git needs, so
+    /// no process is run for each.
     fn repo(&self, path: &str, origin: &str) -> PathBuf {
         let repo = self.home().join(path);
-        std::fs::create_dir_all(repo.join("src")).unwrap();
-        std::fs::write(repo.join("src/keep.rs"), "fn keep() {}\n").unwrap();
-        for args in [&["init", "-q"][..], &["remote", "add", "origin", origin]] {
-            let status = self.git().current_dir(&repo).args(args).status().unwrap();
-            assert!(status.success(), "git {args:?}");
+        let git = repo.join(".git");
+        for dir in [repo.join("src"), git.join("objects"), git.join("refs")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let config = format!(
+            "[core]\n\trepositoryformatversion = 0\n\tbare = false\n[remote \"origin\"]\n\turl = {origin}\n"
+        );
+        for (file, text) in [
+            ("src/keep.rs", "fn keep() {}\n"),
+            (".git/HEAD", "ref: refs/heads/main\n"),
+            (".git/config", &config),
+        ] {
+            std::fs::write(repo.join(file), text).unwrap();
         }
         repo
     }
@@ -122,8 +132,12 @@ impl World {
     fn program(&self, name: &str, script: &str) {
         let path = self.0.join("bin").join(name);
         std::fs::write(&path, script).unwrap();
-        let status = Command::new("chmod").arg("+x").arg(&path).status();
-        assert!(status.unwrap().success());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let executable = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&path, executable).unwrap();
+        }
     }
 
     /// `script` in place of the stand-in factorium's `settings`.

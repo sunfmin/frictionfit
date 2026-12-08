@@ -9,7 +9,7 @@
 # "message"}}` on stdout and exits 1, as factorium's does. It needs jq.
 set -eu
 state=${FACTORIUM_STANDIN_STATE:-./.factorium-standin}
-mkdir -p "$state/issues"
+[ -d "$state/issues" ] || mkdir -p "$state/issues"
 checkouts="$state/checkouts.json"
 [ -f "$checkouts" ] || printf '[]\n' >"$checkouts"
 
@@ -32,7 +32,7 @@ issue() {
 
 case "${1:-} ${2:-}" in
 "checkout list")
-    jq . "$checkouts"
+    cat "$checkouts"
     ;;
 "checkout add")
     [ $# -ge 4 ] || refuse usage "checkout add <name> <path>"
@@ -59,7 +59,7 @@ case "${1:-} ${2:-}" in
 "issue show")
     [ $# -ge 4 ] || refuse usage "issue show <checkout> <number>"
     issue "$3" "$4"
-    jq . "$file"
+    cat "$file"
     ;;
 "issue add")
     [ $# -ge 4 ] || refuse usage "issue add <checkout> <title> --body-file <file>"
@@ -75,7 +75,7 @@ case "${1:-} ${2:-}" in
     jq -n --arg checkout "$3" --argjson number "$number" --arg title "$4" --arg body "$body" \
         '{checkout: $checkout, number: $number, title: $title, body: $body, status: "ready", reason: null, comments: []}' \
         >"$dir/$number.json"
-    jq . "$dir/$number.json"
+    cat "$dir/$number.json"
     ;;
 "issue comment")
     [ $# -ge 5 ] || refuse usage "issue comment <checkout> <number> <text>"
@@ -91,11 +91,11 @@ case "${1:-} ${2:-}" in
     [ "${5:-}" = --reason ] && reason=${6:-$reason}
     jq --arg reason "$reason" '.status = "closed" | .reason = $reason' "$file" >"$file.new"
     mv "$file.new" "$file"
-    jq . "$file"
+    cat "$file"
     ;;
 "workers --all")
     if [ -f "$state/workers.json" ]; then
-        jq . "$state/workers.json"
+        cat "$state/workers.json"
     else
         # The watch's directory is beside the database, the watch running or not.
         data=$(cd "$(dirname "${FACTORIUM_DB:-$state/factorium.db}")" && pwd -P)
