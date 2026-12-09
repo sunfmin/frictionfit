@@ -236,6 +236,12 @@
       "metric": "uncovered_lines",
       "level": 164.0,
       "reason": "The rise came with the tool's first features, doctor (frictions found in Claude Code session records: shell lexer, masking, records in core) and next --all (friction reports filed through factorium): prod_lines 500 -> 2438, tests 17 -> 39, and the uncovered share fell from 33/261 (12.6%) to 164/1692 (9.7%). Much of what is left runs only against the real factorium (service factorium.rs closures, doctor's host scan) or is lexer edge branches; the level is what the features cost, not a slide"
+    },
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 10.818,
+      "reason": "The reference, 0.22s, is the agent-cli skeleton before frictionfit did anything; the rise bought the binary tests of every rule (doctor, next --all, changes, the control center, workers, the watch, surveys), each running the real binary against real git and the stand-in factorium. Since its peak of 14.4s it fell to about 10s when the worlds were set up with fewer processes (dea0d17)"
     }
   ],
   "measured": {
