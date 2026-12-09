@@ -170,6 +170,15 @@ fn a_here_string_is_no_word_and_a_tab_stripped_here_document_ends_at_its_indente
 }
 
 #[test]
+fn a_backslash_keeps_the_next_character_in_its_word_and_joins_a_line_to_the_next() {
+    let line = "cat a\\ b.rs \\\nc.rs d\\";
+    assert_eq!(
+        simple_commands(line),
+        [simple(&["cat", "a b.rs", "c.rs", "d"])]
+    );
+}
+
+#[test]
 fn a_part_the_shell_expands_is_cut_off() {
     let line = "for f in a b; do gh api \"repos/o/r/contents/src/$f?ref=x\"; cat lib/*.rs; done";
     let read = reads(line, "/w", "/h");
