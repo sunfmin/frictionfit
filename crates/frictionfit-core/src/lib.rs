@@ -15,6 +15,7 @@ pub mod origin;
 pub mod record;
 pub mod report;
 pub mod shell;
+pub mod survey;
 
 use agent_cli_runtime::Undo;
 use agent_cli_runtime::changes::{self, ChangesCommand};
@@ -47,6 +48,8 @@ agent_help::binary!(BINARY);
 ///   of the control center is known whichever directory factorium says that
 ///   is, a worker's by its worktree, and the watch's by its directory. `scanned.placed` is 0 for a record read before this table was: the
 ///   next scan reads where its lines ran, and nothing else of them again.
+/// - `friction_survey`: each session's frictions by file, which a survey's
+///   count looks up (ADR 0006).
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
        at TEXT NOT NULL); \
@@ -64,6 +67,7 @@ pub const STEPS: &[&str] = &[
     "CREATE TABLE ran (session TEXT NOT NULL, dir TEXT NOT NULL, \
        PRIMARY KEY (session, dir)); \
      ALTER TABLE scanned ADD COLUMN placed INTEGER NOT NULL DEFAULT 0",
+    "CREATE INDEX friction_survey ON friction (session, file)",
 ];
 
 /// How many days back `doctor` counts frictions.

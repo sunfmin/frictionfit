@@ -1,7 +1,7 @@
 //! Which of the frictions the store keeps count: those `doctor` counts and
 //! `next --all` files. A scan keeps every read of a tool's source; whether
 //! the session was hunting for help is decided here, each time, by what
-//! factorium says then (ADR 0003, ADR 0005).
+//! factorium says then (ADR 0003, ADR 0005, ADR 0006).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +12,7 @@ use agent_cli_runtime::db::Store;
 use frictionfit_core::Finding;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::Friction;
+use frictionfit_core::survey::{gate_scripts, is_config};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
@@ -72,10 +73,27 @@ pub(crate) fn counted(
             Err(held) => findings.push(held),
         }
     }
+    // The scripts each tool's gate runs, as its checkout's factorium.toml
+    // names them: none when it has none.
+    let gates: BTreeMap<&str, Vec<String>> = (host.clones.iter())
+        .map(|(tool, clone)| {
+            let text = std::fs::read_to_string(clone.join("factorium.toml"));
+            let scripts = text.as_deref().map(gate_scripts).unwrap_or_default();
+            (tool.as_str(), scripts)
+        })
+        .collect();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|Kept { friction, .. }| {
         let (tool, file) = (&friction.tool, &friction.file);
         if ignores.get(tool).is_none_or(|files| files.contains(file)) {
+            return false;
+        }
+        // A checkout's configuration, read as data (ADR 0006).
+        let gates = gates
+            .get(tool.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        if is_config(file, gates) {
             return false;
         }
         // The watch repairs every checkout, and uses only factorium.
@@ -111,7 +129,9 @@ pub(crate) fn by_tool(kept: &[Kept]) -> impl Iterator<Item = (&str, &[Kept])> {
 /// What the store holds that `counted` decides by, read in one transaction.
 struct Stored {
     /// The frictions asked for, but those of a session that ran in the
-    /// tool's own repository or in the control center.
+    /// tool's own repository or in the control center, and those of a survey
+    /// of several checkouts: the same file of another tool in its session, or
+    /// another tool in its call, read or reported (ADR 0006).
     kept: Vec<Kept>,
     /// Each session and a directory it ran in.
     ran: Vec<(String, String)>,
@@ -137,6 +157,9 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
             "SELECT record, line, tool, file, session, at, evidence FROM friction f \
              WHERE NOT EXISTS (SELECT 1 FROM working w \
                WHERE w.session = f.session AND w.tool = f.tool) \
+             AND NOT EXISTS (SELECT 1 FROM friction g WHERE g.tool <> f.tool \
+               AND (g.session = f.session AND g.file = f.file \
+                 OR g.record = f.record AND g.line = f.line)) \
              AND NOT EXISTS (SELECT 1 FROM ran r \
                WHERE r.session = f.session AND substr(r.dir || '/', 1, length(?1)) = ?1) \
              AND CASE WHEN ?2 IS NOT NULL THEN at >= ?2 \

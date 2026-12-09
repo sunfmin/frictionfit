@@ -505,7 +505,7 @@ fn init_with_dry_run_answers_the_write_and_writes_nothing() {
     );
     // `db export` answers the store migrated, each of its tables.
     let (export, code) = world.run(&["db", "export"]);
-    assert_eq!((export["version"].clone(), code), (json!(3), 0), "{export}");
+    assert_eq!((export["version"].clone(), code), (json!(4), 0), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran",
     ] {
@@ -1220,7 +1220,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     let world = desks("before");
     assert_eq!(counted(&world).len(), 3);
     // The store as the version before kept it.
-    let back = "DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let back = "DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)
@@ -1581,4 +1581,127 @@ fn a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_
     );
     let keys = ["slimfit:src/one.rs", "slimfit:src/two.rs"];
     assert_eq!(filed_keys(&answer), keys, "{answer}");
+}
+
+/// Each friction key `doctor` counts, of every tool, in order.
+fn counted_keys(world: &World) -> Vec<String> {
+    let answer = world.doctor(&[]);
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    let mut keys = Vec::new();
+    for tool in answer["tools"].as_array().unwrap() {
+        for key in tool["keys"].as_array().unwrap() {
+            keys.push(key["key"].as_str().unwrap().to_owned());
+        }
+    }
+    keys.sort();
+    keys
+}
+
+/// A world begun now whose checkouts are those the two surveys read:
+/// bizkernel and factorium beside slimfit and agent-xcode, each cloned
+/// under `~/Developments`, their configuration and a source file in each.
+fn surveyed(test: &str) -> World {
+    let world = bare(test);
+    let mut checkouts = Vec::new();
+    for name in ["bizkernel", "factorium"] {
+        let origin = format!("git@github.com:sunfmin/{name}.git");
+        checkouts.push((name, world.repo(&format!("checkouts/{name}"), &origin)));
+        world.repo(&format!("Developments/{name}"), &origin);
+    }
+    for name in ["bizkernel", "factorium", "slimfit", "agent-xcode"] {
+        let clone = world.home().join("Developments").join(name);
+        for file in ["factorium.toml", "truefit.toml", "gate.sh"] {
+            std::fs::write(clone.join(file), "").unwrap();
+        }
+    }
+    // factorium's program is the stand-in, on the PATH already.
+    for (name, path) in &checkouts {
+        world.factorium(&["checkout", "add", name, path.to_str().unwrap()]);
+    }
+    world.program("bizkernel", "#!/bin/sh\n");
+    world
+}
+
+#[test]
+fn replaying_two_surveys_across_the_checkouts_adds_no_friction_to_bizkernel() {
+    let world = surveyed("surveys");
+    // Measuring cut limits: one repo's factorium.toml beside another's, then
+    // factorium's own source, which no survey reads.
+    world.record("survey-cut-limits.jsonl", &date(1));
+    // Finding lightbox's callers: one grep over many repos' gate scripts.
+    world.record("survey-lightbox-callers.jsonl", &date(1));
+    assert_eq!(counted_keys(&world), ["factorium:crates"]);
+}
+
+/// A session `session`, run tomorrow in `/tmp`, that runs each of
+/// `commands` in turn, a minute apart.
+fn runs(world: &World, session: &str, commands: &[&str]) {
+    let mut text = String::new();
+    for (minute, command) in commands.iter().enumerate() {
+        let at = format!("{}T09:{minute:02}:00.000Z", date(1));
+        let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": session, "timestamp": at,
+            "message": { "role": "assistant", "content": [
+                { "type": "tool_use", "id": format!("t{minute}"), "name": "Bash", "input": {
+                    "command": command } } ] } });
+        text.push_str(&format!("{line}\n"));
+    }
+    world.write_record(&format!("{session}.jsonl"), &text);
+}
+
+#[test]
+fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
+    let world = surveyed("survey");
+    let checkout = world.home().join("checkouts/slimfit");
+    let gate = "[gate]\nfast = \"./gate.sh\"\nslow = \"FAST=0 scripts/slow.sh --all && cargo test\"\nfast_limit = 600\n[cut]\nsteps = [\"packaging/release.sh cut\"]\n";
+    std::fs::write(checkout.join("factorium.toml"), gate).unwrap();
+    // The same file of two checkouts, a call each.
+    runs(
+        &world,
+        "same",
+        &[
+            "cat ~/Developments/slimfit/src/keep.rs",
+            "cat ~/Developments/agent-xcode/src/keep.rs",
+        ],
+    );
+    // Two checkouts in one call.
+    runs(
+        &world,
+        "one",
+        &["cd ~/Developments; grep -n keep slimfit/src/a.rs agent-xcode/src/b.rs"],
+    );
+    // One checkout's configuration as data, its gate's scripts among it; its
+    // release script, which no gate names, is a friction.
+    runs(
+        &world,
+        "config",
+        &[
+            "cat ~/Developments/slimfit/factorium.toml ~/Developments/slimfit/gate.sh",
+            "sed -n 1,9p ~/Developments/slimfit/scripts/slow.sh ~/Developments/slimfit/truefit.toml",
+            "cat ~/Developments/slimfit/packaging/release.sh",
+        ],
+    );
+    // One checkout's source, its help read first: a friction, as before.
+    runs(
+        &world,
+        "help",
+        &[
+            "slimfit keep --help",
+            "cat ~/Developments/slimfit/src/next.rs",
+        ],
+    );
+    // A worker of slimfit, in its worktree, reads its own: none, as before.
+    let own = world.worker("slimfit", "Keep less", "Keep less.");
+    reads_in(&world, "own.jsonl", "own", &own, 10, &["src/own.rs"]);
+    let keys = ["slimfit:packaging/release.sh", "slimfit:src/next.rs"];
+    assert_eq!(counted_keys(&world), keys);
+    let answer = next(&world, &[]);
+    // Filed in the order they happened.
+    let filed = ["slimfit:src/next.rs", "slimfit:packaging/release.sh"];
+    assert_eq!(filed_keys(&answer), filed, "{answer}");
+    let helped = world.frictions();
+    let helped = helped
+        .iter()
+        .find(|row| row["file"] == "src/next.rs")
+        .unwrap();
+    assert_eq!(helped["evidence"]["helps"], json!(["slimfit keep --help"]));
 }

@@ -1,0 +1,10 @@
+{
+  "tree": "42f4894539942574de1209f29ab704aebe37c8b3+2a1e0f54a63d53c6",
+  "lines": 68,
+  "serves": "frictionfit#93",
+  "considered": "reusing shell::simple_commands for the [gate] commands' scripts (done); a toml dependency for factorium.toml (not added: a line scan of [gate] suffices); a survey decided in Rust maps beside the friction query (cut)",
+  "reviewer": "codex:01a25ad3-d4a1-7d32-bbd6-053580eabf74:default",
+  "author": "claude-code:a20e9e51-68dd-57c0-859a-af83e952ccc4:opus",
+  "cut": "In crates/frictionfit-service/src/counts.rs, add two NOT EXISTS filters to stored’s existing friction query, each checking the full friction table for another tool on the same record and line or on the same session and file. Delete the extra scan, both maps, the Surveys type, and its lookup in counted. Previously reported reads still qualify as survey evidence.",
+  "answer": "Done: one NOT EXISTS over the whole friction table (same record and line, or same session and file, another tool) in stored's query; the scan, maps, Surveys and its lookup deleted. Added a store step, an index friction_survey on (session, file), so the subquery is no scan per friction; the record-and-line lookup uses the primary key."
+}
