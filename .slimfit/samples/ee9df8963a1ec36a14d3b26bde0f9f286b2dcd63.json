@@ -1,0 +1,29 @@
+{
+  "tip": "ee9df8963a1ec36a14d3b26bde0f9f286b2dcd63",
+  "from": "aa5decc4d560d975a1a0ecdcb830e1621bea61d6",
+  "pool": 29,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:33:28: replace == with != in gate_scripts",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:36:12: delete ! in gate_scripts",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:20:60: replace == with != in is_config",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:20:28: replace || with && in is_config",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:43:63: delete ! in gate_scripts",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

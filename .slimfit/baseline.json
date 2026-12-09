@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3097,
-      "test_lines": 2102,
-      "tests": 58,
+      "prod_lines": 3170,
+      "test_lines": 2252,
+      "tests": 63,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 1998,
+      "covered_lines": 2056,
       "uncovered_lines": 33
     }
   },
@@ -32,12 +32,6 @@
       "test": "frictionfit::binary::a_scan_starts_at_init_and_since_reads_back_by_hand",
       "hash": "f4ea217da29435c0",
       "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, from a friction at the start itself, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks."
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence",
-      "hash": "a25dd3d1d57a7fee",
-      "reason": "It checks what next --all files: a dry run's plan is the run's, each report's title, key lines and evidence, by and tasks, doctor's reports counts. The other only runs doctor and checks the frictions' counts and what a later scan reads: folding the filing in would hide which of the two failed"
     },
     {
       "suite": "rust",
@@ -74,12 +68,6 @@
       "test": "frictionfit::binary::changes_follow_prints_a_write_within_a_second_and_its_reader_ends_it",
       "hash": "a2f0ac9715b25aa5",
       "reason": "It checks --follow: a write printed within a second by a process already running, and its quiet end once its reader closed. The other runs changes --since alone, never a stream"
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::init_with_dry_run_answers_the_write_and_writes_nothing",
-      "hash": "5834ef33582e40e3",
-      "reason": "It checks init's whole answer, dry, written and dry again, and every table of a new store's export; the other checks only which of them append a change"
     },
     {
       "suite": "rust",
@@ -199,8 +187,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 108,
-      "test_seconds": 10.237
+      "uncovered_lines": 102,
+      "test_seconds": 10.818
     }
   }
 }

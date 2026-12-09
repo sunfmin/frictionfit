@@ -1,0 +1,7 @@
+{
+  "tree": "ee9df8963a1ec36a14d3b26bde0f9f286b2dcd63+d1fba762150c532c",
+  "picker": "codex:01a25add-1e1a-7ac3-80a4-8023aea653d6:default",
+  "author": "claude-code:a4560965-a3c6-593e-9e9e-8f1a0e76e9de:opus",
+  "none": "The exact gate-script list, configuration assertions, and CLI checks already catch the listed behavioral mutations that compile.",
+  "added_lines": 74
+}
