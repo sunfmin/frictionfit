@@ -157,6 +157,17 @@
       "reason": "One public function, handle, over the whole effect crate; the scan, what counts, filing, keeping, places and factorium are modules each behind one entry. What is left is init, doctor and export, each read whole in one function, and the clock they share; its commits were those modules moving out"
     }
   ],
+  "kept_spans": [
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "start": 50,
+      "end": 54,
+      "function": "scan",
+      "hash": "1ad4c5d64bd8f55e",
+      "reason": "HOME unset is a finding of the real process environment: scan is reached only through doctor or next, each asking the factorium program for the host first, so only a test that spawns processes reaches it; no fast test can assert the finding"
+    }
+  ],
   "kept_mutants": [
     {
       "suite": "rust",
