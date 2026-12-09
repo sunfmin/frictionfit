@@ -137,6 +137,12 @@
       "seconds": 0.741,
       "suite_seconds": 10.828,
       "reason": "Its time is the real binary: each write run, run again or run dry, and the changes read after it, which is what it checks"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_another_s_does",
+      "hash": "40e82bbab4ffc657",
+      "reason": "It checks a rule the other does not: a worker's reads below its removed worktree, and its session's reads elsewhere, make no friction of its own tool, and a path that only begins as the worktree's does. The other checks the files a worker's issue names; no assertion maps, and folding both into one world would put the two rules into one counted list and one filed list, hiding which failed"
     }
   ],
   "kept_files": [
