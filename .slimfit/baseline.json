@@ -166,6 +166,15 @@
       "function": "scan",
       "hash": "1ad4c5d64bd8f55e",
       "reason": "HOME unset is a finding of the real process environment: scan is reached only through doctor or next, each asking the factorium program for the host first, so only a test that spawns processes reaches it; no fast test can assert the finding"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "start": 61,
+      "end": 65,
+      "function": "scan",
+      "hash": "1545327e84aae558",
+      "reason": "No session records under the home is a finding of the real host: scan reaches it only once factorium has listed a tool, and doctor and next ask the factorium program for the host first, so only a test that spawns processes reaches it; no fast test can assert the finding"
     }
   ],
   "kept_mutants": [
