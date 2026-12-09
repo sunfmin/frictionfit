@@ -135,12 +135,16 @@ fn a_comment_reads_nothing_up_to_its_line_s_end_and_a_hash_in_a_word_begins_none
     assert_eq!(reads(line, "/w", "/h").local, read);
 }
 
-#[test]
-fn a_backquoted_substitution_runs_first_and_stays_written_in_its_word() {
-    let simple = |words: &[&str]| Simple {
+/// A simple command of `words`, its output shown.
+fn simple(words: &[&str]) -> Simple {
+    Simple {
         words: words.iter().map(|word| word.to_string()).collect(),
         discarded: false,
-    };
+    }
+}
+
+#[test]
+fn a_backquoted_substitution_runs_first_and_stays_written_in_its_word() {
     assert_eq!(
         simple_commands("echo \"x `cat a.rs` y\" `ls b`"),
         [
@@ -148,6 +152,20 @@ fn a_backquoted_substitution_runs_first_and_stays_written_in_its_word() {
             simple(&["ls", "b"]),
             simple(&["echo", "x `cat a.rs` y", "`ls b`"]),
         ]
+    );
+}
+
+#[test]
+fn a_here_string_is_no_word_and_a_tab_stripped_here_document_ends_at_its_indented_delimiter() {
+    let line = "cat <<< a.rs b.rs\nls c";
+    assert_eq!(
+        simple_commands(line),
+        [simple(&["cat", "b.rs"]), simple(&["ls", "c"])]
+    );
+    let line = "cat <<-EOF\n\tcat b.rs\n\tEOF\nls c";
+    assert_eq!(
+        simple_commands(line),
+        [simple(&["cat"]), simple(&["ls", "c"])]
     );
 }
 
