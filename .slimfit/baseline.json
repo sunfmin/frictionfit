@@ -188,6 +188,14 @@
       "commits_90d": 14,
       "commits_total": 14,
       "reason": "One public function, handle, over the whole effect crate; the scan, what counts, filing, keeping, places and factorium are modules each behind one entry. What is left is init, doctor and export, each read whole in one function, and the clock they share; its commits were those modules moving out"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/factorium.rs",
+      "prod_lines": 224,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "Deep enough: it is the one home of every call to factorium, the seam the stand-in plugs into; Host hides the three calls, real paths and worktree lookup behind worker() and is_watch(). Its churn is factorium's answers being read for each new rule (workers, watch, control center), each landing here where it belongs"
     }
   ],
   "kept_spans": [
