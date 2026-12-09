@@ -505,7 +505,7 @@ fn init_with_dry_run_answers_the_write_and_writes_nothing() {
     );
     // `db export` answers the store migrated, each of its tables.
     let (export, code) = world.run(&["db", "export"]);
-    assert_eq!((export["version"].clone(), code), (json!(3), 0), "{export}");
+    assert_eq!((export["version"].clone(), code), (json!(4), 0), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran",
     ] {
@@ -1218,7 +1218,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     let world = desks("before");
     assert_eq!(counted(&world).len(), 3);
     // The store as the version before kept it.
-    let back = "DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let back = "DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)

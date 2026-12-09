@@ -46,7 +46,6 @@ pub(crate) fn counted(
     let Stored {
         mut kept,
         ran,
-        surveys,
         cursor,
     } = stored(store, host, which)?;
     // The workers each session was: those in whose worktree it ran; and the
@@ -84,46 +83,40 @@ pub(crate) fn counted(
         })
         .collect();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
-    kept.retain(
-        |Kept {
-             record,
-             line,
-             friction,
-         }| {
-            let (tool, file) = (&friction.tool, &friction.file);
-            if ignores.get(tool).is_none_or(|files| files.contains(file)) {
+    kept.retain(|Kept { friction, .. }| {
+        let (tool, file) = (&friction.tool, &friction.file);
+        if ignores.get(tool).is_none_or(|files| files.contains(file)) {
+            return false;
+        }
+        // A checkout's configuration, read as data (ADR 0006).
+        let gates = gates
+            .get(tool.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        if is_config(file, gates) {
+            return false;
+        }
+        // The watch repairs every checkout, and uses only factorium.
+        if tool != PROGRAM && watch.contains(friction.session.as_str()) {
+            return false;
+        }
+        let mut workers = workers.get(friction.session.as_str()).into_iter().flatten();
+        // Not one of them was on the tool, or sent by its issue to what it read.
+        workers.all(|worker| {
+            if worker.checkout == *tool {
                 return false;
             }
-            // A survey: its configuration, or a read of several checkouts alike.
-            let gates = gates
-                .get(tool.as_str())
-                .map(Vec::as_slice)
-                .unwrap_or_default();
-            if is_config(file, gates) || surveys.surveyed(record, *line, friction) {
-                return false;
-            }
-            // The watch repairs every checkout, and uses only factorium.
-            if tool != PROGRAM && watch.contains(friction.session.as_str()) {
-                return false;
-            }
-            let mut workers = workers.get(friction.session.as_str()).into_iter().flatten();
-            // Not one of them was on the tool, or sent by its issue to what it read.
-            workers.all(|worker| {
-                if worker.checkout == *tool {
-                    return false;
-                }
-                let issue = issues.entry((&worker.checkout, worker.number));
-                let issue = issue.or_insert_with(|| {
-                    let issue = worker.issue();
-                    issue.map_err(|why| findings.push(finding(why))).ok()
-                });
-                issue.as_ref().is_some_and(|issue| {
-                    let looks = || issue.bumps(tool) && is_dir(&host.clones[tool].join(file));
-                    !issue.names(tool, file) && !looks()
-                })
+            let issue = issues.entry((&worker.checkout, worker.number));
+            let issue = issue.or_insert_with(|| {
+                let issue = worker.issue();
+                issue.map_err(|why| findings.push(finding(why))).ok()
+            });
+            issue.as_ref().is_some_and(|issue| {
+                let looks = || issue.bumps(tool) && is_dir(&host.clones[tool].join(file));
+                !issue.names(tool, file) && !looks()
             })
-        },
-    );
+        })
+    });
     Ok((kept, cursor))
 }
 
@@ -136,12 +129,12 @@ pub(crate) fn by_tool(kept: &[Kept]) -> impl Iterator<Item = (&str, &[Kept])> {
 /// What the store holds that `counted` decides by, read in one transaction.
 struct Stored {
     /// The frictions asked for, but those of a session that ran in the
-    /// tool's own repository or in the control center.
+    /// tool's own repository or in the control center, and those of a survey
+    /// of several checkouts: the same file of another tool in its session, or
+    /// another tool in its call, read or reported (ADR 0006).
     kept: Vec<Kept>,
     /// Each session and a directory it ran in.
     ran: Vec<(String, String)>,
-    /// The checkouts each record line and each session's file were read in.
-    surveys: Surveys,
     /// The cursor of the store's changes, read first: `changes --since` it
     /// answers every write after what was read, once.
     cursor: String,
@@ -159,34 +152,14 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
         .map_err(failed)?
         .collect::<Result<_, _>>()
         .map_err(failed)?;
-    // Every friction kept, those already reported or left out too: a survey
-    // is one whichever of its reads counts.
-    let mut surveys = Surveys::default();
-    let mut statement = connection
-        .prepare("SELECT record, line, tool, file, session FROM friction")
-        .map_err(failed)?;
-    let mut rows = statement.query([]).map_err(failed)?;
-    while let Some(row) = rows.next().map_err(failed)? {
-        let get = |i| row.get::<_, String>(i).map_err(failed);
-        let (record, line) = (get(0)?, row.get(1).map_err(failed)?);
-        let (tool, file, session) = (get(2)?, get(3)?, get(4)?);
-        surveys
-            .calls
-            .entry((record, line))
-            .or_default()
-            .insert(tool.clone());
-        surveys
-            .files
-            .entry((session, file))
-            .or_default()
-            .insert(tool);
-    }
-    drop(rows);
     let mut statement = connection
         .prepare(
             "SELECT record, line, tool, file, session, at, evidence FROM friction f \
              WHERE NOT EXISTS (SELECT 1 FROM working w \
                WHERE w.session = f.session AND w.tool = f.tool) \
+             AND NOT EXISTS (SELECT 1 FROM friction g WHERE g.tool <> f.tool \
+               AND (g.session = f.session AND g.file = f.file \
+                 OR g.record = f.record AND g.line = f.line)) \
              AND NOT EXISTS (SELECT 1 FROM ran r \
                WHERE r.session = f.session AND substr(r.dir || '/', 1, length(?1)) = ?1) \
              AND CASE WHEN ?2 IS NOT NULL THEN at >= ?2 \
@@ -218,30 +191,5 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
         })
         .map_err(failed)?;
     let kept = rows.collect::<Result<_, _>>().map_err(failed)?;
-    Ok(Stored {
-        kept,
-        ran,
-        surveys,
-        cursor,
-    })
-}
-
-/// Which checkouts the frictions kept read, by record line (one tool call)
-/// and by session and file.
-#[derive(Default)]
-struct Surveys {
-    calls: BTreeMap<(String, i64), BTreeSet<String>>,
-    files: BTreeMap<(String, String), BTreeSet<String>>,
-}
-
-impl Surveys {
-    /// Whether `friction`, kept by line `line` of `record`, is of a survey:
-    /// its call read another checkout too, or its session read the same
-    /// file of another.
-    fn surveyed(&self, record: &str, line: i64, friction: &Friction) -> bool {
-        let several = |tools: Option<&BTreeSet<String>>| tools.is_some_and(|tools| tools.len() > 1);
-        let call = (record.to_owned(), line);
-        let file = (friction.session.clone(), friction.file.clone());
-        several(self.calls.get(&call)) || several(self.files.get(&file))
-    }
+    Ok(Stored { kept, ran, cursor })
 }
