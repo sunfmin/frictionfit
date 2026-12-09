@@ -657,6 +657,8 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
             "{issue}"
         );
         assert!(body.contains("## What to do"), "{body}");
+        // A frictionfit rule missed: its worker checks before changing the tool.
+        assert!(body.contains("`frictionfit help report`"), "{body}");
     }
     let runtime_body = agent_xcode[0]["body"].as_str().unwrap();
     assert!(
