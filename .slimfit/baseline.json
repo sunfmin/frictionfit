@@ -161,6 +161,15 @@
       "seconds": 0.591,
       "suite_seconds": 11.635,
       "reason": "Its time is the real processes it checks: the frictionfit binary run for each doctor and next, the real git it asks of each checkout, and the stand-in factorium (sh and jq) each answers through. Measured for the bump test: 4 binary runs and 29 stand-in calls; the setup already writes repositories as files (dea0d17), what is left is the binary's own calls"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is",
+      "kind": "slow-test",
+      "hash": "91e43e06ffe035bb",
+      "seconds": 0.609,
+      "suite_seconds": 11.635,
+      "reason": "Its time is the real processes it checks: the frictionfit binary run for each doctor and next, the real git it asks of each checkout, and the stand-in factorium (sh and jq) each answers through. Measured for the bump test: 4 binary runs and 29 stand-in calls; the setup already writes repositories as files (dea0d17), what is left is the binary's own calls"
     }
   ],
   "kept_files": [
