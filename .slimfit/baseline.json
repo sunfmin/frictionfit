@@ -196,6 +196,14 @@
       "commits_90d": 10,
       "commits_total": 10,
       "reason": "Deep enough: it is the one home of every call to factorium, the seam the stand-in plugs into; Host hides the three calls, real paths and worktree lookup behind worker() and is_watch(). Its churn is factorium's answers being read for each new rule (workers, watch, control center), each landing here where it belongs"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit/src/lib.rs",
+      "prod_lines": 179,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "Deep enough: the binary's clap definition and its help, the manual's one home, carried to handle in-process as agent-cli's skeleton lays it out; most of its lines and churn are the help's rules, each added with the rule it states"
     }
   ],
   "kept_spans": [
