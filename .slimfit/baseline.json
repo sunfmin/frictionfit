@@ -204,6 +204,14 @@
       "commits_90d": 14,
       "commits_total": 14,
       "reason": "Deep enough: the binary's clap definition and its help, the manual's one home, carried to handle in-process as agent-cli's skeleton lays it out; most of its lines and churn are the help's rules, each added with the rule it states"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/next.rs",
+      "prod_lines": 133,
+      "commits_90d": 13,
+      "commits_total": 13,
+      "reason": "Deep enough: next --all is its one entry; it scans, asks the core what to do (report::act, body, comment) and does it, keeping what it filed in one transaction; its churn is the filing rules changing in the core and factorium modules it calls, not its own interface"
     }
   ],
   "kept_spans": [
