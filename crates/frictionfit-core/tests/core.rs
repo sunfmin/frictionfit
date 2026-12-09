@@ -179,6 +179,16 @@ fn a_backslash_keeps_the_next_character_in_its_word_and_joins_a_line_to_the_next
 }
 
 #[test]
+fn an_ampersand_redirect_throws_both_outputs_away_and_a_lone_ampersand_ends_the_command() {
+    let discarded = Simple {
+        discarded: true,
+        ..simple(&["t", "help", "x"])
+    };
+    let line = "t help x &>/dev/null & cat a.rs";
+    assert_eq!(simple_commands(line), [discarded, simple(&["cat", "a.rs"])]);
+}
+
+#[test]
 fn a_part_the_shell_expands_is_cut_off() {
     let line = "for f in a b; do gh api \"repos/o/r/contents/src/$f?ref=x\"; cat lib/*.rs; done";
     let read = reads(line, "/w", "/h");
