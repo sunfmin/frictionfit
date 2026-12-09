@@ -143,6 +143,15 @@
       "test": "frictionfit::binary::a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_another_s_does",
       "hash": "40e82bbab4ffc657",
       "reason": "It checks a rule the other does not: a worker's reads below its removed worktree, and its session's reads elsewhere, make no friction of its own tool, and a path that only begins as the worktree's does. The other checks the files a worker's issue names; no assertion maps, and folding both into one world would put the two rules into one counted list and one filed list, hiding which failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction",
+      "kind": "slow-test",
+      "hash": "b06fd26cc2c1d3b0",
+      "seconds": 0.658,
+      "suite_seconds": 11.635,
+      "reason": "Its time is the real processes it checks: the frictionfit binary run for each doctor and next, the real git it asks of each checkout, and the stand-in factorium (sh and jq) each answers through. Measured for the bump test: 4 binary runs and 29 stand-in calls; the setup already writes repositories as files (dea0d17), what is left is the binary's own calls"
     }
   ],
   "kept_files": [
