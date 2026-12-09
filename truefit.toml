@@ -184,7 +184,7 @@ version = ["factorium", "--version"]
 # one would (a checkout not on the list: the case's `issue add nope`; a
 # setting there is not: `settings nope`), so no fault needs selecting. A filing whose keeping then fails is filed
 # once still: the next run reads its report from the issues and comments.
-no_faults = { why = "frictionfit tells only a refusal apart, which the stand-in answers where factorium does (the cases' issue add on a checkout not on the list and settings of a name there is not); no call needs a selected fault", sha256 = "5784b2f00da8c31c7488af0b428ffb0a44ae6a3dd183374fe1ced52fa29ad6de" }
+no_faults = { why = "frictionfit tells only a refusal apart, which the stand-in answers where factorium does (the cases' issue add on a checkout not on the list and settings of a name there is not); no call needs a selected fault", sha256 = "9276fd0c8bb1cdbd939097c696f6a63fed8eb33fe4d75e68308505ae6498e1a2" }
 
 [[standin.case]]
 name = "a-report-filed-commented-closed"
