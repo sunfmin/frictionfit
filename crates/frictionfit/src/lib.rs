@@ -15,6 +15,8 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind}
 
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::{Answer, Refusal, Request};
+
+agent_help::binary!(frictionfit_core::BINARY);
 #[cfg(feature = "local")]
 use frictionfit_service as service;
 
@@ -142,9 +144,31 @@ enum DbCommand {
     Export,
 }
 
-/// The manual: every command, and the refusal codes.
+// The topic `report`: what a worker handed a friction report needs to
+// check it, which session records showed agents reading the source for.
+#[derive(agent_help::Topic)]
+#[topic(name = "report")]
+/// How a worker handed a friction report checks whether its frictions count, and what it does with one that should not.
+///
+/// ## Where a session ran
+///
+/// Each line of a Claude Code session record names the directory the session was in at that line, its `cwd`. A shell `cd` moves it into a directory the session may work in; one that leaves them, Claude Code moves back. A factorium worker starts in its role directory (`~/.local/share/factorium/role/issues/<checkout>-<n>-<attempt>`, which is also the name of its records' folder under `~/.claude/projects`), in no repository, and is in its worktree on each line whose `cwd` is there. A session ran in every directory any of its lines names, its subagents with it: one line in the tool's repository or worktree makes all of the session's reads of that tool none, those before that line too.
+///
+/// ## Checking one friction
+///
+/// `frictionfit db export` holds what the scan kept: the table `friction` each read (its `session`, `record` and `line`), `ran` each directory each session ran in, and `working` each session and the tool whose repository git answered it ran in. `working` is written when the scan reads the line, so a worker whose worktree was removed before the scan is missing from it: whether its reads count is decided on each count, from `ran` and the worktrees `factorium workers --all` names, as are the control center, the watch, ignored files, a bump's directories and the files a worker's issue names. A row of `friction` is no proof that it counts: `frictionfit doctor` answers the keys that count now, by tool, so a key it no longer answers was dropped by a rule added since the report was filed. How the tool's earlier reports were closed, and why: `factorium issue list <tool> --closed`, those titled `friction report <tool>`, and `factorium issue show <tool> <n>` of each, its `reason` and comments.
+///
+/// ## What to do with the report
+///
+/// - The agents hunted a fact of how to use the tool: put it into the tool's help, as the report says, and land it.
+/// - A friction is a read no help could spare (the agent was working on the tool, repairing it, or following its issue), and no rule of `frictionfit --help` leaves it out, or one should have and did not: that is frictionfit's to fix. File it on frictionfit's checkout with the session, the record and the line, and the directories `ran` holds for it.
+/// - Nothing is left for the tool's help: change nothing in the tool, and close the report with `factorium worker done --no-landing "<why each session needed no help>"`.
+struct Report;
+
+/// The manual: every command, the topics, and the refusal codes.
 fn help() -> Help {
     Help::new(Cli::command())
+        .topic::<Report>()
         .table::<Refusal>("refusal")
         .table::<agent_cli_runtime::Refusal>("runtime_refusal")
 }
@@ -286,6 +310,26 @@ mod tests {
             super::Printed::Answer(answer) => (super::json(&answer), answer.exit_code().get()),
             super::Printed::Done(code) => (String::new(), code),
         }
+    }
+
+    /// A report's worker learns from help, not the source, how to check
+    /// whether a friction counts, and what to do with one that should not.
+    #[test]
+    fn help_report_says_how_to_check_a_friction() {
+        let (report, code) = printed(&["help", "report"]);
+        assert_eq!(code, 0, "{report}");
+        let facts = [
+            "`cwd`",
+            "`ran`",
+            "`working`",
+            "factorium workers --all",
+            "frictionfit doctor",
+            "--no-landing",
+        ];
+        for fact in facts {
+            assert!(report.contains(fact), "{fact}: {report}");
+        }
+        assert!(printed(&["--help"]).0.contains("frictionfit help report"));
     }
 
     #[test]

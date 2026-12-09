@@ -125,7 +125,7 @@ pub fn body(tool: &str, frictions: &[&Friction], before: Option<u64>) -> String 
         ));
     }
     body.push_str(&format!(
-        "\n## What to do\n\nFrom the evidence below, find what the agents were looking for, and put it into `{tool}`'s help (`{tool} --help`, `{tool} help <topic>`): you decide which topic. One session reading several files is most often hunting one fact: its calls, in order, and what it wrote say which. Then close this issue. While it is open, `{tool}`'s new frictions are added to it as comments. Reading the source stays allowed; the help should make it unneeded.\n\n## Evidence\n"
+        "\n## What to do\n\nFrom the evidence below, find what the agents were looking for, and put it into `{tool}`'s help (`{tool} --help`, `{tool} help <topic>`): you decide which topic. One session reading several files is most often hunting one fact: its calls, in order, and what it wrote say which. Then close this issue. While it is open, `{tool}`'s new frictions are added to it as comments. Reading the source stays allowed; the help should make it unneeded. A friction that no help could spare (the agent was working on the tool, or following its issue) is frictionfit's to fix, not the tool's: `frictionfit help report` says how to check one.\n\n## Evidence\n"
     ));
     body.push_str(&evidence(frictions));
     body.push_str(&key_lines(tool, &files));
