@@ -15,6 +15,7 @@ pub mod origin;
 pub mod record;
 pub mod report;
 pub mod shell;
+pub mod survey;
 
 use agent_cli_runtime::Undo;
 use agent_cli_runtime::changes::{self, ChangesCommand};

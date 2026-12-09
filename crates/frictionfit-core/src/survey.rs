@@ -1,0 +1,100 @@
+//! A survey: a session reading many checkouts alike, or a checkout's
+//! configuration as data. No help of the tool read could spare it, so it is
+//! no friction (ADR 0006).
+
+use crate::shell::simple_commands;
+
+/// The files of a checkout that say how factorium and its fits run it,
+/// read as data, never to learn the tool: where those facts live.
+pub const CONFIG: [&str; 5] = [
+    "factorium.toml",
+    "truefit.toml",
+    "slimfit.toml",
+    "docfit.toml",
+    "gate.sh",
+];
+
+/// Whether `file`, of a checkout whose gate runs the scripts `gates`, is
+/// its configuration.
+pub fn is_config(file: &str, gates: &[String]) -> bool {
+    CONFIG.contains(&file) || gates.iter().any(|gate| gate == file)
+}
+
+/// The scripts the commands of `[gate]` in the `factorium.toml` `text`
+/// run, as paths in the repository: each command's program written as a
+/// path (`./gate.sh`, `scripts/slow.sh`), or the script a shell is given
+/// (`bash gate.sh`).
+pub fn gate_scripts(text: &str) -> Vec<String> {
+    let mut scripts = Vec::new();
+    let mut in_gate = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_gate = line == "[gate]";
+            continue;
+        }
+        if !in_gate {
+            continue;
+        }
+        let Some(command) = quoted(line) else {
+            continue;
+        };
+        for simple in simple_commands(command) {
+            let mut words = simple.words.iter().filter(|word| !word.contains('='));
+            let script = match words.next().map(String::as_str) {
+                Some("sh" | "bash" | "zsh") => words.next().map(String::as_str),
+                program => program.filter(|program| program.contains('/')),
+            };
+            if let Some(script) = script.map(|script| script.trim_start_matches("./"))
+                && !script.is_empty()
+                && !scripts.iter().any(|known| known == script)
+            {
+                scripts.push(script.to_owned());
+            }
+        }
+    }
+    scripts
+}
+
+/// The string `key = "value"` assigns, between its first quote and its
+/// last.
+fn quoted(line: &str) -> Option<&str> {
+    let (_, value) = line.split_once('=')?;
+    let value = value.trim();
+    let quote = value.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    value.strip_prefix(quote)?.strip_suffix(quote)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gate_scripts_are_the_programs_of_gate_s_commands_written_as_paths() {
+        let text = "[gate]\nfast = \"./gate.sh\"\nslow = 'FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh'\nfast_limit = 600\n[cut]\nsteps = [\"packaging/release.sh cut\"]\n";
+        assert_eq!(
+            gate_scripts(text),
+            ["gate.sh", "scripts/slow.sh", "ci/run.sh"]
+        );
+        assert_eq!(
+            gate_scripts("[idle]\ntasks = \"./gate.sh\"\n"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn configuration_is_the_fits_files_and_the_gate_s_scripts() {
+        let gates = vec![String::from("scripts/slow.sh")];
+        for file in [
+            "factorium.toml",
+            "docfit.toml",
+            "gate.sh",
+            "scripts/slow.sh",
+        ] {
+            assert!(is_config(file, &gates), "{file}");
+        }
+        for file in ["src/gate.sh", "packaging/release.sh", "README.md"] {
+            assert!(!is_config(file, &gates), "{file}");
+        }
+    }
+}
