@@ -3,7 +3,7 @@
 //! far each record was read. `scan` is its one entry; `doctor` and
 //! `next --all` each begin with it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -67,7 +67,7 @@ pub(crate) fn scan(
     let mut files = Vec::new();
     jsonl(&records, &mut files);
     files.sort();
-    let mut places = Places::new(&home, &host.clones, findings);
+    let mut places = Places::new(&home, host, findings);
     let home = home.to_string_lossy().into_owned();
     for file in files {
         scan_record(
@@ -96,8 +96,9 @@ struct Scan<'a> {
 
 /// Scans one session record: its lines past those already read (every
 /// line, with `rescan`) give frictions, each found from the start on; the
-/// lines before them only tell the session's help commands and text, and
-/// where it ran, for which alone a record read before that was kept is read
+/// lines before them only tell the session's help commands and text, where
+/// it ran and what it read, which a later read's survey pairs with (ADR
+/// 0006); for where it ran alone a record read before that was kept is read
 /// again, once. What it keeps, and how far it read, is one transaction a
 /// record; how far it read appends no change.
 fn scan_record(
@@ -168,32 +169,40 @@ fn scan_record(
             continue;
         };
         ran.insert((entry.session.clone(), entry.cwd.clone()));
+        // Placed, read before or not: what the session read of the tools it
+        // works on and of others decides which of its later reads a survey
+        // pairs.
+        let taken = session.take(index, &entry, &places.of(&entry.paths()), scan.checkouts);
         if index < from {
-            session.take(&entry, &BTreeMap::new(), scan.checkouts);
             continue;
         }
-        let taken = session.take(&entry, &places.of(&entry.paths()), scan.checkouts);
         for tool in taken.working {
             let session = entry.session.clone();
             keeping.working(&Working { session, tool })?;
         }
-        if entry.at.as_str() < scan.start {
-            continue;
-        }
         // A line of frictions that read several checkouts: a survey.
-        if !taken.frictions.is_empty() && taken.read.len() > 1 {
+        if !taken.frictions.is_empty() && taken.read.len() > 1 && entry.at.as_str() >= scan.start {
             for checkout in taken.read {
+                let record = record.clone();
                 keeping.surveyed(&Surveyed {
-                    record: record.clone(),
+                    record,
                     line: index,
                     checkout,
                 })?;
             }
         }
-        for friction in taken.frictions {
+        let frictions = taken
+            .frictions
+            .into_iter()
+            .map(|friction| (index, friction));
+        for (line, friction) in frictions.chain(taken.own) {
+            if friction.at.as_str() < scan.start {
+                continue;
+            }
+            let record = record.clone();
             keeping.found(&Found {
-                record: record.clone(),
-                line: index,
+                record,
+                line,
                 friction,
             })?;
         }

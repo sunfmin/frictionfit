@@ -1636,10 +1636,16 @@ fn replaying_two_surveys_across_the_checkouts_adds_no_friction_to_bizkernel() {
 /// A session `session`, run tomorrow in `/tmp`, that runs each of
 /// `commands` in turn, a minute apart.
 fn runs(world: &World, session: &str, commands: &[&str]) {
+    let commands: Vec<_> = commands.iter().map(|command| ("/tmp", *command)).collect();
+    runs_in(world, session, &commands);
+}
+
+/// As `runs`, each command run in the directory beside it.
+fn runs_in(world: &World, session: &str, commands: &[(&str, &str)]) {
     let mut text = String::new();
-    for (minute, command) in commands.iter().enumerate() {
+    for (minute, (cwd, command)) in commands.iter().enumerate() {
         let at = format!("{}T09:{minute:02}:00.000Z", date(1));
-        let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": session, "timestamp": at,
+        let line = json!({ "type": "assistant", "cwd": cwd, "sessionId": session, "timestamp": at,
             "message": { "role": "assistant", "content": [
                 { "type": "tool_use", "id": format!("t{minute}"), "name": "Bash", "input": {
                     "command": command } } ] } });
@@ -1763,4 +1769,42 @@ fn a_script_the_gate_s_script_runs_is_configuration_and_one_no_gate_runs_counts(
         &["cat ~/Developments/factorium/models/heavy.sh"],
     );
     assert_eq!(counted_keys(&world), ["factorium:models/heavy.sh"]);
+}
+
+#[test]
+fn a_worker_reading_another_tool_s_file_beside_its_own_is_surveying_not_learning_it() {
+    // A worker of agent-xcode, its worktree removed since, reads slimfit's
+    // code as a pattern for its own, as a stablehand worker read slimfit's
+    // help topics to add one.
+    let world = surveyed("pattern");
+    let worktree = world.worker("agent-xcode", "Add a topic", "Add a help topic.");
+    let (own, role) = (worktree.to_str().unwrap(), "/tmp/role");
+    let slimfit = world.home().join("Developments/slimfit");
+    let slimfit = slimfit.to_str().unwrap();
+    let both = format!("cd {slimfit}; cat src/topic.rs; cd {own}; cat src/lib.rs");
+    runs_in(
+        &world,
+        "pattern",
+        &[
+            // slimfit's src/cli.rs, from the role's directory, then its own
+            // src/cli.rs, by a relative path, from its worktree.
+            (role, &format!("sed -n 525,572p {slimfit}/src/cli.rs")),
+            (role, &format!("head -5 {slimfit}/src/help/costs.md")),
+            (own, "grep -n Topic src/cli.rs"),
+            // Its own and slimfit's in one call.
+            (role, &both),
+        ],
+    );
+    // No rule spares a file of slimfit's alone.
+    assert_eq!(counted_keys(&world), ["slimfit:src/help/costs.md"]);
+    // Its own file read first, slimfit's in a later scan.
+    let read = format!("cat {slimfit}/src/help/build.md");
+    runs_in(&world, "later", &[(own, "cat src/help/build.md")]);
+    assert_eq!(counted_keys(&world), ["slimfit:src/help/costs.md"]);
+    runs_in(
+        &world,
+        "later",
+        &[(own, "cat src/help/build.md"), (role, &read)],
+    );
+    assert_eq!(counted_keys(&world), ["slimfit:src/help/costs.md"]);
 }
