@@ -182,9 +182,8 @@ pub struct Session {
     working: Vec<String>,
     /// The files it read of a tool it does not work on.
     others: BTreeSet<String>,
-    /// Its reads of a tool it works on, each by the record line it was on:
-    /// those a survey pairs, kept; those it may yet pair, waiting.
-    paired: BTreeSet<(String, String)>,
+    /// Its reads of a tool it works on that a survey may yet pair, each by
+    /// the record line it was on.
     waiting: Vec<(i64, Friction)>,
 }
 
@@ -285,15 +284,11 @@ impl Session {
             } else {
                 // Its own reads of the file, waiting, are paired now.
                 if self.others.insert(friction.file.clone()) {
-                    let waiting = std::mem::take(&mut self.waiting);
-                    for (read, own) in waiting {
-                        if own.file == friction.file {
-                            self.paired.insert((own.tool.clone(), own.file.clone()));
-                            taken.own.push((read, own));
-                        } else {
-                            self.waiting.push((read, own));
-                        }
-                    }
+                    let waiting = std::mem::take(&mut self.waiting).into_iter();
+                    let (paired, waiting): (Vec<_>, _) =
+                        waiting.partition(|(_, own)| own.file == friction.file);
+                    self.waiting = waiting;
+                    taken.own.extend(paired);
                 }
                 taken.frictions.push(friction);
             }
@@ -304,13 +299,10 @@ impl Session {
     /// once a survey pairs it, by a read of the same file of another tool or
     /// one in the same call (`with_others`); else it waits for one.
     fn own(&mut self, line: i64, own: Friction, with_others: bool, taken: &mut Taken) {
-        let key = (own.tool.clone(), own.file.clone());
-        if with_others || (self.others.contains(&own.file) && self.paired.insert(key.clone())) {
+        let waits = |(_, read): &(i64, Friction)| read.tool == own.tool && read.file == own.file;
+        if with_others || self.others.contains(&own.file) {
             taken.own.push((line, own));
-        } else if !self.paired.contains(&key)
-            && !(self.waiting.iter())
-                .any(|(_, read)| read.tool == own.tool && read.file == own.file)
-        {
+        } else if !self.waiting.iter().any(waits) {
             self.waiting.push((line, own));
         }
     }
