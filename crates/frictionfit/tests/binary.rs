@@ -495,33 +495,6 @@ fn doctor_before_init_names_init_as_its_fix() {
 }
 
 #[test]
-fn init_with_dry_run_answers_the_write_and_writes_nothing() {
-    let world = World::new("init");
-    let (dry, code) = world.run(&["init", "--dry-run"]);
-    assert_eq!(
-        (dry["changed"].clone(), dry["undo"].clone(), code),
-        (json!(true), Value::Null, 0),
-        "{dry}"
-    );
-    // `db export` answers the store migrated, each of its tables.
-    let (export, code) = world.run(&["db", "export"]);
-    assert_eq!((export["version"].clone(), code), (json!(5), 0), "{export}");
-    for table in [
-        "started", "scanned", "friction", "working", "reported", "ran", "surveyed",
-    ] {
-        assert!(export["tables"][table].is_array(), "{export}");
-    }
-    assert_eq!(export["tables"]["started"], json!([]), "a dry run wrote");
-    let (written, _) = world.run(&["init"]);
-    assert_eq!(written["changed"], true);
-    let (again, _) = world.run(&["init", "--dry-run"]);
-    assert_eq!(
-        again,
-        json!({ "started": written["started"], "changed": false })
-    );
-}
-
-#[test]
 fn a_since_that_is_no_date_is_refused_with_its_fix_and_exits_2() {
     let world = World::new("badsince");
     let (answer, code) = world.run(&["doctor", "--since", "yesterday"]);
@@ -917,12 +890,32 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     let (export, code) = world.run(&["db", "export"]);
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
+    // `db export` answers the store migrated, each of its tables.
+    assert_eq!(export["version"], json!(5), "{export}");
+    for table in [
+        "started", "scanned", "friction", "working", "reported", "ran", "surveyed",
+    ] {
+        assert!(export["tables"][table].is_array(), "{export}");
+    }
     // A dry run, a write and a write that changed nothing: only the write
-    // appends a change.
-    world.run(&["init", "--dry-run"]);
+    // appends a change. The dry run answers the write and writes nothing.
+    let (dry, code) = world.run(&["init", "--dry-run"]);
+    assert_eq!(
+        (dry["changed"].clone(), dry["undo"].clone(), code),
+        (json!(true), Value::Null, 0),
+        "{dry}"
+    );
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(export["tables"]["started"], json!([]), "a dry run wrote");
     let (started, _) = world.run(&["init"]);
+    assert_eq!(started["changed"], true, "{started}");
     let (again, _) = world.run(&["init"]);
     assert_eq!(again["changed"], false, "{again}");
+    let (dry_again, _) = world.run(&["init", "--dry-run"]);
+    assert_eq!(
+        dry_again,
+        json!({ "started": started["started"], "changed": false })
+    );
     let (after_init, cursor) = changes(&world, before);
     assert_eq!(
         after_init,

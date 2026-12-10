@@ -90,24 +90,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_short_text_is_kept_whole() {
-        let excerpt = Excerpt::of("read src/keep.rs");
-        assert_eq!(excerpt.text(), "read src/keep.rs");
-        assert_eq!(excerpt.chars(), 16);
-    }
-
-    #[test]
     fn a_text_of_the_limit_is_kept_whole() {
         let text = "a".repeat(EXCERPT_CHARS);
         assert_eq!(Excerpt::of(&text).text(), text);
     }
 
     #[test]
-    fn it_cuts_at_a_character_not_a_byte() {
-        let text = "读".repeat(EXCERPT_CHARS + 5);
-        let excerpt = Excerpt::of(&text);
-        assert_eq!(excerpt.chars(), EXCERPT_CHARS);
-        assert_eq!(excerpt.text().chars().count(), EXCERPT_CHARS);
-        assert_eq!(excerpt.text(), "读".repeat(EXCERPT_CHARS));
+    fn it_keeps_a_short_text_whole_and_cuts_a_long_one_at_a_character_not_a_byte() {
+        let long = "读".repeat(EXCERPT_CHARS + 5);
+        let cut = "读".repeat(EXCERPT_CHARS);
+        let cases = [
+            ("short", "read src/keep.rs", "read src/keep.rs", 16),
+            ("long", long.as_str(), cut.as_str(), EXCERPT_CHARS),
+        ];
+        for (case, text, kept, chars) in cases {
+            let excerpt = Excerpt::of(text);
+            assert_eq!(excerpt.chars(), chars, "{case}");
+            assert_eq!(excerpt.text().chars().count(), chars, "{case}");
+            assert_eq!(excerpt.text(), kept, "{case}");
+        }
     }
 }

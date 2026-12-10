@@ -410,3 +410,57 @@ fn an_issue_names_a_file_only_where_it_writes_it_as_the_tool_s() {
         );
     }
 }
+
+/// An assistant line of the record whose message holds `content`.
+fn assistant(content: serde_json::Value) -> String {
+    serde_json::json!({
+        "type": "assistant",
+        "sessionId": "s",
+        "timestamp": "t",
+        "cwd": "/w",
+        "message": {"content": content},
+    })
+    .to_string()
+}
+
+#[test]
+fn an_entry_keeps_what_the_agent_wrote_and_drops_thinking_and_a_call_without_input() {
+    use frictionfit_core::record::{Part, entry};
+    let line = assistant(serde_json::json!([
+        {"type": "thinking", "thinking": "cat secret.rs"},
+        {"type": "tool_use", "name": "Bash"},
+        {"type": "text", "text": "done"},
+    ]));
+    let parts = entry(&line, "/h").expect("an entry").parts;
+    assert_eq!(parts, [Part::Text(String::from("done"))]);
+}
+
+#[test]
+fn grep_and_glob_read_their_path_and_a_tool_that_reads_no_file_is_no_call() {
+    use frictionfit_core::record::{Part, entry};
+    let line = assistant(serde_json::json!([
+        {"type": "tool_use", "name": "Grep", "input": {"pattern": "fn keep", "path": "src"}},
+        {"type": "tool_use", "name": "Glob", "input": {"path": "~/r"}},
+        {"type": "tool_use", "name": "Edit", "input": {"file_path": "/w/a.rs"}},
+    ]));
+    let parts = entry(&line, "/h").expect("an entry").parts;
+    let calls: Vec<(String, Vec<String>)> = parts
+        .into_iter()
+        .map(|part| match part {
+            Part::Call(call) => (call.shown, call.local),
+            Part::Text(said) => panic!("no text was written: {said}"),
+        })
+        .collect();
+    let expected = [("Grep fn keep src", "/w/src"), ("Glob ~/r", "/h/r")];
+    let expected: Vec<(String, Vec<String>)> = expected
+        .iter()
+        .map(|(shown, local)| (shown.to_string(), vec![local.to_string()]))
+        .collect();
+    assert_eq!(calls, expected);
+}
+
+#[test]
+fn timeout_runs_the_program_after_its_duration() {
+    let line = "timeout 20 cat a.rs";
+    assert_eq!(reads(line, "/w", "/h").local, ["/w/a.rs"]);
+}

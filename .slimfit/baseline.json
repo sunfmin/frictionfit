@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3280,
-      "test_lines": 2423,
-      "tests": 72,
+      "prod_lines": 3279,
+      "test_lines": 2467,
+      "tests": 73,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2140,
+      "covered_lines": 2149,
       "uncovered_lines": 33
     }
   },
@@ -32,12 +32,6 @@
       "test": "frictionfit::binary::a_scan_starts_at_init_and_since_reads_back_by_hand",
       "hash": "f4ea217da29435c0",
       "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, from a friction at the start itself, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks."
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
-      "hash": "071ccef35e3fd223",
-      "reason": "It checks changes: each write's change once, none for a dry run or a rescan, masked text, the cursors. The other never reads a change, and edits its records between scans, which would change the changes counted here"
     },
     {
       "suite": "rust",
@@ -170,6 +164,18 @@
       "seconds": 0.609,
       "suite_seconds": 11.635,
       "reason": "Its time is the real processes it checks: the frictionfit binary run for each doctor and next, the real git it asks of each checkout, and the stand-in factorium (sh and jq) each answers through. Measured for the bump test: 4 binary runs and 29 stand-in calls; the setup already writes repositories as files (dea0d17), what is left is the binary's own calls"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence",
+      "hash": "413a726194285af0",
+      "reason": "Its setup is the other's (both fixtures) but the plays conflict: next --all files reports, which changes the counts doctor answers that the other compares scan to scan; merged, one test would hide whether filing or counting failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new",
+      "hash": "8439fa98e55ee5a8",
+      "reason": "Its world holds slimfit and agent-xcode alone, the survey test's holds bizkernel and factorium beside them; no assertion of one checks the other's outcome, and folding them would change what each counts."
     }
   ],
   "kept_files": [
@@ -212,6 +218,30 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "Deep enough: next --all is its one entry; it scans, asks the core what to do (report::act, body, comment) and does it, keeping what it filed in one transaction; its churn is the filing rules changing in the core and factorium modules it calls, not its own interface"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "prod_lines": 210,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "Deep already: one entry, scan(store, host, since), hides finding records, reading each from where the last scan stopped, placing paths and keeping frictions in one transaction a record; its helpers are private and its tests go through doctor and next. Its churn is ADR 0006's survey rules landing, which live in record.rs's Session, not here."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/record.rs",
+      "prod_lines": 263,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Deep already: entry() reads a record line into an Entry, and Session::take hides help tracking, working-tool detection and ADR 0006's survey pairing behind one call answering Taken; the rest are its data types. Its churn was the survey rules, which belong here; splitting the pairing out would spread one concept over two modules."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/report.rs",
+      "prod_lines": 187,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Pure and deep enough: what a report is (key lines, title, body, comment) and what next --all does with a tool's frictions (act) are each one function with real work, all of the report's text in one module that next.rs composes; no pass-through and its tests go through the public functions. Its churn was report wording and the one-report-a-tool change."
     }
   ],
   "kept_spans": [
@@ -270,8 +300,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 94,
-      "test_seconds": 12.788
+      "uncovered_lines": 84,
+      "test_seconds": 14.227
     }
   }
 }
