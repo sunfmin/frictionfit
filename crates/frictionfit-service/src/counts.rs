@@ -4,6 +4,7 @@
 //! factorium says then (ADR 0003, ADR 0005, ADR 0006).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;
@@ -12,7 +13,7 @@ use agent_cli_runtime::db::Store;
 use frictionfit_core::Finding;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::Friction;
-use frictionfit_core::survey::{gate_scripts, is_config};
+use frictionfit_core::survey::{gate_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
@@ -73,14 +74,8 @@ pub(crate) fn counted(
             Err(held) => findings.push(held),
         }
     }
-    // The scripts each tool's gate runs, as its checkout's factorium.toml
-    // names them: none when it has none.
     let gates: BTreeMap<&str, Vec<String>> = (host.clones.iter())
-        .map(|(tool, clone)| {
-            let text = std::fs::read_to_string(clone.join("factorium.toml"));
-            let scripts = text.as_deref().map(gate_scripts).unwrap_or_default();
-            (tool.as_str(), scripts)
-        })
+        .map(|(tool, clone)| (tool.as_str(), gate_run(clone)))
         .collect();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|Kept { friction, .. }| {
@@ -118,6 +113,27 @@ pub(crate) fn counted(
         })
     });
     Ok((kept, cursor))
+}
+
+/// The scripts the gate of the checkout at `clone` runs: those its
+/// factorium.toml's `[gate]` commands name, and each file of the checkout
+/// one of those scripts runs, and so on; none when it has no factorium.toml.
+fn gate_run(clone: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(clone.join("factorium.toml"));
+    let mut scripts = text.as_deref().map(gate_scripts).unwrap_or_default();
+    let mut next = 0;
+    while let Some(script) = scripts.get(next) {
+        next += 1;
+        let Ok(text) = std::fs::read_to_string(clone.join(script)) else {
+            continue;
+        };
+        for run in runs(&text) {
+            if clone.join(&run).is_file() && !scripts.contains(&run) {
+                scripts.push(run);
+            }
+        }
+    }
+    scripts
 }
 
 /// Each tool and its frictions, of `kept` as `counted` orders them.

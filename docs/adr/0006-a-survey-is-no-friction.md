@@ -6,9 +6,9 @@ So, as with ADR 0005's rules, a read of a tool is no friction when it is a surve
 
 - **The same file of several checkouts, in one session**: the store holds the same file under two tools.
 - **Several checkouts in one tool call**: the store holds one record line under two tools.
-- **A checkout's configuration**, wherever it is read from: `factorium.toml`, `truefit.toml`, `slimfit.toml`, `docfit.toml`, `gate.sh`, and each script the `[gate]` commands of the tool's checkout's `factorium.toml` run.
+- **A checkout's configuration**, wherever it is read from: `factorium.toml`, `truefit.toml`, `slimfit.toml`, `docfit.toml`, `gate.sh`, and each script the `[gate]` commands of the tool's checkout's `factorium.toml` run, with each script of the checkout one of those runs in turn (factorium's `gate.sh` runs `models/margin.sh`): what the gate does is the repo's, not how to use the tool.
 
-A read of one checkout's other files counts, whether its help ran first or not.
+A read of one checkout's other files counts, whether its help ran first or not, a script no gate runs among them.
 
 ## Considered Options
 

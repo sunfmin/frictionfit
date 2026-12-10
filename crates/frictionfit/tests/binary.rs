@@ -1705,3 +1705,46 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
         .unwrap();
     assert_eq!(helped["evidence"]["helps"], json!(["slimfit keep --help"]));
 }
+
+/// `surveyed`'s world, opcore beside its checkouts: a library, a checkout
+/// with no program; and factorium's gate as factorium's own checkout
+/// writes it, its fast gate's script running `models/margin.sh`.
+fn downstream(test: &str) -> World {
+    let world = surveyed(test);
+    let origin = "git@github.com:sunfmin/opcore.git";
+    let opcore = world.repo("checkouts/opcore", origin);
+    world.repo("Developments/opcore", origin);
+    world.factorium(&["checkout", "add", "opcore", opcore.to_str().unwrap()]);
+    let checkout = world.home().join("checkouts/factorium");
+    std::fs::create_dir_all(checkout.join("models")).unwrap();
+    for (file, text) in [
+        (
+            "factorium.toml",
+            "[gate]\nfast = \"./gate.sh\"\nslow = \"./slow.sh\"\n",
+        ),
+        (
+            "gate.sh",
+            "#!/bin/sh\n# (./slow.sh) runs the rest.\n./checks.sh\nmodels/margin.sh --names\nsh models/margin-test.sh\n",
+        ),
+        ("slow.sh", "#!/bin/sh\nmodels/margin.sh\n"),
+        ("models/margin.sh", "#!/bin/sh\n"),
+    ] {
+        std::fs::write(checkout.join(file), text).unwrap();
+    }
+    world
+}
+
+#[test]
+fn a_script_the_gate_s_script_runs_is_configuration_and_one_no_gate_runs_counts() {
+    let world = downstream("gate-script");
+    // The watch reading models/margin.sh, which factorium's gate.sh runs.
+    world.record("survey-gate-script.jsonl", &date(1));
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // A script no gate runs, nor any script a gate runs.
+    runs(
+        &world,
+        "other",
+        &["cat ~/Developments/factorium/models/heavy.sh"],
+    );
+    assert_eq!(counted_keys(&world), ["factorium:models/heavy.sh"]);
+}
