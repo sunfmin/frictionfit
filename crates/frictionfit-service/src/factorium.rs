@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use frictionfit_core::issue::Issue;
 use frictionfit_core::origin::origin;
-use frictionfit_core::record::Tool;
+use frictionfit_core::record::Checkout;
 use frictionfit_core::report::{Report, of_tool, titled};
 use frictionfit_core::{Answer, Fault, Finding, Refusal};
 
@@ -79,7 +79,8 @@ pub fn refused(why: String) -> Answer {
 
 /// What factorium says of this host, read on each scan.
 pub struct Host {
-    pub tools: Vec<Tool>,
+    /// Every checkout listed that has an origin, tools and libraries.
+    pub checkouts: Vec<Checkout>,
     /// Where each tool's checkout is, by the tool's name.
     pub clones: BTreeMap<String, PathBuf>,
     /// The owner's control center, its real path ending in `/`: none while
@@ -126,10 +127,10 @@ impl Host {
 /// it: an unknown control center is never read as none, nor are unknown
 /// workers or an unknown watch.
 pub fn host(findings: &mut Vec<Finding>) -> Result<Host, String> {
-    let (tools, clones) = tools(findings)?;
+    let (checkouts, clones) = checkouts(findings)?;
     let (workers, watch) = workers()?;
     Ok(Host {
-        tools,
+        checkouts,
         clones,
         control_center: control_center()?,
         workers,
@@ -199,16 +200,18 @@ fn has_program(name: &str, clone: &Path) -> Result<bool, Finding> {
     Ok(tracked.is_some_and(|files| !files.is_empty()))
 }
 
-/// The tools: each checkout `factorium checkout list` answers that has a
-/// program, by its origin, and where each is; why not, when it lists none.
-/// What stops one checkout being known is a finding.
-fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, BTreeMap<String, PathBuf>), String> {
+/// The checkouts `factorium checkout list` answers, by their origins, and
+/// where each tool among them is; why not, when it lists none. What stops
+/// one checkout being known is a finding.
+fn checkouts(
+    findings: &mut Vec<Finding>,
+) -> Result<(Vec<Checkout>, BTreeMap<String, PathBuf>), String> {
     let listed = run(&["checkout", "list"], None)?;
     let rows = listed
         .as_array()
         .or_else(|| listed.get("checkouts").and_then(|rows| rows.as_array()))
         .ok_or_else(|| String::from("factorium checkout list answered no list of checkouts"))?;
-    let (mut tools, mut clones) = (Vec::new(), BTreeMap::new());
+    let (mut checkouts, mut clones) = (Vec::new(), BTreeMap::new());
     for row in rows {
         let (Some(name), Some(path)) = (
             row.get("name").and_then(|name| name.as_str()),
@@ -221,13 +224,16 @@ fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, BTreeMap<String, Pat
         let known = url.and_then(|url| Ok((url, has_program(name, clone)?)));
         match known.map(|(url, program)| (url.as_deref().and_then(origin), program)) {
             Err(held) => findings.push(held),
-            Ok((_, false)) => {}
-            Ok((Some(origin), true)) => {
-                tools.push(Tool {
+            Ok((None, false)) => {}
+            Ok((Some(origin), program)) => {
+                checkouts.push(Checkout {
                     name: name.to_owned(),
                     origin,
+                    program,
                 });
-                clones.insert(name.to_owned(), clone.to_owned());
+                if program {
+                    clones.insert(name.to_owned(), clone.to_owned());
+                }
             }
             Ok((None, true)) => findings.push(Finding {
                 finding: format!(
@@ -237,7 +243,7 @@ fn tools(findings: &mut Vec<Finding>) -> Result<(Vec<Tool>, BTreeMap<String, Pat
             }),
         }
     }
-    Ok((tools, clones))
+    Ok((checkouts, clones))
 }
 
 /// The friction reports `tool`'s checkout holds, open and closed: each

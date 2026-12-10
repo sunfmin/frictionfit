@@ -50,6 +50,9 @@ agent_help::binary!(BINARY);
 ///   next scan reads where its lines ran, and nothing else of them again.
 /// - `friction_survey`: each session's frictions by file, which a survey's
 ///   count looks up (ADR 0006).
+/// - `surveyed`: each checkout a record line of frictions read, of a line
+///   that read several, tools or libraries: a survey (ADR 0006). The lines
+///   kept before it are those of several tools' frictions.
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
        at TEXT NOT NULL); \
@@ -68,6 +71,11 @@ pub const STEPS: &[&str] = &[
        PRIMARY KEY (session, dir)); \
      ALTER TABLE scanned ADD COLUMN placed INTEGER NOT NULL DEFAULT 0",
     "CREATE INDEX friction_survey ON friction (session, file)",
+    "CREATE TABLE surveyed (record TEXT NOT NULL, line INTEGER NOT NULL, \
+       checkout TEXT NOT NULL, PRIMARY KEY (record, line, checkout)); \
+     INSERT INTO surveyed SELECT DISTINCT f.record, f.line, f.tool FROM friction f \
+       WHERE EXISTS (SELECT 1 FROM friction g WHERE g.record = f.record \
+         AND g.line = f.line AND g.tool <> f.tool)",
 ];
 
 /// How many days back `doctor` counts frictions.

@@ -146,8 +146,8 @@ pub(crate) fn by_tool(kept: &[Kept]) -> impl Iterator<Item = (&str, &[Kept])> {
 struct Stored {
     /// The frictions asked for, but those of a session that ran in the
     /// tool's own repository or in the control center, and those of a survey
-    /// of several checkouts: the same file of another tool in its session, or
-    /// another tool in its call, read or reported (ADR 0006).
+    /// of several checkouts: the same file of another tool in its session,
+    /// read or reported, or another checkout in its call (ADR 0006).
     kept: Vec<Kept>,
     /// Each session and a directory it ran in.
     ran: Vec<(String, String)>,
@@ -174,8 +174,9 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
              WHERE NOT EXISTS (SELECT 1 FROM working w \
                WHERE w.session = f.session AND w.tool = f.tool) \
              AND NOT EXISTS (SELECT 1 FROM friction g WHERE g.tool <> f.tool \
-               AND (g.session = f.session AND g.file = f.file \
-                 OR g.record = f.record AND g.line = f.line)) \
+               AND g.session = f.session AND g.file = f.file) \
+             AND NOT EXISTS (SELECT 1 FROM surveyed s \
+               WHERE s.record = f.record AND s.line = f.line AND s.checkout <> f.tool) \
              AND NOT EXISTS (SELECT 1 FROM ran r \
                WHERE r.session = f.session AND substr(r.dir || '/', 1, length(?1)) = ?1) \
              AND CASE WHEN ?2 IS NOT NULL THEN at >= ?2 \

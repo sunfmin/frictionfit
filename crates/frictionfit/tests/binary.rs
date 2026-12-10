@@ -505,9 +505,9 @@ fn init_with_dry_run_answers_the_write_and_writes_nothing() {
     );
     // `db export` answers the store migrated, each of its tables.
     let (export, code) = world.run(&["db", "export"]);
-    assert_eq!((export["version"].clone(), code), (json!(4), 0), "{export}");
+    assert_eq!((export["version"].clone(), code), (json!(5), 0), "{export}");
     for table in [
-        "started", "scanned", "friction", "working", "reported", "ran",
+        "started", "scanned", "friction", "working", "reported", "ran", "surveyed",
     ] {
         assert!(export["tables"][table].is_array(), "{export}");
     }
@@ -1220,7 +1220,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     let world = desks("before");
     assert_eq!(counted(&world).len(), 3);
     // The store as the version before kept it.
-    let back = "DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let back = "DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)
@@ -1732,6 +1732,22 @@ fn downstream(test: &str) -> World {
         std::fs::write(checkout.join(file), text).unwrap();
     }
     world
+}
+
+#[test]
+fn a_call_over_a_library_and_a_tool_is_a_survey_and_one_over_the_tool_alone_counts() {
+    let world = downstream("callers");
+    // Checking factum's downstream users: opcore, a library, and factorium
+    // in each call.
+    world.record("survey-library-callers.jsonl", &date(1));
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // factorium's source alone, in a call of its own.
+    runs(
+        &world,
+        "alone",
+        &["grep -rn clock ~/Developments/factorium/crates"],
+    );
+    assert_eq!(counted_keys(&world), ["factorium:crates"]);
 }
 
 #[test]

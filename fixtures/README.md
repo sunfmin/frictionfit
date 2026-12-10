@@ -7,7 +7,9 @@ Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fiel
 - `own-worktree-not-friction.jsonl`: synthetic. A session whose `cwd` is a worktree of agent-xcode itself reads agent-xcode's source. Expected: no friction.
 - `survey-cut-limits.jsonl`: a real worker session of agent-cli (05efaa4d, 2026-12-08) measuring whether cut limits fit, its first 18 entries. It reads `~/Developments/factorium/factorium.toml` and `~/Developments/bizkernel/factorium.toml` in one call, then greps factorium's `crates`. Expected: no friction of bizkernel; `factorium:crates` counts.
 - `survey-lightbox-callers.jsonl`: a real worker session of lightbox (8486f923, 2026-12-09) finding lightbox's callers, its first 15 entries: from `~/Developments`, one `grep` over about ten repos' gate scripts, bizkernel's gate.sh among them. Expected: no friction.
+- `survey-library-callers.jsonl`: a real worker session of factum (4e4e8579, 2026-12-09), its lines 112 and 118: checking factum's downstream users, each call greps opcore, a library, beside factorium (`Cargo.toml`s, `crates`). Expected: no friction.
+- `survey-gate-script.jsonl`: a real session of factorium's watch (bdecf7c0, 2026-12-09), its line 2045: it reads factorium's models/margin.sh, which factorium's gate.sh and slow.sh run. Expected: no friction.
 
-Both were dated 2026-12-05 here, as the tests replace that date.
+The real ones were dated 2026-12-05 here, as the tests replace that date.
 
 The real ones ran on a host whose home is `/Users/sunfmin`; the tool's checkouts list maps a repo by its origin URL (`github.com/sunfmin/<tool>`), never by a home path.

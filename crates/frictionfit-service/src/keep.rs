@@ -8,7 +8,7 @@ use agent_cli_runtime::db::Store;
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Params, Transaction, params};
 
-use frictionfit_core::kept::{Found, Ran, Reported, Working};
+use frictionfit_core::kept::{Found, Ran, Reported, Surveyed, Working};
 
 use crate::failed;
 
@@ -65,6 +65,15 @@ impl Keeping<'_> {
                 evidence
             ],
             || Edit::of(Found::KIND, found.id(), None, Some(found)),
+        )
+    }
+
+    pub fn surveyed(&mut self, surveyed: &Surveyed) -> Result<(), Refusal> {
+        let (record, line, checkout) = (&surveyed.record, surveyed.line, &surveyed.checkout);
+        self.add(
+            "INSERT OR IGNORE INTO surveyed (record, line, checkout) VALUES (?1, ?2, ?3)",
+            params![record, line, checkout],
+            || Edit::of(Surveyed::KIND, surveyed.id(), None, Some(surveyed)),
         )
     }
 

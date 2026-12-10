@@ -133,12 +133,14 @@ impl Entry {
     }
 }
 
-/// A tool: a checkout's name and its repository's origin, in
-/// `origin::origin`'s form.
+/// A checkout of factorium: its name, its repository's origin in
+/// `origin::origin`'s form, and whether it has a program, so is a tool
+/// (`GLOSSARY.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tool {
+pub struct Checkout {
     pub name: String,
     pub origin: String,
+    pub program: bool,
 }
 
 /// Where a local path is: its repository's origin, and the path in the
@@ -180,12 +182,15 @@ pub struct Session {
     text: Option<String>,
 }
 
-/// What one entry gives: its frictions, and the tools whose own
-/// repository it ran in, whose source the session reads as their own.
+/// What one entry gives: its frictions, the tools whose own repository it
+/// ran in, whose source the session reads as their own, and the checkouts
+/// its calls read, tools or not, those it works on among them: reading
+/// several, it is a survey (ADR 0006).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Taken {
     pub frictions: Vec<Friction>,
     pub working: Vec<String>,
+    pub read: Vec<String>,
 }
 
 impl Session {
@@ -195,11 +200,11 @@ impl Session {
         &mut self,
         entry: &Entry,
         places: &BTreeMap<String, Place>,
-        tools: &[Tool],
+        checkouts: &[Checkout],
     ) -> Taken {
         let mut taken = Taken::default();
         if let Some(place) = places.get(&entry.cwd) {
-            for tool in tools {
+            for tool in checkouts.iter().filter(|checkout| checkout.program) {
                 if tool.origin == place.origin {
                     taken.working.push(tool.name.clone());
                 }
@@ -208,7 +213,7 @@ impl Session {
         for part in &entry.parts {
             match part {
                 Part::Text(said) => self.text = Some(around(said)),
-                Part::Call(call) => self.call(entry, call, places, tools, &mut taken),
+                Part::Call(call) => self.call(entry, call, places, checkouts, &mut taken),
             }
         }
         taken
@@ -220,7 +225,7 @@ impl Session {
         entry: &Entry,
         call: &Call,
         places: &BTreeMap<String, Place>,
-        tools: &[Tool],
+        checkouts: &[Checkout],
         taken: &mut Taken,
     ) {
         for help in &call.helps {
@@ -238,13 +243,20 @@ impl Session {
         for (origin, file) in &call.remote {
             read.push((origin, file));
         }
-        // The friction key of each tool read, but those the session works on.
+        // Each checkout read, and the friction key of each tool read, but
+        // those the session works on.
         let mut keys: Vec<(String, String)> = Vec::new();
         for (origin, file) in read {
-            for tool in tools {
-                let key = (tool.name.clone(), file.to_owned());
-                if tool.origin == origin
-                    && !taken.working.contains(&tool.name)
+            for checkout in checkouts
+                .iter()
+                .filter(|checkout| checkout.origin == origin)
+            {
+                if !taken.read.contains(&checkout.name) {
+                    taken.read.push(checkout.name.clone());
+                }
+                let key = (checkout.name.clone(), file.to_owned());
+                if checkout.program
+                    && !taken.working.contains(&checkout.name)
                     && !keys.contains(&key)
                 {
                     keys.push(key);
