@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3280,
-      "test_lines": 2423,
-      "tests": 72,
+      "prod_lines": 3279,
+      "test_lines": 2466,
+      "tests": 74,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2140,
+      "covered_lines": 2149,
       "uncovered_lines": 33
     }
   },
@@ -32,12 +32,6 @@
       "test": "frictionfit::binary::a_scan_starts_at_init_and_since_reads_back_by_hand",
       "hash": "f4ea217da29435c0",
       "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, from a friction at the start itself, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks."
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
-      "hash": "071ccef35e3fd223",
-      "reason": "It checks changes: each write's change once, none for a dry run or a rescan, masked text, the cursors. The other never reads a change, and edits its records between scans, which would change the changes counted here"
     },
     {
       "suite": "rust",
@@ -170,6 +164,18 @@
       "seconds": 0.609,
       "suite_seconds": 11.635,
       "reason": "Its time is the real processes it checks: the frictionfit binary run for each doctor and next, the real git it asks of each checkout, and the stand-in factorium (sh and jq) each answers through. Measured for the bump test: 4 binary runs and 29 stand-in calls; the setup already writes repositories as files (dea0d17), what is left is the binary's own calls"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence",
+      "hash": "413a726194285af0",
+      "reason": "Its setup is the other's (both fixtures) but the plays conflict: next --all files reports, which changes the counts doctor answers that the other compares scan to scan; merged, one test would hide whether filing or counting failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new",
+      "hash": "8439fa98e55ee5a8",
+      "reason": "Its world holds slimfit and agent-xcode alone, the survey test's holds bizkernel and factorium beside them; no assertion of one checks the other's outcome, and folding them would change what each counts."
     }
   ],
   "kept_files": [
@@ -270,8 +276,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 94,
-      "test_seconds": 12.788
+      "uncovered_lines": 84,
+      "test_seconds": 13.763
     }
   }
 }
