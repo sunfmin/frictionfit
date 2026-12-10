@@ -1,0 +1,10 @@
+{
+  "tree": "e557e96c6f9d478819ef3b977b88fce6257e9328+d1fba762150c532c",
+  "lines": 67,
+  "serves": "frictionfit#99",
+  "considered": "Recording library reads as friction rows instead of a surveyed table (rejected: a library makes no frictions, and changes followers would see them); keeping the old same-line SQL clause and #100's same-call own-read path beside surveyed (deleted: surveyed is the one same-call rule, its migration backfills from the old rows); a pure transitive gate-script reader in core (kept in the service, it reads files)",
+  "reviewer": "codex:01a25ff5-cb75-7f00-a4ee-b0c34ecc8e28:default",
+  "author": "claude-code:bb2b35b4-d185-5a62-a0ac-a21c8a4245bd:opus",
+  "cut": "In crates/frictionfit-core/src/record.rs, chain the resolved local reads with call.remote directly and delete the temporary read vector. In crates/frictionfit-core/src/survey.rs, combine the in_gate and quoted(line) checks and reuse the existing Option::filter fallback for non-shell programs. In crates/frictionfit-service/src/scan.rs, clone record directly into Surveyed and delete the temporary binding.",
+  "answer": "Made the survey.rs and scan.rs cuts; Flux and the tests pass. Left the record.rs read vector: it is the code before this change (the issue does not touch how a call's reads are gathered), and this change only consumes it."
+}

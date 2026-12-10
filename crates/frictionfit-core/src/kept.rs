@@ -91,6 +91,28 @@ impl Ran {
     }
 }
 
+/// A checkout a record line of frictions read, a row of the table
+/// `surveyed`: a line that read several is a survey, so doctor counts none
+/// of its frictions (ADR 0006). Only lines that kept a friction and read
+/// several checkouts, tools or libraries, have rows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Surveyed {
+    pub record: String,
+    pub line: i64,
+    pub checkout: String,
+}
+
+impl Surveyed {
+    /// The kind of thing a checkout surveyed is, as its changes name it.
+    pub const KIND: &'static str = "surveyed";
+
+    /// Its id: `<record>:<line>:<checkout>`, the table's key.
+    pub fn id(&self) -> String {
+        format!("{}:{}:{}", self.record, self.line, self.checkout)
+    }
+}
+
 /// A friction `next --all` filed or commented, a row of the table
 /// `reported`: the friction, by its key, and the report it went into.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

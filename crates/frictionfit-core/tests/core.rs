@@ -331,7 +331,7 @@ fn a_report_holds_every_file_s_key_line_and_its_evidence_by_session() {
 
 #[test]
 fn a_kept_thing_s_id_is_its_table_s_key() {
-    use frictionfit_core::kept::{Ran, Reported, Working};
+    use frictionfit_core::kept::{Ran, Reported, Surveyed, Working};
     let working = Working {
         session: String::from("s1"),
         tool: String::from("slimfit"),
@@ -350,6 +350,12 @@ fn a_kept_thing_s_id_is_its_table_s_key() {
         issue: 9,
     };
     assert_eq!(reported.id(), "s1.jsonl:3:slimfit:src/keep.rs");
+    let surveyed = Surveyed {
+        record: String::from("s1.jsonl"),
+        line: 3,
+        checkout: String::from("opcore"),
+    };
+    assert_eq!(surveyed.id(), "s1.jsonl:3:opcore");
 }
 
 #[test]

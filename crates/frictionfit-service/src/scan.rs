@@ -12,8 +12,8 @@ use agent_cli_runtime::db::Store;
 use rusqlite::OptionalExtension;
 
 // Apart from the imports above, so its place does not hang on the name.
-use frictionfit_core::kept::{Found, Ran, Working};
-use frictionfit_core::record::{Session, Tool, entry};
+use frictionfit_core::kept::{Found, Ran, Surveyed, Working};
+use frictionfit_core::record::{Checkout, Session, entry};
 use frictionfit_core::{BINARY, Finding, Read};
 
 use crate::factorium::Host;
@@ -53,7 +53,7 @@ pub(crate) fn scan(
         });
         return Ok(());
     };
-    if host.tools.is_empty() {
+    if host.clones.is_empty() {
         return Ok(());
     }
     let records = home.join(RECORDS);
@@ -75,7 +75,7 @@ pub(crate) fn scan(
             &file,
             &Scan {
                 home: &home,
-                tools: &host.tools,
+                checkouts: &host.checkouts,
                 start: &start,
                 rescan,
             },
@@ -89,7 +89,7 @@ pub(crate) fn scan(
 /// What every record's scan reads by.
 struct Scan<'a> {
     home: &'a str,
-    tools: &'a [Tool],
+    checkouts: &'a [Checkout],
     start: &'a str,
     rescan: bool,
 }
@@ -172,13 +172,23 @@ fn scan_record(
         // Placed, read before or not: what the session read of the tools it
         // works on and of others decides which of its later reads a survey
         // pairs.
-        let taken = session.take(index, &entry, &places.of(&entry.paths()), scan.tools);
+        let taken = session.take(index, &entry, &places.of(&entry.paths()), scan.checkouts);
         if index < from {
             continue;
         }
         for tool in taken.working {
             let session = entry.session.clone();
             keeping.working(&Working { session, tool })?;
+        }
+        // A line of frictions that read several checkouts: a survey.
+        if !taken.frictions.is_empty() && taken.read.len() > 1 && entry.at.as_str() >= scan.start {
+            for checkout in taken.read {
+                keeping.surveyed(&Surveyed {
+                    record: record.clone(),
+                    line: index,
+                    checkout,
+                })?;
+            }
         }
         let frictions = taken
             .frictions

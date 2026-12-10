@@ -133,12 +133,14 @@ impl Entry {
     }
 }
 
-/// A tool: a checkout's name and its repository's origin, in
-/// `origin::origin`'s form.
+/// A checkout of factorium: its name, its repository's origin in
+/// `origin::origin`'s form, and whether it has a program, so is a tool
+/// (`GLOSSARY.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tool {
+pub struct Checkout {
     pub name: String,
     pub origin: String,
+    pub program: bool,
 }
 
 /// Where a local path is: its repository's origin, and the path in the
@@ -188,13 +190,16 @@ pub struct Session {
 }
 
 /// What one entry gives: its frictions; the tools whose own repository it
-/// ran in, whose source the session reads as their own; and the session's
-/// reads of its own tools a survey pairs with another tool's (ADR 0006),
-/// by the record line each was read on, which never count but show that.
+/// ran in, whose source the session reads as their own; the checkouts its
+/// calls read, tools or not, those it works on among them: reading several,
+/// it is a survey; and the session's reads of its own tools a survey pairs
+/// with the same file of another tool's (ADR 0006), by the record line each
+/// was read on, which never count but show that.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Taken {
     pub frictions: Vec<Friction>,
     pub working: Vec<String>,
+    pub read: Vec<String>,
     pub own: Vec<(i64, Friction)>,
 }
 
@@ -207,11 +212,11 @@ impl Session {
         line: i64,
         entry: &Entry,
         places: &BTreeMap<String, Place>,
-        tools: &[Tool],
+        checkouts: &[Checkout],
     ) -> Taken {
         let mut taken = Taken::default();
         if let Some(place) = places.get(&entry.cwd) {
-            for tool in tools {
+            for tool in checkouts.iter().filter(|checkout| checkout.program) {
                 if tool.origin == place.origin {
                     taken.working.push(tool.name.clone());
                     if !self.working.contains(&tool.name) {
@@ -223,7 +228,7 @@ impl Session {
         for part in &entry.parts {
             match part {
                 Part::Text(said) => self.text = Some(around(said)),
-                Part::Call(call) => self.call(line, entry, call, places, tools, &mut taken),
+                Part::Call(call) => self.call(line, entry, call, places, checkouts, &mut taken),
             }
         }
         taken
@@ -237,7 +242,7 @@ impl Session {
         entry: &Entry,
         call: &Call,
         places: &BTreeMap<String, Place>,
-        tools: &[Tool],
+        checkouts: &[Checkout],
         taken: &mut Taken,
     ) {
         for help in &call.helps {
@@ -255,17 +260,23 @@ impl Session {
         for (origin, file) in &call.remote {
             read.push((origin, file));
         }
-        // The friction key of each tool read, its own those it works on.
+        // Each checkout read, and the friction key of each tool read, its own
+        // those it works on.
         let mut keys: Vec<(String, String)> = Vec::new();
         for (origin, file) in read {
-            for tool in tools {
-                let key = (tool.name.clone(), file.to_owned());
-                if tool.origin == origin && !keys.contains(&key) {
+            for checkout in checkouts
+                .iter()
+                .filter(|checkout| checkout.origin == origin)
+            {
+                if !taken.read.contains(&checkout.name) {
+                    taken.read.push(checkout.name.clone());
+                }
+                let key = (checkout.name.clone(), file.to_owned());
+                if checkout.program && !keys.contains(&key) {
                     keys.push(key);
                 }
             }
         }
-        let with_others = keys.iter().any(|(tool, _)| !self.working.contains(tool));
         for (tool, file) in keys {
             let helps = self.helps_of(&tool);
             let friction = Friction {
@@ -280,7 +291,7 @@ impl Session {
                 },
             };
             if self.working.contains(&friction.tool) {
-                self.own(line, friction, with_others, taken);
+                self.own(line, friction, taken);
             } else {
                 // Its own reads of the file, waiting, are paired now.
                 if self.others.insert(friction.file.clone()) {
@@ -296,11 +307,12 @@ impl Session {
     }
 
     /// Takes a read of a tool the session works on, on line `line`: kept
-    /// once a survey pairs it, by a read of the same file of another tool or
-    /// one in the same call (`with_others`); else it waits for one.
-    fn own(&mut self, line: i64, own: Friction, with_others: bool, taken: &mut Taken) {
+    /// once a survey pairs it, by a read of the same file of another tool;
+    /// else it waits for one. A call that read another checkout too is a
+    /// survey by `Taken::read`.
+    fn own(&mut self, line: i64, own: Friction, taken: &mut Taken) {
         let waits = |(_, read): &(i64, Friction)| read.tool == own.tool && read.file == own.file;
-        if with_others || self.others.contains(&own.file) {
+        if self.others.contains(&own.file) {
             taken.own.push((line, own));
         } else if !self.waiting.iter().any(waits) {
             self.waiting.push((line, own));

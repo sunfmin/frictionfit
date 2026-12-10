@@ -21,9 +21,7 @@ pub fn is_config(file: &str, gates: &[String]) -> bool {
 }
 
 /// The scripts the commands of `[gate]` in the `factorium.toml` `text`
-/// run, as paths in the repository: each command's program written as a
-/// path (`./gate.sh`, `scripts/slow.sh`), or the script a shell is given
-/// (`bash gate.sh`).
+/// run, as `runs` reads each command, a script run twice named twice.
 pub fn gate_scripts(text: &str) -> Vec<String> {
     let mut scripts = Vec::new();
     let mut in_gate = false;
@@ -33,24 +31,39 @@ pub fn gate_scripts(text: &str) -> Vec<String> {
             in_gate = line == "[gate]";
             continue;
         }
-        if !in_gate {
-            continue;
+        if in_gate && let Some(command) = quoted(line) {
+            scripts.extend(runs(command));
         }
-        let Some(command) = quoted(line) else {
-            continue;
-        };
-        for simple in simple_commands(command) {
-            let mut words = simple.words.iter().filter(|word| !word.contains('='));
-            let script = match words.next().map(String::as_str) {
-                Some("sh" | "bash" | "zsh") => words.next().map(String::as_str),
-                program => program.filter(|program| program.contains('/')),
-            };
-            if let Some(script) = script.map(|script| script.trim_start_matches("./"))
-                && !script.is_empty()
-                && !scripts.iter().any(|known| known == script)
-            {
-                scripts.push(script.to_owned());
+    }
+    scripts
+}
+
+/// The scripts of the repository the shell commands `text` (a command
+/// line, or a whole script) run, as paths in it: each command's program
+/// written as a relative path (`./gate.sh`, `models/margin.sh`), or the
+/// script a shell is given (`bash gate.sh`, `sh -n release.sh`). A path
+/// from `/` or through a variable is none of the repository's.
+pub fn runs(text: &str) -> Vec<String> {
+    let mut scripts = Vec::new();
+    for simple in simple_commands(text) {
+        let mut words = simple.words.iter().filter(|word| !word.contains('='));
+        let script = match words.next() {
+            Some(shell) if matches!(shell.as_str(), "sh" | "bash" | "zsh") => {
+                // Its first word that is no flag (`sh -n release.sh`).
+                let mut script = words.next();
+                while script.is_some_and(|word| word.starts_with('-')) {
+                    script = words.next();
+                }
+                script
             }
+            program => program.filter(|program| program.contains('/')),
+        };
+        if let Some(script) = script.map(|script| script.trim_start_matches("./"))
+            && !script.is_empty()
+            && !script.starts_with('/')
+            && !script.contains('$')
+        {
+            scripts.push(script.to_owned());
         }
     }
     scripts
@@ -79,6 +92,20 @@ mod tests {
         assert_eq!(
             gate_scripts("[idle]\ntasks = \"./gate.sh\"\n"),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_script_runs_the_relative_paths_it_calls_as_programs_or_gives_a_shell() {
+        let script = "#!/bin/sh\n# (./slow.sh) runs the rest.\nset -eu\ncd \"$(dirname \"$0\")\"\n./checks.sh\nsh -n packaging/release.sh\nmodels/margin.sh --names\nV=$(./verify.sh --toolchain)\n/usr/bin/env true; $HOME/x.sh; cat models/margin.json\n";
+        assert_eq!(
+            runs(script),
+            [
+                "checks.sh",
+                "packaging/release.sh",
+                "models/margin.sh",
+                "verify.sh"
+            ]
         );
     }
 

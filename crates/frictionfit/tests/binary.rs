@@ -505,9 +505,9 @@ fn init_with_dry_run_answers_the_write_and_writes_nothing() {
     );
     // `db export` answers the store migrated, each of its tables.
     let (export, code) = world.run(&["db", "export"]);
-    assert_eq!((export["version"].clone(), code), (json!(4), 0), "{export}");
+    assert_eq!((export["version"].clone(), code), (json!(5), 0), "{export}");
     for table in [
-        "started", "scanned", "friction", "working", "reported", "ran",
+        "started", "scanned", "friction", "working", "reported", "ran", "surveyed",
     ] {
         assert!(export["tables"][table].is_array(), "{export}");
     }
@@ -1220,7 +1220,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     let world = desks("before");
     assert_eq!(counted(&world).len(), 3);
     // The store as the version before kept it.
-    let back = "DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let back = "DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)
@@ -1710,6 +1710,65 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
         .find(|row| row["file"] == "src/next.rs")
         .unwrap();
     assert_eq!(helped["evidence"]["helps"], json!(["slimfit keep --help"]));
+}
+
+/// `surveyed`'s world, opcore beside its checkouts: a library, a checkout
+/// with no program; and factorium's gate as factorium's own checkout
+/// writes it, its fast gate's script running `models/margin.sh`.
+fn downstream(test: &str) -> World {
+    let world = surveyed(test);
+    let origin = "git@github.com:sunfmin/opcore.git";
+    let opcore = world.repo("checkouts/opcore", origin);
+    world.repo("Developments/opcore", origin);
+    world.factorium(&["checkout", "add", "opcore", opcore.to_str().unwrap()]);
+    let checkout = world.home().join("checkouts/factorium");
+    std::fs::create_dir_all(checkout.join("models")).unwrap();
+    for (file, text) in [
+        (
+            "factorium.toml",
+            "[gate]\nfast = \"./gate.sh\"\nslow = \"./slow.sh\"\n",
+        ),
+        (
+            "gate.sh",
+            "#!/bin/sh\n# (./slow.sh) runs the rest.\n./checks.sh\nmodels/margin.sh --names\nsh models/margin-test.sh\n",
+        ),
+        ("slow.sh", "#!/bin/sh\nmodels/margin.sh\n"),
+        ("models/margin.sh", "#!/bin/sh\n"),
+    ] {
+        std::fs::write(checkout.join(file), text).unwrap();
+    }
+    world
+}
+
+#[test]
+fn a_call_over_a_library_and_a_tool_is_a_survey_and_one_over_the_tool_alone_counts() {
+    let world = downstream("callers");
+    // Checking factum's downstream users: opcore, a library, and factorium
+    // in each call.
+    world.record("survey-library-callers.jsonl", &date(1));
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // factorium's source alone, in a call of its own.
+    runs(
+        &world,
+        "alone",
+        &["grep -rn clock ~/Developments/factorium/crates"],
+    );
+    assert_eq!(counted_keys(&world), ["factorium:crates"]);
+}
+
+#[test]
+fn a_script_the_gate_s_script_runs_is_configuration_and_one_no_gate_runs_counts() {
+    let world = downstream("gate-script");
+    // The watch reading models/margin.sh, which factorium's gate.sh runs.
+    world.record("survey-gate-script.jsonl", &date(1));
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // A script no gate runs, nor any script a gate runs.
+    runs(
+        &world,
+        "other",
+        &["cat ~/Developments/factorium/models/heavy.sh"],
+    );
+    assert_eq!(counted_keys(&world), ["factorium:models/heavy.sh"]);
 }
 
 #[test]
