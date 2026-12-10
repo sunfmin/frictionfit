@@ -245,3 +245,20 @@ pub(crate) fn failed(error: rusqlite::Error) -> Refusal {
         message: error.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn iso_writes_a_time_in_january_and_on_a_leap_day_with_its_time_of_day() {
+        let cases = [
+            (0, "1970-01-01T00:00:00Z"),
+            (1_768_480_445, "2026-01-15T12:34:05Z"),
+            (1_709_251_199, "2024-02-29T23:59:59Z"),
+        ];
+        for (secs, written) in cases {
+            assert_eq!(iso(secs), written, "{secs}");
+        }
+    }
+}
