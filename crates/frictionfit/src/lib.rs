@@ -32,6 +32,8 @@ const VERSION: &str = match option_env!("FRICTIONFIT_RELEASE") {
 
 /// frictionfit: finds where agents read a tool's source to learn what its help should have said.
 ///
+/// A friction report, an issue titled `friction report <tool>: …` on a checkout of factorium, is frictionfit's alone: what counts as a friction, the scan, and the report's text and filing are all here. factorium has no friction code: it only keeps the issues in its tracker and runs `frictionfit next --all` among frictionfit's own `[idle]` tasks. To change what a report counts or says, file on frictionfit's checkout, not factorium's.
+///
 /// A tool is a checkout of this host's factorium (`factorium checkout list`) that has a program, known by its origin URL: a program of the checkout's name is on the PATH, or the checkout tracks a `src/main.rs`. A library or an app has no help to grow: it makes no frictions and gets no report. A friction is one tool call in this host's Claude Code session records (`~/.claude/projects`) that read a tool's source: a `Read`, `Grep` or `Glob` of a path in any clone of its repository, a shell command that reads one (`cat`, `sed`, `grep`, `head`, `tail`, `rg`, `find`, `ls`, after any `cd`), `gh api repos/<o>/<r>/contents|git/trees|git/blobs…`, `gh repo clone` or `git clone` of it. A command whose output is thrown away (`>/dev/null`), `ls -d` and `sed -i` read nothing.
 ///
 /// A read no help could spare is no friction:
