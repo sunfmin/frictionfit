@@ -1321,6 +1321,9 @@ fn a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does() {
     let answer = next(&world, &[]);
     let nothing = (&json!([]), &json!([]));
     assert_eq!((&answer["filed"], &answer["findings"]), nothing, "{answer}");
+    // Nor is a friction of it kept while it has none.
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(export["tables"]["friction"], json!([]), "{export}");
     // A program by another name than the checkout's.
     let main = "crates/ops/src/main.rs";
     std::fs::create_dir_all(library.join("crates/ops/src")).unwrap();
@@ -1762,13 +1765,18 @@ fn a_script_the_gate_s_script_runs_is_configuration_and_one_no_gate_runs_counts(
     // The watch reading models/margin.sh, which factorium's gate.sh runs.
     world.record("survey-gate-script.jsonl", &date(1));
     assert_eq!(counted_keys(&world), Vec::<String>::new());
-    // A script no gate runs, nor any script a gate runs.
+    // A script no gate runs, nor any script a gate runs; and one gate.sh
+    // names that the checkout does not hold.
     runs(
         &world,
         "other",
-        &["cat ~/Developments/factorium/models/heavy.sh"],
+        &[
+            "cat ~/Developments/factorium/models/heavy.sh",
+            "cat ~/Developments/factorium/checks.sh",
+        ],
     );
-    assert_eq!(counted_keys(&world), ["factorium:models/heavy.sh"]);
+    let keys = ["factorium:checks.sh", "factorium:models/heavy.sh"];
+    assert_eq!(counted_keys(&world), keys);
 }
 
 #[test]
@@ -1807,4 +1815,43 @@ fn a_worker_reading_another_tool_s_file_beside_its_own_is_surveying_not_learning
         &[(own, "cat src/help/build.md"), (role, &read)],
     );
     assert_eq!(counted_keys(&world), ["slimfit:src/help/costs.md"]);
+}
+
+#[test]
+fn each_own_file_read_waits_for_its_survey_beside_the_others_of_its_tool() {
+    // A worker of agent-xcode reads two of its own files, then slimfit's
+    // copy of the second.
+    let world = surveyed("own-files");
+    let worktree = world.worker("agent-xcode", "Add a topic", "Add a help topic.");
+    let own = worktree.to_str().unwrap();
+    let slimfit = world.home().join("Developments/slimfit");
+    let read = format!("cat {}/src/help/build.md", slimfit.display());
+    runs_in(
+        &world,
+        "two",
+        &[
+            (own, "cat src/lib.rs"),
+            (own, "cat src/help/build.md"),
+            ("/tmp/role", &read),
+        ],
+    );
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+}
+
+#[test]
+fn a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first() {
+    // A session outside them reads a file in the worktree of a worker of
+    // each tool: each its worker's tool's, whichever factorium lists first.
+    let world = bare("each-tool");
+    let mut reads = Vec::new();
+    for (tool, file) in [("agent-xcode", "src/a.rs"), ("slimfit", "src/b.rs")] {
+        let worktree = world.worker(tool, "Keep less", "Keep less.");
+        reads.push(format!("cat {}", worktree.join(file).display()));
+    }
+    let reads: Vec<_> = reads.iter().map(String::as_str).collect();
+    runs(&world, "beside", &reads);
+    assert_eq!(
+        counted_keys(&world),
+        ["agent-xcode:src/a.rs", "slimfit:src/b.rs"]
+    );
 }
