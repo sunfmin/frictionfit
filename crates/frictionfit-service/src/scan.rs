@@ -53,7 +53,7 @@ pub(crate) fn scan(
         });
         return Ok(());
     };
-    if !host.checkouts.iter().any(|checkout| checkout.program) {
+    if host.clones.is_empty() {
         return Ok(());
     }
     let records = home.join(RECORDS);

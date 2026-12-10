@@ -69,10 +69,9 @@ impl Keeping<'_> {
     }
 
     pub fn surveyed(&mut self, surveyed: &Surveyed) -> Result<(), Refusal> {
-        let (record, line, checkout) = (&surveyed.record, surveyed.line, &surveyed.checkout);
         self.add(
             "INSERT OR IGNORE INTO surveyed (record, line, checkout) VALUES (?1, ?2, ?3)",
-            params![record, line, checkout],
+            params![surveyed.record, surveyed.line, surveyed.checkout],
             || Edit::of(Surveyed::KIND, surveyed.id(), None, Some(surveyed)),
         )
     }
