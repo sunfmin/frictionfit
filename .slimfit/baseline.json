@@ -218,6 +218,14 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "Deep enough: next --all is its one entry; it scans, asks the core what to do (report::act, body, comment) and does it, keeping what it filed in one transaction; its churn is the filing rules changing in the core and factorium modules it calls, not its own interface"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "prod_lines": 210,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "Deep already: one entry, scan(store, host, since), hides finding records, reading each from where the last scan stopped, placing paths and keeping frictions in one transaction a record; its helpers are private and its tests go through doctor and next. Its churn is ADR 0006's survey rules landing, which live in record.rs's Session, not here."
     }
   ],
   "kept_spans": [
