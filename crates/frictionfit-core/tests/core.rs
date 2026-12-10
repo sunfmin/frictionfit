@@ -410,3 +410,27 @@ fn an_issue_names_a_file_only_where_it_writes_it_as_the_tool_s() {
         );
     }
 }
+
+/// An assistant line of the record whose message holds `content`.
+fn assistant(content: serde_json::Value) -> String {
+    serde_json::json!({
+        "type": "assistant",
+        "sessionId": "s",
+        "timestamp": "t",
+        "cwd": "/w",
+        "message": {"content": content},
+    })
+    .to_string()
+}
+
+#[test]
+fn an_entry_keeps_what_the_agent_wrote_and_drops_thinking_and_a_call_without_input() {
+    use frictionfit_core::record::{Part, entry};
+    let line = assistant(serde_json::json!([
+        {"type": "thinking", "thinking": "cat secret.rs"},
+        {"type": "tool_use", "name": "Bash"},
+        {"type": "text", "text": "done"},
+    ]));
+    let parts = entry(&line, "/h").expect("an entry").parts;
+    assert_eq!(parts, [Part::Text(String::from("done"))]);
+}
