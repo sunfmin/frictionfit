@@ -1,0 +1,29 @@
+{
+  "tree": "adb6c1488750aa10dfc03138e5ea1b81421b8f34+5d0a856c50921c9a",
+  "picker": "codex:01a2609f-e18b-7271-8090-e1f04004913b:default",
+  "author": "claude-code:eedce66c-db60-5a58-9975-93b7d84d775d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:232:23: replace < with <= in iso",
+        "why": "The month conversion changes only at equality, and the merged init test uses the live clock without pinning that boundary.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:223:23: replace % with / in iso",
+        "why": "The merged test compares timestamps produced by init, so an incorrect time of day can still agree across its assertions.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/src/evidence.rs:93: a_short_text_is_kept_whole",
+      "crates/frictionfit-core/src/evidence.rs:106: it_cuts_at_a_character_not_a_byte",
+      "crates/frictionfit/tests/binary.rs:498: init_with_dry_run_answers_the_write_and_writes_nothing"
+    ]
+  },
+  "added_lines": 0
+}
