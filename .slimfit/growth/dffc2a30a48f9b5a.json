@@ -1,0 +1,10 @@
+{
+  "tree": "bd7a1fa411b313235d849e48d548278ef0dc54ea+d1fba762150c532c",
+  "lines": 74,
+  "serves": "frictionfit#99",
+  "considered": "Recording library reads as friction rows instead of a surveyed table (rejected: a library makes no frictions, and changes followers would see them); keeping the old same-line SQL clause beside surveyed (deleted: the migration backfills surveyed from it); a pure transitive gate-script reader in core (kept in the service, it reads files)",
+  "reviewer": "codex:01a25fec-08d4-70c1-9824-1ddd7cd2a553:default",
+  "author": "claude-code:bb2b35b4-d185-5a62-a0ac-a21c8a4245bd:opus",
+  "cut": "In crates/frictionfit-service/src/scan.rs, use `host.clones.is_empty()` for the no-tools check because `clones` already contains exactly the checkouts with programs and known origins. In crates/frictionfit-core/src/survey.rs, replace the shell flag-skipping loop with `words.find(|word| !word.starts_with('-'))`. In crates/frictionfit-service/src/keep.rs, pass the `Surveyed` fields directly to `params!` and drop the intermediate tuple.",
+  "answer": "Made the scan.rs and keep.rs cuts. Kept the flag-skipping loop: words.find on that filtered iterator is what it was first, and Flux (verify.sh --gate) fails on it with an internal compiler error (flux-infer projections.rs:402, impossible case reached), so the gate could not pass."
+}
