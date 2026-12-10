@@ -1,7 +1,7 @@
 //! A Claude Code session record, one line at a time, and the frictions a
 //! session's lines give.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -173,26 +173,38 @@ pub struct Evidence {
 }
 
 /// What one session's lines read so far tell of the next: the help
-/// commands it ran, and what the agent last wrote.
+/// commands it ran, what the agent last wrote, the tools whose repository
+/// it ran in, and what it read of them and of the others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
     helps: Vec<Help>,
     text: Option<String>,
+    working: Vec<String>,
+    /// The files it read of a tool it does not work on.
+    others: BTreeSet<String>,
+    /// Its reads of a tool it works on that a survey may yet pair, each by
+    /// the record line it was on.
+    waiting: Vec<(i64, Friction)>,
 }
 
-/// What one entry gives: its frictions, and the tools whose own
-/// repository it ran in, whose source the session reads as their own.
+/// What one entry gives: its frictions; the tools whose own repository it
+/// ran in, whose source the session reads as their own; and the session's
+/// reads of its own tools a survey pairs with another tool's (ADR 0006),
+/// by the record line each was read on, which never count but show that.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Taken {
     pub frictions: Vec<Friction>,
     pub working: Vec<String>,
+    pub own: Vec<(i64, Friction)>,
 }
 
 impl Session {
-    /// Takes the session's next entry: `places` holds the place of each of
-    /// its `paths` that is in a repository with an origin.
+    /// Takes the session's next entry, on the record's line `line`:
+    /// `places` holds the place of each of its `paths` that is in a
+    /// repository with an origin.
     pub fn take(
         &mut self,
+        line: i64,
         entry: &Entry,
         places: &BTreeMap<String, Place>,
         tools: &[Tool],
@@ -202,21 +214,26 @@ impl Session {
             for tool in tools {
                 if tool.origin == place.origin {
                     taken.working.push(tool.name.clone());
+                    if !self.working.contains(&tool.name) {
+                        self.working.push(tool.name.clone());
+                    }
                 }
             }
         }
         for part in &entry.parts {
             match part {
                 Part::Text(said) => self.text = Some(around(said)),
-                Part::Call(call) => self.call(entry, call, places, tools, &mut taken),
+                Part::Call(call) => self.call(line, entry, call, places, tools, &mut taken),
             }
         }
         taken
     }
 
-    /// Takes one tool call of `entry`, its frictions added to `taken`.
+    /// Takes one tool call of `entry`, on line `line`, its frictions added
+    /// to `taken`.
     fn call(
         &mut self,
+        line: i64,
         entry: &Entry,
         call: &Call,
         places: &BTreeMap<String, Place>,
@@ -238,22 +255,20 @@ impl Session {
         for (origin, file) in &call.remote {
             read.push((origin, file));
         }
-        // The friction key of each tool read, but those the session works on.
+        // The friction key of each tool read, its own those it works on.
         let mut keys: Vec<(String, String)> = Vec::new();
         for (origin, file) in read {
             for tool in tools {
                 let key = (tool.name.clone(), file.to_owned());
-                if tool.origin == origin
-                    && !taken.working.contains(&tool.name)
-                    && !keys.contains(&key)
-                {
+                if tool.origin == origin && !keys.contains(&key) {
                     keys.push(key);
                 }
             }
         }
+        let with_others = keys.iter().any(|(tool, _)| !self.working.contains(tool));
         for (tool, file) in keys {
             let helps = self.helps_of(&tool);
-            taken.frictions.push(Friction {
+            let friction = Friction {
                 tool,
                 file,
                 session: entry.session.clone(),
@@ -263,7 +278,32 @@ impl Session {
                     helps,
                     text: self.text.clone().map(AgentText),
                 },
-            });
+            };
+            if self.working.contains(&friction.tool) {
+                self.own(line, friction, with_others, taken);
+            } else {
+                // Its own reads of the file, waiting, are paired now.
+                if self.others.insert(friction.file.clone()) {
+                    let waiting = std::mem::take(&mut self.waiting).into_iter();
+                    let (paired, waiting): (Vec<_>, _) =
+                        waiting.partition(|(_, own)| own.file == friction.file);
+                    self.waiting = waiting;
+                    taken.own.extend(paired);
+                }
+                taken.frictions.push(friction);
+            }
+        }
+    }
+
+    /// Takes a read of a tool the session works on, on line `line`: kept
+    /// once a survey pairs it, by a read of the same file of another tool or
+    /// one in the same call (`with_others`); else it waits for one.
+    fn own(&mut self, line: i64, own: Friction, with_others: bool, taken: &mut Taken) {
+        let waits = |(_, read): &(i64, Friction)| read.tool == own.tool && read.file == own.file;
+        if with_others || self.others.contains(&own.file) {
+            taken.own.push((line, own));
+        } else if !self.waiting.iter().any(waits) {
+            self.waiting.push((line, own));
         }
     }
 
