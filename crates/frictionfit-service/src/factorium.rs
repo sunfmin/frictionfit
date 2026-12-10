@@ -222,7 +222,6 @@ fn checkouts(
     let listed = run(&["checkout", "list"], None)?;
     let rows = listed
         .as_array()
-        .or_else(|| listed.get("checkouts").and_then(|rows| rows.as_array()))
         .ok_or_else(|| String::from("factorium checkout list answered no list of checkouts"))?;
     let (mut checkouts, mut clones) = (Vec::new(), BTreeMap::new());
     for row in rows {
