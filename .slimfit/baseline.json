@@ -226,6 +226,14 @@
       "commits_90d": 10,
       "commits_total": 10,
       "reason": "Deep already: one entry, scan(store, host, since), hides finding records, reading each from where the last scan stopped, placing paths and keeping frictions in one transaction a record; its helpers are private and its tests go through doctor and next. Its churn is ADR 0006's survey rules landing, which live in record.rs's Session, not here."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/record.rs",
+      "prod_lines": 263,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Deep already: entry() reads a record line into an Entry, and Session::take hides help tracking, working-tool detection and ADR 0006's survey pairing behind one call answering Taken; the rest are its data types. Its churn was the survey rules, which belong here; splitting the pairing out would spread one concept over two modules."
     }
   ],
   "kept_spans": [
