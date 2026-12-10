@@ -183,9 +183,8 @@ fn scan_record(
         // A line of frictions that read several checkouts: a survey.
         if !taken.frictions.is_empty() && taken.read.len() > 1 && entry.at.as_str() >= scan.start {
             for checkout in taken.read {
-                let record = record.clone();
                 keeping.surveyed(&Surveyed {
-                    record,
+                    record: record.clone(),
                     line: index,
                     checkout,
                 })?;

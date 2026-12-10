@@ -31,10 +31,7 @@ pub fn gate_scripts(text: &str) -> Vec<String> {
             in_gate = line == "[gate]";
             continue;
         }
-        if !in_gate {
-            continue;
-        }
-        if let Some(command) = quoted(line) {
+        if in_gate && let Some(command) = quoted(line) {
             scripts.extend(runs(command));
         }
     }
@@ -59,8 +56,7 @@ pub fn runs(text: &str) -> Vec<String> {
                 }
                 script
             }
-            Some(program) if program.contains('/') => Some(program),
-            _ => None,
+            program => program.filter(|program| program.contains('/')),
         };
         if let Some(script) = script.map(|script| script.trim_start_matches("./"))
             && !script.is_empty()
