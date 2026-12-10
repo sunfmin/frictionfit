@@ -116,6 +116,21 @@ impl Host {
         up.find_map(|dir| self.workers.get(dir))
     }
 
+    /// The worker's worktree `path`, a real path, is in, and the origin of
+    /// its checkout, a tool: none when it is in no worktree of a tool's
+    /// worker. factorium names a worktree after it is removed, so a path in
+    /// one is placed whether or not it is still there.
+    pub fn worktree(&self, path: &Path) -> Option<(&Path, &str)> {
+        path.ancestors().find_map(|dir| {
+            let (worktree, worker) = self.workers.get_key_value(dir)?;
+            let tool = self
+                .tools
+                .iter()
+                .find(|tool| tool.name == worker.checkout)?;
+            Some((worktree.as_path(), tool.origin.as_str()))
+        })
+    }
+
     /// Whether a session that ran in `dir`, a real path, is the watch's.
     pub fn is_watch(&self, dir: &str) -> bool {
         Path::new(dir).starts_with(&self.watch)

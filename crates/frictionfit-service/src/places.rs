@@ -16,6 +16,8 @@ use frictionfit_core::origin::origin;
 use frictionfit_core::record::Place;
 use frictionfit_core::{BINARY, Finding};
 
+use crate::factorium::Host;
+
 /// How long a directory may take to answer: git answers in milliseconds, so
 /// past it, it is held.
 const BOUND: Duration = Duration::from_secs(5);
@@ -49,6 +51,8 @@ type Located = (PathBuf, PathBuf);
 /// one that does not answer is a finding, and in no repository.
 pub(crate) struct Places<'a> {
     findings: &'a mut Vec<Finding>,
+    /// What factorium says of the host: where its workers' worktrees are.
+    host: &'a Host,
     /// The guarded folders, and the clones in them git is still asked about.
     guarded: Vec<PathBuf>,
     clones: Vec<PathBuf>,
@@ -60,18 +64,15 @@ pub(crate) struct Places<'a> {
 }
 
 impl<'a> Places<'a> {
-    /// No path asked about yet, for the user whose home is `home`, on the
-    /// host whose factorium lists `clones`.
-    pub fn new(
-        home: &Path,
-        clones: &BTreeMap<String, PathBuf>,
-        findings: &'a mut Vec<Finding>,
-    ) -> Places<'a> {
+    /// No path asked about yet, for the user whose home is `home`, on
+    /// `host`.
+    pub fn new(home: &Path, host: &'a Host, findings: &'a mut Vec<Finding>) -> Places<'a> {
         let home = real(home);
         Places {
             findings,
+            host,
             guarded: GUARDED.iter().map(|folder| home.join(folder)).collect(),
-            clones: clones.values().map(|clone| real(clone)).collect(),
+            clones: host.clones.values().map(|clone| real(clone)).collect(),
             located: HashMap::new(),
             held: Vec::new(),
             repos: HashMap::new(),
@@ -96,13 +97,17 @@ impl<'a> Places<'a> {
         real.to_string_lossy().into_owned()
     }
 
-    /// Where `path` is: in the repository of its nearest directory that
-    /// exists, its file the rest of it.
+    /// Where `path` is: in the worktree of a tool's worker, there or
+    /// removed, else in the repository of its nearest directory that exists;
+    /// its file the rest of it.
     fn place(&mut self, path: &Path) -> Option<Place> {
         let (dir, rest) = self.locate(path)?;
-        let (root, origin) = self.repo(&dir)?;
-        let mut file = dir.strip_prefix(&root).ok()?.to_owned();
-        file.extend(&rest);
+        let path = dir.join(&rest);
+        let (root, origin) = match self.host.worktree(&path) {
+            Some((root, origin)) => (root.to_owned(), origin.to_owned()),
+            None => self.repo(&dir)?,
+        };
+        let file = path.strip_prefix(&root).ok()?;
         let file = match file.to_str()? {
             "" => ".",
             file => file,
