@@ -21,7 +21,7 @@ pub fn is_config(file: &str, gates: &[String]) -> bool {
 }
 
 /// The scripts the commands of `[gate]` in the `factorium.toml` `text`
-/// run, as `runs` reads each command.
+/// run, as `runs` reads each command, a script run twice named twice.
 pub fn gate_scripts(text: &str) -> Vec<String> {
     let mut scripts = Vec::new();
     let mut in_gate = false;
@@ -35,11 +35,7 @@ pub fn gate_scripts(text: &str) -> Vec<String> {
             continue;
         }
         if let Some(command) = quoted(line) {
-            for script in runs(command) {
-                if !scripts.contains(&script) {
-                    scripts.push(script);
-                }
-            }
+            scripts.extend(runs(command));
         }
     }
     scripts
@@ -51,7 +47,7 @@ pub fn gate_scripts(text: &str) -> Vec<String> {
 /// script a shell is given (`bash gate.sh`, `sh -n release.sh`). A path
 /// from `/` or through a variable is none of the repository's.
 pub fn runs(text: &str) -> Vec<String> {
-    let mut scripts: Vec<String> = Vec::new();
+    let mut scripts = Vec::new();
     for simple in simple_commands(text) {
         let mut words = simple.words.iter().filter(|word| !word.contains('='));
         let script = match words.next() {
@@ -70,7 +66,6 @@ pub fn runs(text: &str) -> Vec<String> {
             && !script.is_empty()
             && !script.starts_with('/')
             && !script.contains('$')
-            && !scripts.iter().any(|known| known == script)
         {
             scripts.push(script.to_owned());
         }
