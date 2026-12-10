@@ -1,0 +1,33 @@
+{
+  "tip": "0e970fe0cf27ef45021928a592d3e8dd4f8164fb",
+  "from": "5c1d51ee821c3dc2750304ad015562293d6aa819",
+  "pool": 68,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:63:16: delete ! in runs",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:314:86: replace == with != in Session::own",
+        "outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:34:20: replace && with || in gate_scripts",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:184:60: replace > with == in scan_record",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:128:68: replace == with != in Host::worktree",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:126:14: replace += with *= in gate_run",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

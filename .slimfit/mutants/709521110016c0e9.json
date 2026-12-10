@@ -1,0 +1,40 @@
+{
+  "tree": "0e970fe0cf27ef45021928a592d3e8dd4f8164fb+c45b3cb146e135fa",
+  "picker": "codex:01a25ffd-9621-7943-90e5-d5ae9e24308f:default",
+  "author": "claude-code:d2cf8624-fa42-57f5-9ce5-4c80bbd78ae3:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:275:37: replace && with || in Session::call",
+        "why": "The mixed library-and-tool test checks counts, so it can miss a library friction stored on a line the survey already suppresses.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:314:73: replace && with || in Session::own",
+        "why": "The tests pair one waiting file at a time, leaving room for the first own read to block a different file from the same tool.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:131:43: replace && with || in gate_run",
+        "why": "The gate fixture names missing scripts but never reads one, so a missing target could be treated as configuration without changing the asserted counts.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:128:51: replace && with || in Host::worktree",
+        "why": "The removed-worktree test uses a tool worker, leaving open whether a library worker's path can borrow an unrelated tool's origin.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:184:60: replace > with >= in scan_record",
+        "why": "A one-checkout call can gain a surveyed row and still count, since the count query only suppresses rows with a different checkout.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 183
+}
