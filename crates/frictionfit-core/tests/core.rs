@@ -434,3 +434,27 @@ fn an_entry_keeps_what_the_agent_wrote_and_drops_thinking_and_a_call_without_inp
     let parts = entry(&line, "/h").expect("an entry").parts;
     assert_eq!(parts, [Part::Text(String::from("done"))]);
 }
+
+#[test]
+fn grep_and_glob_read_their_path_and_a_tool_that_reads_no_file_is_no_call() {
+    use frictionfit_core::record::{Part, entry};
+    let line = assistant(serde_json::json!([
+        {"type": "tool_use", "name": "Grep", "input": {"pattern": "fn keep", "path": "src"}},
+        {"type": "tool_use", "name": "Glob", "input": {"path": "~/r"}},
+        {"type": "tool_use", "name": "Edit", "input": {"file_path": "/w/a.rs"}},
+    ]));
+    let parts = entry(&line, "/h").expect("an entry").parts;
+    let calls: Vec<(String, Vec<String>)> = parts
+        .into_iter()
+        .map(|part| match part {
+            Part::Call(call) => (call.shown, call.local),
+            Part::Text(said) => panic!("no text was written: {said}"),
+        })
+        .collect();
+    let expected = [("Grep fn keep src", "/w/src"), ("Glob ~/r", "/h/r")];
+    let expected: Vec<(String, Vec<String>)> = expected
+        .iter()
+        .map(|(shown, local)| (shown.to_string(), vec![local.to_string()]))
+        .collect();
+    assert_eq!(calls, expected);
+}
