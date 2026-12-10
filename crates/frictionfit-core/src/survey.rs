@@ -56,7 +56,12 @@ pub fn runs(text: &str) -> Vec<String> {
         let mut words = simple.words.iter().filter(|word| !word.contains('='));
         let script = match words.next() {
             Some(shell) if matches!(shell.as_str(), "sh" | "bash" | "zsh") => {
-                words.find(|word| !word.starts_with('-'))
+                // Its first word that is no flag (`sh -n release.sh`).
+                let mut script = words.next();
+                while script.is_some_and(|word| word.starts_with('-')) {
+                    script = words.next();
+                }
+                script
             }
             Some(program) if program.contains('/') => Some(program),
             _ => None,
