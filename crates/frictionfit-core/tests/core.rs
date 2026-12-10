@@ -458,3 +458,9 @@ fn grep_and_glob_read_their_path_and_a_tool_that_reads_no_file_is_no_call() {
         .collect();
     assert_eq!(calls, expected);
 }
+
+#[test]
+fn timeout_runs_the_program_after_its_duration() {
+    let line = "timeout 20 cat a.rs";
+    assert_eq!(reads(line, "/w", "/h").local, ["/w/a.rs"]);
+}
