@@ -238,6 +238,17 @@
       "reason": "Pure and deep enough: what a report is (key lines, title, body, comment) and what next --all does with a tool's frictions (act) are each one function with real work, all of the report's text in one module that next.rs composes; no pass-through and its tests go through the public functions. Its churn was report wording and the one-report-a-tool change."
     }
   ],
+  "kept_spans": [
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "start": 81,
+      "end": 91,
+      "function": "scan",
+      "hash": "d8812d879176917f",
+      "reason": "Reached only after doctor or next asks the factorium program for the host and it lists at least one tool (host.clones non-empty), so no fast test without process spawns can reach this span through handle"
+    }
+  ],
   "kept_mutants": [
     {
       "suite": "rust",
