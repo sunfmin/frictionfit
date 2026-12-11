@@ -256,6 +256,15 @@
       "function": "scan",
       "hash": "1ad4c5d64bd8f55e",
       "reason": "Reached only after doctor or next asks the factorium program for the host, so no fast test without process spawns can reach this span through handle"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/next.rs",
+      "start": 85,
+      "end": 86,
+      "function": "Plan::run",
+      "hash": "2fdba1b1764dbce3",
+      "reason": "Reached only when factorium issue list or show fails for one tool after factorium::host, scan, and counted succeed; no fast test without process spawns can reach this span through handle"
     }
   ],
   "kept_mutants": [
