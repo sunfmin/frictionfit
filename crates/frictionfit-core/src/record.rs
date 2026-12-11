@@ -369,12 +369,8 @@ impl Session {
             if let Some(place) = places.get(cwd) {
                 for tool in checkouts.iter().filter(|checkout| checkout.program) {
                     if tool.origin == place.origin {
-                        if !taken.working.contains(&tool.name) {
-                            taken.working.push(tool.name.clone());
-                        }
-                        if !self.working.contains(&tool.name) {
-                            self.working.push(tool.name.clone());
-                        }
+                        push_unique(&mut taken.working, &tool.name);
+                        push_unique(&mut self.working, &tool.name);
                     }
                 }
             }

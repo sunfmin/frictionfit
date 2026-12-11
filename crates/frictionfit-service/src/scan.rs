@@ -26,7 +26,6 @@ const CLAUDE_RECORDS: &str = ".claude/projects";
 /// Where `agy` (Antigravity CLI) keeps its data and transcripts, under the
 /// user's home.
 const AGY_ROOT: &str = ".gemini/antigravity-cli";
-const AGY_BRAIN: &str = ".gemini/antigravity-cli/brain";
 const AGY_TRANSCRIPT: &str = ".system_generated/logs/transcript.jsonl";
 
 /// One session record file to scan and the engine that wrote it.
@@ -76,7 +75,8 @@ pub(crate) fn scan(
         return Ok(());
     }
     let claude = home.join(CLAUDE_RECORDS);
-    let agy = home.join(AGY_BRAIN);
+    let agy_root = home.join(AGY_ROOT);
+    let agy = agy_root.join("brain");
     if !claude.is_dir() && !agy.is_dir() {
         findings.push(Finding {
             finding: format!(
@@ -90,7 +90,7 @@ pub(crate) fn scan(
         });
         return Ok(());
     }
-    let files = discover(&home, &claude, &agy);
+    let files = discover(&claude, &agy_root, &agy);
     let mut places = Places::new(&home, host, findings);
     let home = home.to_string_lossy().into_owned();
     for file in files {
@@ -261,20 +261,19 @@ fn scan_record(
 /// Discovers Claude Code (`~/.claude/projects/**/*.jsonl`) and `agy`
 /// (`~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl`)
 /// session records, sorted deterministically.
-fn discover(home: &Path, claude: &Path, agy: &Path) -> Vec<RecordFile> {
+fn discover(claude: &Path, agy_root: &Path, agy: &Path) -> Vec<RecordFile> {
     let mut records = Vec::new();
     if claude.is_dir() {
         let mut files = Vec::new();
         jsonl(claude, &mut files);
-        files.sort();
         records.extend(files.into_iter().map(|path| RecordFile {
             path,
             kind: Kind::Claude,
         }));
     }
     if agy.is_dir() {
-        let (own, parents) = agy_summaries(&home.join(AGY_ROOT).join("conversation_summaries.db"));
-        let mut transcripts = Vec::new();
+        let summaries =
+            agy_summaries(&agy_root.join("conversation_summaries.db")).unwrap_or_default();
         if let Ok(entries) = std::fs::read_dir(agy) {
             for item in entries.flatten() {
                 if !item.file_type().is_ok_and(|kind| kind.is_dir()) {
@@ -283,62 +282,49 @@ fn discover(home: &Path, claude: &Path, agy: &Path) -> Vec<RecordFile> {
                 let path = item.path().join(AGY_TRANSCRIPT);
                 if path.is_file() {
                     let session = item.file_name().to_string_lossy().into_owned();
-                    transcripts.push((path, session));
+                    let workspaces = inherited_workspaces(&summaries, &session);
+                    records.push(RecordFile {
+                        path,
+                        kind: Kind::Agy {
+                            session,
+                            workspaces,
+                        },
+                    });
                 }
             }
         }
-        transcripts.sort_by(|a, b| a.0.cmp(&b.0));
-        for (path, session) in transcripts {
-            let workspaces = inherited_workspaces(&own, &parents, &session);
-            records.push(RecordFile {
-                path,
-                kind: Kind::Agy {
-                    session,
-                    workspaces,
-                },
-            });
-        }
     }
+    records.sort_by(|a, b| a.path.cmp(&b.path));
     records
 }
 
 /// Workspace URIs and parent links read from `agy`'s
-/// `conversation_summaries.db` beside `brain/`, when present.
-fn agy_summaries(db: &Path) -> (HashMap<String, Vec<String>>, HashMap<String, String>) {
+/// `conversation_summaries.db` beside `brain/`, keyed by conversation ID.
+fn agy_summaries(db: &Path) -> rusqlite::Result<HashMap<String, (Vec<String>, String)>> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let Ok(conn) = rusqlite::Connection::open_with_flags(db, flags) else {
-        return (HashMap::new(), HashMap::new());
-    };
+    let conn = rusqlite::Connection::open_with_flags(db, flags)?;
     let _ = conn.busy_timeout(Duration::from_secs(2));
-    let Ok(mut stmt) = conn.prepare(
+    let mut stmt = conn.prepare(
         "SELECT conversation_id, workspace_uris, parent_conversation_id \
          FROM conversation_summaries",
-    ) else {
-        return (HashMap::new(), HashMap::new());
-    };
-    let Ok(rows) = stmt.query_map([], |row| {
+    )?;
+    let rows = stmt.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, Option<String>>(1)?.unwrap_or_default(),
             row.get::<_, Option<String>>(2)?.unwrap_or_default(),
         ))
-    }) else {
-        return (HashMap::new(), HashMap::new());
-    };
-    let (mut own, mut parents) = (HashMap::new(), HashMap::new());
+    })?;
+    let mut summaries = HashMap::new();
     for (id, uris, parent) in rows.flatten() {
-        own.insert(id.clone(), workspace_uris(&uris));
-        if !parent.is_empty() {
-            parents.insert(id, parent);
-        }
+        summaries.insert(id, (workspace_uris(&uris), parent));
     }
-    (own, parents)
+    Ok(summaries)
 }
 
 /// All workspace directories of `session` and its ancestor conversations.
 fn inherited_workspaces(
-    own: &HashMap<String, Vec<String>>,
-    parents: &HashMap<String, String>,
+    summaries: &HashMap<String, (Vec<String>, String)>,
     session: &str,
 ) -> Vec<String> {
     let mut dirs = Vec::new();
@@ -348,14 +334,15 @@ fn inherited_workspaces(
         if !seen.insert(cid) {
             break;
         }
-        if let Some(ws) = own.get(cid) {
-            for dir in ws {
-                if !dirs.contains(dir) {
-                    dirs.push(dir.clone());
-                }
+        let Some((ws, parent)) = summaries.get(cid) else {
+            break;
+        };
+        for dir in ws {
+            if !dirs.contains(dir) {
+                dirs.push(dir.clone());
             }
         }
-        current = parents.get(cid).map(String::as_str);
+        current = (!parent.is_empty()).then_some(parent.as_str());
     }
     dirs
 }
