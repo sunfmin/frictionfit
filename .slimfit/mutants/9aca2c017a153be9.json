@@ -1,0 +1,16 @@
+{
+  "tree": "d4dd05221a45dd014a64dfd2c4408137fb6b87d0+d1fba762150c532c",
+  "picker": "codex:01a2652b-698a-76e1-bfab-6f5a2c337280:default",
+  "author": "claude-code:458dcb66-9189-5f2c-99c8-09fda2061715:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:200:36: replace && with || in filing",
+        "why": "The tests cover `worker file` and `issue list`, leaving open whether a different `worker` subcommand would be mistaken for a filing.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 42
+}
