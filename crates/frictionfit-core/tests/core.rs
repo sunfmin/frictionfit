@@ -464,3 +464,147 @@ fn timeout_runs_the_program_after_its_duration() {
     let line = "timeout 20 cat a.rs";
     assert_eq!(reads(line, "/w", "/h").local, ["/w/a.rs"]);
 }
+
+#[test]
+fn agy_entry_unquotes_tool_calls_keeps_content_and_drops_thinking_and_non_reads() {
+    use frictionfit_core::record::{Part, agy_entry};
+    let line = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": "2026-12-11T08:29:12Z",
+        "thinking": "internal cat secret.rs",
+        "content": "Checking slimfit source.",
+        "tool_calls": [
+            {
+                "name": "read_file",
+                "args": { "Path": "\"/h/Developments/slimfit/src/keep.rs\"" }
+            },
+            {
+                "name": "run_command",
+                "args": {
+                    "CommandLine": "\"slimfit keep --help && cat src/other.rs\"",
+                    "Cwd": "\"/h/work\""
+                }
+            },
+            {
+                "name": "grep_search",
+                "args": { "SearchPath": "\"~/Developments/slimfit\"", "Query": "\"keep\"" }
+            },
+            {
+                "name": "find_by_name",
+                "args": { "SearchDirectory": "\"/h/Developments/slimfit/src\"", "Pattern": "\"*.rs\"" }
+            },
+            {
+                "name": "list_dir",
+                "args": { "DirectoryPath": "\"/h/Developments/slimfit\"" }
+            },
+            {
+                "name": "view_file",
+                "args": { "AbsolutePath": "\"/h/Developments/slimfit/Cargo.toml\"" }
+            },
+            {
+                "name": "edit_file",
+                "args": { "Path": "\"/h/Developments/slimfit/src/lib.rs\"" }
+            }
+        ]
+    })
+    .to_string();
+    let entry = agy_entry(&line, "conv-1", &[String::from("/w")], "/h").expect("an agy entry");
+    assert_eq!(entry.session, "conv-1");
+    assert_eq!(entry.at, "2026-12-11T08:29:12Z");
+    assert_eq!(entry.cwds, ["/w", "/h/work"]);
+    assert_eq!(
+        entry.parts[0],
+        Part::Text(String::from("Checking slimfit source."))
+    );
+    let calls: Vec<(String, Vec<String>, Vec<String>)> = entry.parts[1..]
+        .iter()
+        .map(|part| match part {
+            Part::Call(call) => (
+                call.shown.clone(),
+                call.local.clone(),
+                call.helps.iter().map(|h| h.line.clone()).collect(),
+            ),
+            Part::Text(said) => panic!("unexpected text: {said}"),
+        })
+        .collect();
+    assert_eq!(
+        calls,
+        vec![
+            (
+                String::from("read_file /h/Developments/slimfit/src/keep.rs"),
+                vec![String::from("/h/Developments/slimfit/src/keep.rs")],
+                vec![],
+            ),
+            (
+                String::from("slimfit keep --help && cat src/other.rs"),
+                vec![String::from("/h/work/src/other.rs")],
+                vec![String::from("slimfit keep --help")],
+            ),
+            (
+                String::from("grep_search keep ~/Developments/slimfit"),
+                vec![String::from("/h/Developments/slimfit")],
+                vec![],
+            ),
+            (
+                String::from("find_by_name *.rs /h/Developments/slimfit/src"),
+                vec![String::from("/h/Developments/slimfit/src")],
+                vec![],
+            ),
+            (
+                String::from("list_dir /h/Developments/slimfit"),
+                vec![String::from("/h/Developments/slimfit")],
+                vec![],
+            ),
+            (
+                String::from("view_file /h/Developments/slimfit/Cargo.toml"),
+                vec![String::from("/h/Developments/slimfit/Cargo.toml")],
+                vec![],
+            ),
+        ]
+    );
+}
+
+#[test]
+fn agy_non_planner_entries_drop_user_and_tool_output_and_relative_without_cwd_is_ignored() {
+    use frictionfit_core::record::agy_entry;
+    for kind in ["USER_INPUT", "GENERIC", "SYSTEM_MESSAGE", "RUN_COMMAND"] {
+        let line = serde_json::json!({
+            "type": kind,
+            "created_at": "2026-12-11T08:29:12Z",
+            "content": "USER-OR-TOOL-OUTPUT cat /h/Developments/slimfit/src/keep.rs"
+        })
+        .to_string();
+        let entry = agy_entry(&line, "conv-1", &[], "/h").expect("entry");
+        assert!(entry.parts.is_empty(), "{kind}: {:?}", entry.parts);
+    }
+    let line = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": "2026-12-11T08:29:12Z",
+        "tool_calls": [
+            { "name": "run_command", "args": { "CommandLine": "\"cat src/keep.rs\"" } }
+        ]
+    })
+    .to_string();
+    let entry = agy_entry(&line, "conv-1", &[], "/h").expect("entry");
+    assert_eq!(entry.cwds, Vec::<String>::new());
+    let frictionfit_core::record::Part::Call(call) = &entry.parts[0] else {
+        panic!("expected call");
+    };
+    assert_eq!(call.local, Vec::<String>::new());
+}
+
+#[test]
+fn workspace_uris_decodes_file_uris_and_percent_escapes() {
+    use frictionfit_core::record::workspace_uris;
+    assert_eq!(
+        workspace_uris(
+            r#"["file:///Users/sunfmin/Developments/control/","file:///Users/sunfmin/Desktop/%E5%AE%A2%E6%9C%8D"]"#
+        ),
+        [
+            "/Users/sunfmin/Developments/control",
+            "/Users/sunfmin/Desktop/客服"
+        ]
+    );
+    assert_eq!(workspace_uris(""), Vec::<String>::new());
+    assert_eq!(workspace_uris("not json"), Vec::<String>::new());
+}

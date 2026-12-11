@@ -1,5 +1,5 @@
-//! A Claude Code session record, one line at a time, and the frictions a
-//! session's lines give.
+//! A session record (Claude Code or `agy`), one line at a time, and the
+//! frictions a session's lines give.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,7 +15,7 @@ use crate::{AgentText, Excerpt};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub session: String,
-    pub cwd: String,
+    pub cwds: Vec<String>,
     pub at: String,
     pub parts: Vec<Part>,
 }
@@ -69,12 +69,130 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
             }
         }
     }
+    let cwds = if cwd.is_empty() {
+        Vec::new()
+    } else {
+        vec![cwd]
+    };
     Some(Entry {
         session,
-        cwd,
+        cwds,
         at,
         parts,
     })
+}
+
+/// One line of an `agy` (Antigravity CLI) transcript (`transcript.jsonl`),
+/// read for conversation `session` (whose workspaces from
+/// `conversation_summaries.db` are `workspaces`) and user home `home`: none
+/// when the line has no `created_at`. Only `PLANNER_RESPONSE` entries yield
+/// agent text (`content`, never `thinking`) and tool calls (`tool_calls`);
+/// user input and tool output are never read.
+pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -> Option<Entry> {
+    let value: Value = serde_json::from_str(line).ok()?;
+    let at = text(&value, "created_at")?;
+    let mut cwds = Vec::new();
+    for dir in workspaces {
+        push_unique(&mut cwds, dir);
+    }
+    let default_cwd = workspaces.first().map(String::as_str).unwrap_or("");
+    let mut parts = Vec::new();
+    if value.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE") {
+        if let Some(said) = text(&value, "content")
+            && !said.is_empty()
+        {
+            parts.push(Part::Text(said));
+        }
+        if let Some(calls) = value.get("tool_calls").and_then(Value::as_array) {
+            for item in calls {
+                let (Some(name), Some(args)) = (text(item, "name"), item.get("args")) else {
+                    continue;
+                };
+                let call_cwd = if name == "run_command" {
+                    agy_arg(args, "Cwd").filter(|dir| !dir.is_empty())
+                } else {
+                    None
+                };
+                if let Some(dir) = &call_cwd {
+                    push_unique(&mut cwds, dir);
+                }
+                let cwd = call_cwd.as_deref().unwrap_or(default_cwd);
+                if let Some(call) = agy_call(&name, args, cwd, home) {
+                    parts.push(Part::Call(call));
+                }
+            }
+        }
+    }
+    Some(Entry {
+        session: session.to_owned(),
+        cwds,
+        at,
+        parts,
+    })
+}
+
+/// The local directory paths named by `agy`'s `workspace_uris` JSON array
+/// (each a `file://` URI, percent-decoded).
+pub fn workspace_uris(raw: &str) -> Vec<String> {
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(raw) else {
+        return Vec::new();
+    };
+    let mut dirs = Vec::new();
+    for item in items {
+        if let Some(uri) = item.as_str()
+            && let Some(path) = file_uri_path(uri)
+        {
+            push_unique(&mut dirs, &path);
+        }
+    }
+    dirs
+}
+
+/// Adds `item` to `items` when non-empty and not already present.
+fn push_unique(items: &mut Vec<String>, item: &str) {
+    if !item.is_empty() && !items.iter().any(|kept| kept == item) {
+        items.push(item.to_owned());
+    }
+}
+
+/// The local path a `file://` URI names, percent-decoded.
+fn file_uri_path(uri: &str) -> Option<String> {
+    let raw = uri.strip_prefix("file://")?;
+    let path = String::from_utf8(percent_decode(raw)).ok()?;
+    let trimmed = if path.len() > 1 {
+        path.trim_end_matches('/')
+    } else {
+        &path
+    };
+    Some(trimmed.to_owned())
+}
+
+/// Percent-decodes `%XX` hex escapes in `raw`.
+fn percent_decode(raw: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut bytes = raw.bytes();
+    while let Some(b) = bytes.next() {
+        if b == b'%' {
+            let mut look = bytes.clone();
+            if let (Some(hi), Some(lo)) = (look.next().and_then(hex), look.next().and_then(hex)) {
+                out.push((hi << 4) | lo);
+                bytes = look;
+                continue;
+            }
+        }
+        out.push(b);
+    }
+    out
+}
+
+/// Hex value of an ASCII hex digit.
+fn hex(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
 }
 
 /// The string `value` holds under `key`.
@@ -82,50 +200,82 @@ fn text(value: &Value, key: &str) -> Option<String> {
     Some(value.get(key)?.as_str()?.to_owned())
 }
 
-/// The tool call `name` with `input`, run in `cwd`, read: none for a tool
-/// that reads no files (`Bash`, `Read`, `Grep` and `Glob` do).
+/// One string argument of an `agy` tool call: values in `transcript.jsonl`
+/// are JSON-encoded strings (e.g. `"\"/abs/path\""`), so unquote when valid
+/// JSON.
+fn agy_arg(args: &Value, key: &str) -> Option<String> {
+    let raw = args.get(key)?.as_str()?;
+    Some(serde_json::from_str::<String>(raw).unwrap_or_else(|_| raw.to_owned()))
+}
+
+/// The Claude Code tool call `name` with `input`, run in `cwd`, read: none
+/// for a tool that reads no files (`Bash`, `Read`, `Grep` and `Glob` do).
 fn call(name: &str, input: &Value, cwd: &str, home: &str) -> Option<Call> {
-    let mut call = Call {
-        shown: String::new(),
-        helps: Vec::new(),
-        local: Vec::new(),
-        remote: Vec::new(),
-    };
-    let path = match name {
-        "Bash" => {
-            let command = text(input, "command")?;
-            let read = reads(&command, cwd, home);
-            call.shown = masked(&command);
-            call.helps = read.helps;
-            call.local = read.local;
-            call.remote = read.remote;
-            return Some(call);
-        }
-        "Read" => text(input, "file_path")?,
-        "Grep" | "Glob" => text(input, "path")?,
+    let (path, pattern) = match name {
+        "Bash" => return Some(shell_call(&text(input, "command")?, cwd, home)),
+        "Read" => (text(input, "file_path")?, None),
+        "Grep" | "Glob" => (text(input, "path")?, text(input, "pattern")),
         _ => return None,
     };
-    call.shown = match text(input, "pattern") {
+    Some(path_call(name, &path, pattern.as_deref(), cwd, home))
+}
+
+/// The `agy` tool call `name` with `args`, run in `cwd`, read: none for a
+/// tool that reads no files.
+fn agy_call(name: &str, args: &Value, cwd: &str, home: &str) -> Option<Call> {
+    let (path, pattern) = match name {
+        "run_command" => return Some(shell_call(&agy_arg(args, "CommandLine")?, cwd, home)),
+        "read_file" => (agy_arg(args, "Path")?, None),
+        "view_file" => (agy_arg(args, "AbsolutePath")?, None),
+        "list_dir" => (agy_arg(args, "DirectoryPath")?, None),
+        "grep_search" => (agy_arg(args, "SearchPath")?, agy_arg(args, "Query")),
+        "find_by_name" => (agy_arg(args, "SearchDirectory")?, agy_arg(args, "Pattern")),
+        _ => return None,
+    };
+    Some(path_call(name, &path, pattern.as_deref(), cwd, home))
+}
+
+/// A shell command call, read in `cwd`.
+fn shell_call(command: &str, cwd: &str, home: &str) -> Call {
+    let read = reads(command, cwd, home);
+    Call {
+        shown: masked(command),
+        helps: read.helps,
+        local: read.local,
+        remote: read.remote,
+    }
+}
+
+/// A path-reading tool call (`Read`, `Grep`, `Glob`, `read_file`, etc.).
+fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &str) -> Call {
+    let shown = match pattern {
         Some(pattern) => masked(&format!("{name} {pattern} {path}")),
         None => masked(&format!("{name} {path}")),
     };
-    if let Some(path) = path_of(&path, cwd, home) {
-        call.local.push(path);
+    let mut local = Vec::new();
+    if let Some(path) = path_of(path, cwd, home) {
+        local.push(path);
     }
-    Some(call)
+    Call {
+        shown,
+        helps: Vec::new(),
+        local,
+        remote: Vec::new(),
+    }
 }
 
 impl Entry {
     /// The local paths the scan needs to know the repository of: where
     /// the entry ran, and each path its calls read.
     pub fn paths(&self) -> Vec<String> {
-        let mut paths = vec![self.cwd.clone()];
+        let mut paths = Vec::new();
+        for cwd in &self.cwds {
+            push_unique(&mut paths, cwd);
+        }
         for part in &self.parts {
             if let Part::Call(call) = part {
                 for path in &call.local {
-                    if !paths.contains(path) {
-                        paths.push(path.clone());
-                    }
+                    push_unique(&mut paths, path);
                 }
             }
         }
@@ -215,12 +365,16 @@ impl Session {
         checkouts: &[Checkout],
     ) -> Taken {
         let mut taken = Taken::default();
-        if let Some(place) = places.get(&entry.cwd) {
-            for tool in checkouts.iter().filter(|checkout| checkout.program) {
-                if tool.origin == place.origin {
-                    taken.working.push(tool.name.clone());
-                    if !self.working.contains(&tool.name) {
-                        self.working.push(tool.name.clone());
+        for cwd in &entry.cwds {
+            if let Some(place) = places.get(cwd) {
+                for tool in checkouts.iter().filter(|checkout| checkout.program) {
+                    if tool.origin == place.origin {
+                        if !taken.working.contains(&tool.name) {
+                            taken.working.push(tool.name.clone());
+                        }
+                        if !self.working.contains(&tool.name) {
+                            self.working.push(tool.name.clone());
+                        }
                     }
                 }
             }
