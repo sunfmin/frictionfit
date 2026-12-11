@@ -42,12 +42,14 @@ enum Kind {
     },
 }
 
-/// Scans every session record under the user's home for reads of `host`'s tools,
-/// from where the last scan stopped (from the start of each, with `since`), keeping in `store`
-/// each friction from the start on, which records it read and how far.
+/// Scans every session record under the user's `home` (none while `HOME`
+/// is unset) for reads of `host`'s tools, from where the last scan stopped
+/// (from the start of each, with `since`), keeping in `store` each friction
+/// from the start on, which records it read and how far.
 pub(crate) fn scan(
     store: &mut Store,
     host: &Host,
+    home: Option<PathBuf>,
     since: Option<String>,
     findings: &mut Vec<Finding>,
     read: &mut Read,
@@ -64,7 +66,7 @@ pub(crate) fn scan(
             return Ok(());
         }
     };
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+    let Some(home) = home else {
         findings.push(Finding {
             finding: String::from("HOME is not set: no session records to find"),
             fix: format!("run {BINARY} as the user whose sessions it reads"),
@@ -361,5 +363,84 @@ fn jsonl(dir: &Path, files: &mut Vec<PathBuf>) {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use frictionfit_core::STEPS;
+
+    use super::*;
+
+    /// A directory of the test's own, removed when it ends.
+    struct Dir(PathBuf);
+
+    impl Dir {
+        fn new(test: &str) -> Dir {
+            let name = format!("{}-{test}-{}", env!("CARGO_PKG_NAME"), std::process::id());
+            let dir = std::env::temp_dir().join(name);
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Dir(dir)
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// What a scan of `home` finds on a begun store in `dir`, one tool
+    /// listed, and what it read.
+    fn scanned(dir: &Dir, home: Option<PathBuf>) -> (Vec<Finding>, Read) {
+        let mut store = Store::open(BINARY, Some(&dir.0.join("store.db")), STEPS).unwrap();
+        (store.connection())
+            .execute(
+                "INSERT INTO started (id, at) VALUES (1, '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+        let mut host = Host::default();
+        host.clones.insert("tool".into(), dir.0.join("tool"));
+        let (mut findings, mut read) = (Vec::new(), Read::default());
+        scan(&mut store, &host, home, None, &mut findings, &mut read).unwrap();
+        (findings, read)
+    }
+
+    #[test]
+    fn a_home_with_neither_engine_s_records_is_a_finding_naming_both_places() {
+        let dir = Dir::new("recordless");
+        let home = dir.0.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let (findings, read) = scanned(&dir, Some(home.clone()));
+        let [Finding { finding, fix }] = &findings[..] else {
+            panic!("not one finding: {findings:?}");
+        };
+        let claude = home.join(".claude/projects");
+        let agy = home.join(".gemini/antigravity-cli/brain");
+        let said = format!(
+            "no session records at {} or {}",
+            claude.display(),
+            agy.display()
+        );
+        assert_eq!(finding, &said);
+        assert!(fix.contains("Claude Code or agy"), "{fix}");
+        assert_eq!(read, Read::default());
+    }
+
+    #[test]
+    fn with_home_unset_a_scan_is_one_finding_and_reads_nothing() {
+        let dir = Dir::new("homeless");
+        let (findings, read) = scanned(&dir, None);
+        let [Finding { finding, fix }] = &findings[..] else {
+            panic!("not one finding: {findings:?}");
+        };
+        assert_eq!(finding, "HOME is not set: no session records to find");
+        assert_eq!(
+            fix,
+            &format!("run {BINARY} as the user whose sessions it reads")
+        );
+        assert_eq!(read, Read::default());
     }
 }

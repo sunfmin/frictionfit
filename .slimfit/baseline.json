@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3550,
-      "test_lines": 2910,
-      "tests": 80,
+      "prod_lines": 3556,
+      "test_lines": 2978,
+      "tests": 82,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2354,
+      "covered_lines": 2374,
       "uncovered_lines": 33
     }
   },
@@ -321,27 +321,9 @@
   "kept_spans": [
     {
       "suite": "rust",
-      "file": "crates/frictionfit-service/src/scan.rs",
-      "start": 81,
-      "end": 91,
-      "function": "scan",
-      "hash": "d8812d879176917f",
-      "reason": "Reached only after doctor or next asks the factorium program for the host and it lists at least one tool (host.clones non-empty), so no fast test without process spawns can reach this span through handle"
-    },
-    {
-      "suite": "rust",
-      "file": "crates/frictionfit-service/src/scan.rs",
-      "start": 68,
-      "end": 72,
-      "function": "scan",
-      "hash": "1ad4c5d64bd8f55e",
-      "reason": "Reached only after doctor or next asks the factorium program for the host, so no fast test without process spawns can reach this span through handle"
-    },
-    {
-      "suite": "rust",
       "file": "crates/frictionfit-service/src/next.rs",
-      "start": 85,
-      "end": 86,
+      "start": 86,
+      "end": 87,
       "function": "Plan::run",
       "hash": "2fdba1b1764dbce3",
       "reason": "Reached only when factorium issue list or show fails for one tool after factorium::host, scan, and counted succeed; no fast test without process spawns can reach this span through handle"
@@ -349,8 +331,8 @@
     {
       "suite": "rust",
       "file": "crates/frictionfit-service/src/next.rs",
-      "start": 128,
-      "end": 129,
+      "start": 129,
+      "end": 130,
       "function": "Plan::tool (closure)",
       "hash": "7593d20883e26a84",
       "reason": "Reached only when factorium issue add fails for one tool after factorium::host, scan, counted, and reports succeed; no fast test without process spawns can reach this span through handle"
@@ -392,8 +374,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 100,
-      "test_seconds": 10.664
+      "uncovered_lines": 84,
+      "test_seconds": 24.687
     }
   }
 }
