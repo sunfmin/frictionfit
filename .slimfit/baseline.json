@@ -170,6 +170,60 @@
       "test": "frictionfit::binary::each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new",
       "hash": "8439fa98e55ee5a8",
       "reason": "Its world holds slimfit and agent-xcode alone, the survey test's holds bizkernel and factorium beside them; no assertion of one checks the other's outcome, and folding them would change what each counts."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it",
+      "hash": "8a0d33cd5d664845",
+      "reason": "Checks the full report lifecycle (file, comment on open report, rerun no-op, re-file naming prior closed report, comment on legacy per-key report); the control-center test checks owner_chat_dir exclusion and asserts none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
+      "hash": "7915358d067b4803",
+      "reason": "Checks db export schema, init dry-run and idempotency, changes --since for started/friction/ran/reported with text redaction, and bad_cursor refusal; next_all checks report bodies and doctor counts, and folding both would hide which failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan",
+      "hash": "550f4a0e5195e360",
+      "reason": "Downgrades store.db to user_version 2 to check one-time migration populating ran without rescanning lines; the guarded-folder test is macOS-only and checks git skipping ~/Downloads, with zero shared assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::the_watch_makes_no_friction_but_with_factorium",
+      "hash": "03fe14ada5509cae",
+      "reason": "Checks the watch exclusion rule (other tools excluded, factorium still counted, sibling dir counted, unknown watch dir refused); the guarded-folder test is macOS-only and checks git skipping ~/Downloads"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does",
+      "hash": "d4837f7e0f033622",
+      "reason": "Checks the .gitignore rule (ignored file excluded, force-tracked file and symlinked source counted); the guarded-folder test is macOS-only and checks git skipping ~/Downloads"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_checkout_git_never_answers_in_or_with_no_origin_leaves_out_only_its_tool",
+      "hash": "8b10c080e122a68a",
+      "reason": "Checks checkout discovery findings when a checkout's git hangs or has no origin (2 findings, remote-add fix); the other checks a hanging git during session scanning (1 finding, process killed and reaped), so findings and pid counts conflict"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there",
+      "hash": "915f99eead8ef968",
+      "reason": "macOS-only test checking git is never started in ~/Downloads (including symlink or missing file) while a listed checkout in ~/Documents is scanned with 0 findings; the held-git test expects a held finding and killed git"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed",
+      "hash": "a0188e8cd5baf64b",
+      "reason": "Cross-platform test checking a hanging git subprocess produces one finding and is killed and reaped before the next directory; the other is macOS-only and uses DYLD_INSERT_LIBRARIES to stall stat syscalls, with conflicting findings"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first",
+      "hash": "2eeca6b26d5b9852",
+      "reason": "Checks Host::worktree attributes files inside removed worktrees of two different tools to each worker's own tool regardless of checkout order; the survey test checks survey exclusions and filed order, so folding would alter its counts and hide which rule failed"
     }
   ],
   "kept_files": [
