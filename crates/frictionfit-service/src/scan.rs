@@ -428,4 +428,19 @@ mod tests {
         assert!(fix.contains("Claude Code or agy"), "{fix}");
         assert_eq!(read, Read::default());
     }
+
+    #[test]
+    fn with_home_unset_a_scan_is_one_finding_and_reads_nothing() {
+        let dir = Dir::new("homeless");
+        let (findings, read) = scanned(&dir, None);
+        let [Finding { finding, fix }] = &findings[..] else {
+            panic!("not one finding: {findings:?}");
+        };
+        assert_eq!(finding, "HOME is not set: no session records to find");
+        assert_eq!(
+            fix,
+            &format!("run {BINARY} as the user whose sessions it reads")
+        );
+        assert_eq!(read, Read::default());
+    }
 }
