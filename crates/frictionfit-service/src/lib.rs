@@ -124,7 +124,7 @@ fn doctor(process: &Process, since: Option<String>) -> Answer {
         let mut store =
             Store::open(BINARY, process.db.as_deref(), STEPS).map_err(|e| finding(&e))?;
         let host = factorium::host(&mut findings).map_err(factorium::finding)?;
-        if let Err(refusal) = scan(&mut store, &host, since, &mut findings, &mut read) {
+        if let Err(refusal) = scan(&mut store, &host, home(), since, &mut findings, &mut read) {
             findings.push(finding(&refusal));
         }
         let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
@@ -203,6 +203,12 @@ fn export(process: &Process) -> Result<Answer, Refusal> {
         tables: export["tables"].clone(),
         cursor: export["cursor"].as_str().unwrap_or_default().to_owned(),
     })
+}
+
+/// The user's home, whose session records a scan reads: none while `HOME`
+/// is unset.
+pub(crate) fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
 }
 
 /// A day, in seconds.

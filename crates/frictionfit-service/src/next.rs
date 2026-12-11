@@ -15,7 +15,7 @@ use crate::counts::{Kept, Which, by_tool, counted};
 use crate::factorium::Host;
 use crate::keep::Keeping;
 use crate::scan::scan;
-use crate::{Process, factorium, finding};
+use crate::{Process, factorium, finding, home};
 
 /// `next --all`: scans as `doctor` does, then files or comments each tool's
 /// new frictions, keeping which went where; with `dry_run`, the same plan,
@@ -37,17 +37,18 @@ pub(crate) fn next(process: &Process, dry_run: bool) -> Answer {
             };
             // A scan cut short may not know yet where each session ran: what
             // counts is filed by the next run.
-            let done = scan(&mut store, &host, None, &mut findings, &mut read).and_then(|()| {
-                Plan {
-                    store: &mut store,
-                    host: &host,
-                    dry_run,
-                    findings: &mut findings,
-                    filed: &mut filed,
-                    commented: &mut commented,
-                }
-                .run()
-            });
+            let done =
+                scan(&mut store, &host, home(), None, &mut findings, &mut read).and_then(|()| {
+                    Plan {
+                        store: &mut store,
+                        host: &host,
+                        dry_run,
+                        findings: &mut findings,
+                        filed: &mut filed,
+                        commented: &mut commented,
+                    }
+                    .run()
+                });
             if let Err(refusal) = done {
                 findings.push(finding(&refusal));
             }

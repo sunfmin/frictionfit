@@ -78,6 +78,7 @@ pub fn refused(why: String) -> Answer {
 }
 
 /// What factorium says of this host, read on each scan.
+#[cfg_attr(test, derive(Default))]
 pub struct Host {
     /// Every checkout listed that has an origin, tools and libraries.
     pub checkouts: Vec<Checkout>,
