@@ -3,17 +3,17 @@
 //! far each record was read. `scan` is its one entry; `doctor` and
 //! `next --all` each begin with it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::db::Store;
-use rusqlite::OptionalExtension;
+use rusqlite::{OpenFlags, OptionalExtension};
 
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::kept::{Found, Ran, Surveyed, Working};
-use frictionfit_core::record::{Checkout, Session, entry};
+use frictionfit_core::record::{Checkout, Session, agy_entry, entry, workspace_uris};
 use frictionfit_core::{BINARY, Finding, Read};
 
 use crate::factorium::Host;
@@ -22,7 +22,25 @@ use crate::places::Places;
 use crate::{began, failed, iso};
 
 /// Where Claude Code keeps its session records, under the user's home.
-const RECORDS: &str = ".claude/projects";
+const CLAUDE_RECORDS: &str = ".claude/projects";
+/// Where `agy` (Antigravity CLI) keeps its data and transcripts, under the
+/// user's home.
+const AGY_ROOT: &str = ".gemini/antigravity-cli";
+const AGY_TRANSCRIPT: &str = ".system_generated/logs/transcript.jsonl";
+
+/// One session record file to scan and the engine that wrote it.
+struct RecordFile {
+    path: PathBuf,
+    kind: Kind,
+}
+
+enum Kind {
+    Claude,
+    Agy {
+        session: String,
+        workspaces: Vec<String>,
+    },
+}
 
 /// Scans every session record under the user's home for reads of `host`'s tools,
 /// from where the last scan stopped (from the start of each, with `since`), keeping in `store`
@@ -56,17 +74,23 @@ pub(crate) fn scan(
     if host.clones.is_empty() {
         return Ok(());
     }
-    let records = home.join(RECORDS);
-    if !records.is_dir() {
+    let claude = home.join(CLAUDE_RECORDS);
+    let agy_root = home.join(AGY_ROOT);
+    let agy = agy_root.join("brain");
+    if !claude.is_dir() && !agy.is_dir() {
         findings.push(Finding {
-            finding: format!("no session records at {}", records.display()),
-            fix: String::from("run Claude Code on this host: it keeps its sessions there"),
+            finding: format!(
+                "no session records at {} or {}",
+                claude.display(),
+                agy.display()
+            ),
+            fix: String::from(
+                "run Claude Code or agy on this host: they keep their sessions there",
+            ),
         });
         return Ok(());
     }
-    let mut files = Vec::new();
-    jsonl(&records, &mut files);
-    files.sort();
+    let files = discover(&claude, &agy_root, &agy);
     let mut places = Places::new(&home, host, findings);
     let home = home.to_string_lossy().into_owned();
     for file in files {
@@ -103,15 +127,15 @@ struct Scan<'a> {
 /// record; how far it read appends no change.
 fn scan_record(
     store: &mut Store,
-    file: &Path,
+    file: &RecordFile,
     scan: &Scan,
     places: &mut Places,
     read: &mut Read,
 ) -> Result<(), Refusal> {
-    let Ok(meta) = std::fs::metadata(file) else {
+    let Ok(meta) = std::fs::metadata(&file.path) else {
         return Ok(());
     };
-    let record = file.to_string_lossy().into_owned();
+    let record = file.path.to_string_lossy().into_owned();
     let mut keeping = Keeping::begin(store)?;
     let (lines, bytes, placed): (i64, i64, bool) = keeping
         .transaction
@@ -138,7 +162,7 @@ fn scan_record(
     {
         return Ok(());
     }
-    let Ok(content) = std::fs::read(file) else {
+    let Ok(content) = std::fs::read(&file.path) else {
         return Ok(());
     };
     // Only whole lines: one being written is read when it ends.
@@ -165,10 +189,19 @@ fn scan_record(
         if line.is_empty() {
             continue;
         }
-        let Some(entry) = entry(line, scan.home) else {
+        let parsed = match &file.kind {
+            Kind::Claude => entry(line, scan.home),
+            Kind::Agy {
+                session,
+                workspaces,
+            } => agy_entry(line, session, workspaces, scan.home),
+        };
+        let Some(entry) = parsed else {
             continue;
         };
-        ran.insert((entry.session.clone(), entry.cwd.clone()));
+        for cwd in &entry.cwds {
+            ran.insert((entry.session.clone(), cwd.clone()));
+        }
         // Placed, read before or not: what the session read of the tools it
         // works on and of others decides which of its later reads a survey
         // pairs.
@@ -223,6 +256,95 @@ fn scan_record(
         )
         .map_err(failed)?;
     keeping.commit()
+}
+
+/// Discovers Claude Code (`~/.claude/projects/**/*.jsonl`) and `agy`
+/// (`~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl`)
+/// session records, sorted deterministically.
+fn discover(claude: &Path, agy_root: &Path, agy: &Path) -> Vec<RecordFile> {
+    let mut records = Vec::new();
+    if claude.is_dir() {
+        let mut files = Vec::new();
+        jsonl(claude, &mut files);
+        records.extend(files.into_iter().map(|path| RecordFile {
+            path,
+            kind: Kind::Claude,
+        }));
+    }
+    if agy.is_dir() {
+        let summaries =
+            agy_summaries(&agy_root.join("conversation_summaries.db")).unwrap_or_default();
+        if let Ok(entries) = std::fs::read_dir(agy) {
+            for item in entries.flatten() {
+                if !item.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    continue;
+                }
+                let path = item.path().join(AGY_TRANSCRIPT);
+                if path.is_file() {
+                    let session = item.file_name().to_string_lossy().into_owned();
+                    let workspaces = inherited_workspaces(&summaries, &session);
+                    records.push(RecordFile {
+                        path,
+                        kind: Kind::Agy {
+                            session,
+                            workspaces,
+                        },
+                    });
+                }
+            }
+        }
+    }
+    records.sort_by(|a, b| a.path.cmp(&b.path));
+    records
+}
+
+/// Workspace URIs and parent links read from `agy`'s
+/// `conversation_summaries.db` beside `brain/`, keyed by conversation ID.
+fn agy_summaries(db: &Path) -> rusqlite::Result<HashMap<String, (Vec<String>, String)>> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = rusqlite::Connection::open_with_flags(db, flags)?;
+    let _ = conn.busy_timeout(Duration::from_secs(2));
+    let mut stmt = conn.prepare(
+        "SELECT conversation_id, workspace_uris, parent_conversation_id \
+         FROM conversation_summaries",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+        ))
+    })?;
+    let mut summaries = HashMap::new();
+    for (id, uris, parent) in rows.flatten() {
+        summaries.insert(id, (workspace_uris(&uris), parent));
+    }
+    Ok(summaries)
+}
+
+/// All workspace directories of `session` and its ancestor conversations.
+fn inherited_workspaces(
+    summaries: &HashMap<String, (Vec<String>, String)>,
+    session: &str,
+) -> Vec<String> {
+    let mut dirs = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut current = Some(session);
+    while let Some(cid) = current {
+        if !seen.insert(cid) {
+            break;
+        }
+        let Some((ws, parent)) = summaries.get(cid) else {
+            break;
+        };
+        for dir in ws {
+            if !dirs.contains(dir) {
+                dirs.push(dir.clone());
+            }
+        }
+        current = (!parent.is_empty()).then_some(parent.as_str());
+    }
+    dirs
 }
 
 /// Adds every `.jsonl` file under `dir`, at any depth, to `files`.

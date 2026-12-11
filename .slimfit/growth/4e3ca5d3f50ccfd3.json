@@ -1,0 +1,10 @@
+{
+  "tree": "2d1acc0112f1acbc11a043ba0e019175b3588bec+b4d1ee85e4afe11f",
+  "lines": 231,
+  "serves": "frictionfit#1",
+  "considered": "Reused existing Session::take, shell::reads, mask::masked, scan_record incremental line cursor, and counts.rs filtering rules; factored shared shell_call/path_call/push_unique helpers between Claude Code and agy.",
+  "reviewer": "codex:01a264c4-7888-7a10-a512-034ce0188bd2:default",
+  "author": "agy:2c92bcae-fbf8-5177-ad98-52b4b3917ec8:default",
+  "cut": "In crates/frictionfit-core/src/record.rs, replace percent_decode and hex with percent_encoding::percent_decode_str(...).decode_utf8().ok() and reuse push_unique for both working-tool lists. In crates/frictionfit-service/src/scan.rs, collect both engines’ records directly into one vector and sort it once by path, derive brain from AGY_ROOT, and use one map from conversation ID to (workspaces, parent), returning a Result from agy_summaries and defaulting to an empty map at its caller.",
+  "answer": "Applied all cuts in scan.rs (single sorted records vector, brain derived from AGY_ROOT, single summaries map returning rusqlite::Result) and reused push_unique for both working-tool lists in record.rs. Kept percent_decode/hex in frictionfit-core because percent-encoding is not in Cargo.lock and adding a new dependency to the Flux-verified pure crate is heavier than 20 lines of pure Rust."
+}

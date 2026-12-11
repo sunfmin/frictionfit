@@ -13,7 +13,7 @@ The words frictionfit uses, each once.
 - **Friction key**: `<tool>:<file>`, the name of what a friction read: the tool and the file of its repository. A friction report holds one `friction-key:` line per file it covers.
 - **Friction report**: the issue filed on a tool's checkout for that tool's frictions, at most one open per tool: its body holds one line `friction-key: <tool>:<file>` per file read, and the evidence grouped by session; later frictions are added as comments while it is open.
 - **Evidence**: what a friction report quotes of a friction: the tool calls (command, path, URL, secrets masked), the help commands the session ran before them, and up to ~300 characters the agent wrote around them. Never a tool's output, never a user's message.
-- **Session record**: an engine's record of one session, read after the fact; first Claude Code's `~/.claude/projects/*.jsonl`.
+- **Session record**: an engine's record of one session, read after the fact; Claude Code's `~/.claude/projects/**/*.jsonl` and `agy`'s `~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl`.
 - **Guarded folder**: a folder of the home macOS opens to a program only once the user allowed it (`~/Downloads`, other apps' data). No scan starts git in one, but in a checkout factorium lists there.
 - **Held**: said of a directory the file system or git does not answer about in time. A scan takes it as in no repository, names it in a finding and goes on.
 - **Scan**: reading every session record from where the last scan of it stopped (from the start, with `--since`), keeping each friction found and how far each record was read; `doctor` and `next --all` each begin with one.

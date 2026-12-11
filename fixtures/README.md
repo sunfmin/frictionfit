@@ -9,6 +9,7 @@ Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fiel
 - `survey-lightbox-callers.jsonl`: a real worker session of lightbox (8486f923, 2026-12-09) finding lightbox's callers, its first 15 entries: from `~/Developments`, one `grep` over about ten repos' gate scripts, bizkernel's gate.sh among them. Expected: no friction.
 - `survey-library-callers.jsonl`: a real worker session of factum (4e4e8579, 2026-12-09), its lines 112 and 118: checking factum's downstream users, each call greps opcore, a library, beside factorium (`Cargo.toml`s, `crates`). Expected: no friction.
 - `survey-gate-script.jsonl`: a real session of factorium's watch (bdecf7c0, 2026-12-09), its line 2045: it reads factorium's models/margin.sh, which factorium's gate.sh and slow.sh run. Expected: no friction.
+- `agy-slimfit-source.jsonl`: synthetic `agy` transcript (`PLANNER_RESPONSE` with JSON-encoded string `args`, `USER_INPUT`, `GENERIC`). After `slimfit keep --help`, it reads slimfit's src/keep.rs via `read_file` and lists slimfit via `run_command`. Expected: frictions for tool `slimfit`, carrying `slimfit keep --help` and agent `content`, with user input, thinking, tool output and tokens excluded.
 
 The real ones were dated 2026-12-05 here, as the tests replace that date.
 

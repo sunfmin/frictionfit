@@ -34,7 +34,7 @@ const VERSION: &str = match option_env!("FRICTIONFIT_RELEASE") {
 ///
 /// A friction report, an issue titled `friction report <tool>: …` on a checkout of factorium, is frictionfit's alone: what counts as a friction, the scan, and the report's text and filing are all here. factorium has no friction code: it only keeps the issues in its tracker and runs `frictionfit next --all` among frictionfit's own `[idle]` tasks. To change what a report counts or says, file on frictionfit's checkout, not factorium's.
 ///
-/// A tool is a checkout of this host's factorium (`factorium checkout list`) that has a program, known by its origin URL: a program of the checkout's name is on the PATH, or the checkout tracks a `src/main.rs`. A library or an app has no help to grow: it makes no frictions and gets no report. A friction is one tool call in this host's Claude Code session records (`~/.claude/projects`) that read a tool's source: a `Read`, `Grep` or `Glob` of a path in any clone of its repository, a shell command that reads one (`cat`, `sed`, `grep`, `head`, `tail`, `rg`, `find`, `ls`, after any `cd`), `gh api repos/<o>/<r>/contents|git/trees|git/blobs…`, `gh repo clone` or `git clone` of it. A command whose output is thrown away (`>/dev/null`), `ls -d` and `sed -i` read nothing.
+/// A tool is a checkout of this host's factorium (`factorium checkout list`) that has a program, known by its origin URL: a program of the checkout's name is on the PATH, or the checkout tracks a `src/main.rs`. A library or an app has no help to grow: it makes no frictions and gets no report. A friction is one tool call in this host's Claude Code (`~/.claude/projects`) or `agy` (`~/.gemini/antigravity-cli/brain`) session records that read a tool's source: a `Read`, `Grep` or `Glob` (in `agy`: `read_file`, `view_file`, `list_dir`, `grep_search`, `find_by_name`) of a path in any clone of its repository, a shell command (`Bash` or `agy`'s `run_command`) that reads one (`cat`, `sed`, `grep`, `head`, `tail`, `rg`, `find`, `ls`, after any `cd`), `gh api repos/<o>/<r>/contents|git/trees|git/blobs…`, `gh repo clone` or `git clone` of it. A command whose output is thrown away (`>/dev/null`), `ls -d` and `sed -i` read nothing.
 ///
 /// A read no help could spare is no friction:
 ///
@@ -89,7 +89,7 @@ enum Command {
     },
     /// Finds the frictions in this host's session records and answers each tool's of the last 30 days.
     ///
-    /// It reads the machine `handle` runs on: `factorium checkout list`, `factorium settings owner_chat_dir`, `factorium workers --all`, `factorium issue show` of the issue of each worker whose frictions it counts, git in each checkout and in each directory a session read, and every `*.jsonl` under `~/.claude/projects`. It changes no file but its store, where it keeps the frictions it found, which records it read and up to which line, which sessions ran in a tool's own repository, and the directories each session ran in: a second run reads only the lines added since, and a record not grown is not opened.
+    /// It reads the machine `handle` runs on: `factorium checkout list`, `factorium settings owner_chat_dir`, `factorium workers --all`, `factorium issue show` of the issue of each worker whose frictions it counts, git in each checkout and in each directory a session read, every `*.jsonl` under `~/.claude/projects`, and every `*/.system_generated/logs/transcript.jsonl` under `~/.gemini/antigravity-cli/brain` (with workspace directories from `~/.gemini/antigravity-cli/conversation_summaries.db` when present). It changes no file but its store, where it keeps the frictions it found, which records it read and up to which line, which sessions ran in a tool's own repository, and the directories each session ran in: a second run reads only the lines added since, and a record not grown is not opened.
     ///
     /// It answers `{"findings": [{"finding": "…", "fix": "…"}], "read": {"records": <n>, "lines": <n>}, "tools": [{"tool": "<name>", "frictions": <n>, "sessions": <n>, "keys": [{"key": "<tool>:<file>", "frictions": <n>, "sessions": <n>}]}], "cursor": "<cursor>"}`, and exits 0 either way: `read` the records it opened and the lines new to it, `tools` the tools with a friction in the last 30 days, the most-read key first, `cursor` the cursor of the store's changes read with them (`frictionfit changes --since <cursor>` answers every write after, once; `null` when nothing was counted: the store did not open, or factorium failed). Each friction's evidence is in the store: `frictionfit db export`, the table `friction`.
     ///
@@ -155,7 +155,7 @@ enum DbCommand {
 ///
 /// ## Where a session ran
 ///
-/// Each line of a Claude Code session record names the directory the session was in at that line, its `cwd`. A shell `cd` moves it into a directory the session may work in; one that leaves them, Claude Code moves back. A factorium worker starts in its role directory (`~/.local/share/factorium/role/issues/<checkout>-<n>-<attempt>`, which is also the name of its records' folder under `~/.claude/projects`), in no repository, and is in its worktree on each line whose `cwd` is there. A session ran in every directory any of its lines names, its subagents with it: one line in the tool's repository or worktree makes all of the session's reads of that tool none, those before that line too.
+/// Each line of a Claude Code session record names the directory the session was in at that line, its `cwd`. A shell `cd` moves it into a directory the session may work in; one that leaves them, Claude Code moves back. A factorium worker starts in its role directory (`~/.local/share/factorium/role/issues/<checkout>-<n>-<attempt>`, which is also the name of its records' folder under `~/.claude/projects`), in no repository, and is in its worktree on each line whose `cwd` is there. An `agy` transcript under `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` uses `<conversation-id>` as its `session` and gets its directories from `~/.gemini/antigravity-cli/conversation_summaries.db` (`workspace_uris`, inheriting any parent conversation's) and any `Cwd` on `run_command`. A session ran in every directory any of its lines names, its subagents with it: one line in the tool's repository or worktree makes all of the session's reads of that tool none, those before that line too.
 ///
 /// ## Checking one friction
 ///
@@ -333,6 +333,16 @@ mod tests {
             assert!(report.contains(fact), "{fact}: {report}");
         }
         assert!(printed(&["--help"]).0.contains("frictionfit help report"));
+        assert!(
+            printed(&["--help"])
+                .0
+                .contains("~/.gemini/antigravity-cli/brain")
+        );
+        assert!(
+            printed(&["doctor", "--help"])
+                .0
+                .contains("~/.gemini/antigravity-cli/brain")
+        );
     }
 
     #[test]

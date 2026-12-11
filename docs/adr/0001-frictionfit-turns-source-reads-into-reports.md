@@ -4,7 +4,7 @@ The owner asked for it (Felix, 2026-12-05, control-center session): 「我觉得
 
 - **Never forbids**: reading source stays allowed; each read becomes a friction, so the tool's help grows to hold what was missing.
 - **One host**: it runs on mac-studio only, where the owner's work runs, reads that host's session records and files on that host's checkouts. Nothing crosses hosts.
-- **After the fact**: it scans session records; it installs no hook and refuses nothing. First Claude Code's (`~/.claude/projects/*.jsonl`); other engines later, each behind its reader.
+- **After the fact**: it scans session records; no hook, no refusal. Claude Code (`~/.claude/projects`) and agy (`~/.gemini/antigravity-cli/brain`).
 - **Tools**: only programs whose repository is a checkout on this host, by origin URL (`factorium checkout list`).
 - **Not a friction**: a session whose working directory is in the tool's own repository or worktree; of any tool, one in the owner's control center (ADR 0003).
 - **Grouping**: by tool, mechanically: frictionfit calls no model. A tool has at most one open report, its frictions grouped by session: an agent hunting one fact reads several files. Its worker decides, in the tool's repository, what the help lacks.

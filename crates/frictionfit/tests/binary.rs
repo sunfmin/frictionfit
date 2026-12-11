@@ -221,6 +221,68 @@ impl World {
         std::fs::write(path, text).unwrap();
     }
 
+    /// Writes an `agy` transcript for `conversation_id`, creating its brain
+    /// directory tree, optionally registering `workspaces` and `parent` in
+    /// `conversation_summaries.db`.
+    fn write_agy(
+        &self,
+        conversation_id: &str,
+        text: &str,
+        workspaces: &[&Path],
+        parent: Option<&str>,
+    ) -> PathBuf {
+        let logs = self
+            .home()
+            .join(".gemini/antigravity-cli/brain")
+            .join(conversation_id)
+            .join(".system_generated/logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let path = logs.join("transcript.jsonl");
+        std::fs::write(&path, text).unwrap();
+        if !workspaces.is_empty() || parent.is_some() {
+            let db = self
+                .home()
+                .join(".gemini/antigravity-cli/conversation_summaries.db");
+            let uris: Vec<String> = workspaces
+                .iter()
+                .map(|dir| format!("file://{}", dir.display()))
+                .collect();
+            let uris = serde_json::to_string(&uris).unwrap();
+            let parent = parent.unwrap_or("");
+            let sql = format!(
+                "CREATE TABLE IF NOT EXISTS conversation_summaries (\
+                   conversation_id TEXT PRIMARY KEY, \
+                   workspace_uris TEXT NOT NULL DEFAULT '', \
+                   parent_conversation_id TEXT NOT NULL DEFAULT ''); \
+                 INSERT OR REPLACE INTO conversation_summaries \
+                   (conversation_id, workspace_uris, parent_conversation_id) \
+                 VALUES ('{conversation_id}', '{}', '{parent}');",
+                uris.replace('\'', "''")
+            );
+            let status = Command::new("sqlite3").arg(&db).arg(&sql).status().unwrap();
+            assert!(status.success(), "sqlite3 failed");
+        }
+        path
+    }
+
+    /// The `agy` fixture `name` written as `conversation_id`'s transcript on
+    /// `date`.
+    fn agy_record(
+        &self,
+        conversation_id: &str,
+        name: &str,
+        date: &str,
+        workspaces: &[&Path],
+    ) -> PathBuf {
+        let mut text = std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap();
+        let home = self.home();
+        for fixture_home in FIXTURE_HOMES {
+            text = text.replace(fixture_home, home.to_str().unwrap());
+        }
+        text = text.replace(FIXTURE_DATE, &format!("{date}T"));
+        self.write_agy(conversation_id, &text, workspaces, None)
+    }
+
     /// The binary, to run with `args` in this world.
     fn binary(&self, args: &[&str]) -> Command {
         let mut command = Command::new(BINARY);
@@ -1847,4 +1909,206 @@ fn a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first() {
         counted_keys(&world),
         ["agent-xcode:src/a.rs", "slimfit:src/b.rs"]
     );
+}
+
+/// One `PLANNER_RESPONSE` line of an `agy` transcript reading `path` at `at`.
+fn agy_read_line(at: &str, path: &Path) -> String {
+    let encoded = serde_json::to_string(path.to_str().unwrap()).unwrap();
+    json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at,
+        "tool_calls": [{ "name": "read_file", "args": { "Path": encoded } }],
+    })
+    .to_string()
+}
+
+#[test]
+fn agy_transcript_records_frictions_incrementally_and_respects_since() {
+    let world = bare("agy-scan");
+    // Works even on an agy-only host with no ~/.claude/projects directory.
+    std::fs::remove_dir_all(world.home().join(".claude")).unwrap();
+    let transcript = world.agy_record("conv-agy-1", "agy-slimfit-source.jsonl", &date(1), &[]);
+    // Sibling full transcript and chunk files under brain/ must not be double-counted.
+    let logs = transcript.parent().unwrap();
+    std::fs::copy(&transcript, logs.join("transcript_full.jsonl")).unwrap();
+    std::fs::create_dir_all(logs.join("chunks/transcript")).unwrap();
+    std::fs::copy(&transcript, logs.join("chunks/transcript/00000000.jsonl")).unwrap();
+
+    let first = world.doctor(&[]);
+    assert_eq!(first["findings"], json!([]), "{first}");
+    assert_eq!(
+        first["read"],
+        json!({ "records": 1, "lines": 4 }),
+        "{first}"
+    );
+    assert_eq!(
+        first["tools"],
+        json!([{
+            "tool": "slimfit",
+            "frictions": 2,
+            "sessions": 1,
+            "keys": [
+                { "key": "slimfit:.", "frictions": 1, "sessions": 1 },
+                { "key": "slimfit:src/keep.rs", "frictions": 1, "sessions": 1 },
+            ],
+            "reports": { "filed": 0, "open": 0 },
+        }]),
+        "{first}"
+    );
+    let frictions = world.frictions();
+    assert_eq!(frictions.len(), 2, "{frictions:?}");
+    for row in &frictions {
+        assert_eq!(row["session"], "conv-agy-1", "{row}");
+        assert_eq!(
+            row["evidence"]["helps"],
+            json!(["slimfit keep --help"]),
+            "{row}"
+        );
+        assert_eq!(
+            row["evidence"]["text"], "Help did not explain Swift tests, reading slimfit source.",
+            "{row}"
+        );
+    }
+    let (export, _) = world.run(&["db", "export"]);
+    let export = export.to_string();
+    for never in [
+        "USER-SAID-THIS",
+        "TOOL-OUTPUT-HERE",
+        "INTERNAL-THINKING",
+        "ghp_abcdef0123456789",
+    ] {
+        assert!(!export.contains(never), "{never} in {export}");
+    }
+
+    // Second scan reads nothing new; appending one line reads only that line.
+    let second = world.doctor(&[]);
+    assert_eq!(
+        second["read"],
+        json!({ "records": 0, "lines": 0 }),
+        "{second}"
+    );
+    let extra = world.home().join("Developments/slimfit/src/extra.rs");
+    std::fs::write(&extra, "fn extra() {}\n").unwrap();
+    let mut text = std::fs::read_to_string(&transcript).unwrap();
+    text.push_str(&format!(
+        "{}\n",
+        agy_read_line(&format!("{}T05:00:00Z", date(1)), &extra)
+    ));
+    std::fs::write(&transcript, text).unwrap();
+    let third = world.doctor(&[]);
+    assert_eq!(
+        third["read"],
+        json!({ "records": 1, "lines": 1 }),
+        "{third}"
+    );
+    assert_eq!(third["tools"][0]["frictions"], 3, "{third}");
+    let extra_row = world
+        .frictions()
+        .into_iter()
+        .find(|row| row["file"] == "src/extra.rs")
+        .expect("extra friction");
+    assert_eq!(
+        extra_row["evidence"]["helps"],
+        json!(["slimfit keep --help"]),
+        "{extra_row}"
+    );
+
+    // An older agy transcript (before init) and a Claude Code record are both
+    // scanned by `doctor --since <date>`.
+    std::fs::create_dir_all(world.home().join(".claude/projects/-work")).unwrap();
+    world.record("agent-xcode-render-runtime.jsonl", &date(-5));
+    let old_file = world.home().join("Developments/slimfit/src/old.rs");
+    std::fs::write(&old_file, "fn old() {}\n").unwrap();
+    let old_line = format!(
+        "{}\n",
+        agy_read_line(&format!("{}T04:00:00Z", date(-5)), &old_file)
+    );
+    world.write_agy("conv-agy-old", &old_line, &[], None);
+    // Plain doctor skips pre-init timestamps.
+    assert_eq!(world.doctor(&[])["tools"][0]["frictions"], 3);
+    let since = world.doctor(&["--since", &date(-6)]);
+    let tools: Vec<&str> = since["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["tool"].as_str().unwrap())
+        .collect();
+    assert_eq!(tools, ["agent-xcode", "slimfit"], "{since}");
+    assert_eq!(since["tools"][1]["frictions"], 4, "{since}");
+}
+
+#[test]
+fn agy_sessions_in_own_repo_worker_watch_control_center_or_ignored_files_are_excluded() {
+    let world = hoisted("agy-filter");
+    let slimfit_clone = world.home().join("Developments/slimfit");
+    let slimfit_checkout = world.home().join("checkouts/slimfit");
+    std::fs::write(slimfit_checkout.join(".gitignore"), "ignored/\n").unwrap();
+    std::fs::create_dir_all(slimfit_clone.join("ignored")).unwrap();
+    let ignored = slimfit_clone.join("ignored/gen.rs");
+    std::fs::write(&ignored, "// generated\n").unwrap();
+
+    let at = format!("{}T09:00:00Z", date(1));
+    let write_case = |cid: &str, file: &str, workspaces: &[&Path], parent: Option<&str>| {
+        let path = slimfit_clone.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if !path.exists() {
+            std::fs::write(&path, "fn f() {}\n").unwrap();
+        }
+        let line = format!("{}\n", agy_read_line(&at, &path));
+        world.write_agy(cid, &line, workspaces, parent);
+    };
+
+    // 1. Inside the tool's own repository -> excluded.
+    write_case("conv-own-repo", "src/own_repo.rs", &[&slimfit_clone], None);
+
+    // 2. Worker on slimfit (worktree removed) -> excluded.
+    let own_worker = world.worker("slimfit", "Fix slimfit", "Fix slimfit.");
+    write_case("conv-own-worker", "src/own_worker.rs", &[&own_worker], None);
+
+    // 3. Worker on another tool (hoist) reading slimfit -> counted.
+    let other_worker = world.worker("hoist", "Hoist task", "Hoist task.");
+    write_case(
+        "conv-other-worker",
+        "src/other_worker.rs",
+        &[&other_worker],
+        None,
+    );
+
+    // 4. Watch directory -> excluded for slimfit.
+    let watch = PathBuf::from(
+        world.factorium(&["workers", "--all"])["watch"]["dir"]
+            .as_str()
+            .unwrap(),
+    );
+    write_case("conv-watch", "src/watch.rs", &[&watch], None);
+
+    // 5. Control center (and its child conversation via parent_conversation_id) -> excluded.
+    let control = world.dir("desk");
+    world.control_center(control.to_str().unwrap());
+    write_case("conv-control", "src/control.rs", &[&control], None);
+    write_case(
+        "conv-control-child",
+        "src/child.rs",
+        &[],
+        Some("conv-control"),
+    );
+
+    // 6. Ignored file -> excluded.
+    write_case("conv-ignored", "ignored/gen.rs", &[], None);
+
+    // 7. Older agy session whose cwd comes from run_command's Cwd arg in slimfit repo -> excluded.
+    let cwd_cmd = json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at,
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": "\"cat src/keep.rs\"",
+                "Cwd": serde_json::to_string(slimfit_clone.to_str().unwrap()).unwrap(),
+            }
+        }]
+    });
+    world.write_agy("conv-cwd-arg", &format!("{cwd_cmd}\n"), &[], None);
+
+    assert_eq!(counted(&world), ["src/other_worker.rs"]);
 }

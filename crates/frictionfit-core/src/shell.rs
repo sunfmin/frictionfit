@@ -93,6 +93,8 @@ pub fn path_of(text: &str, dir: &str, home: &str) -> Option<String> {
     let kept = unexpanded(&text)?;
     let joined = if kept.starts_with('/') {
         kept
+    } else if dir.is_empty() {
+        return None;
     } else {
         format!("{dir}/{kept}")
     };
