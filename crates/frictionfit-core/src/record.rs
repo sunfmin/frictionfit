@@ -30,14 +30,15 @@ pub enum Part {
 }
 
 /// A tool call, read: what evidence shows of it (secrets masked), the help
-/// commands it ran, the local paths it read and the repositories it
-/// fetched (origin, file).
+/// commands it ran, the local paths it read, the repositories it fetched
+/// (origin, file), and the issues it filed (`shell::Reads::filings`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub shown: String,
     pub helps: Vec<Help>,
     pub local: Vec<String>,
     pub remote: Vec<(String, String)>,
+    pub filings: Vec<Vec<String>>,
 }
 
 /// The entry `line` holds, read for a user whose home is `home`: none for a
@@ -243,6 +244,7 @@ fn shell_call(command: &str, cwd: &str, home: &str) -> Call {
         helps: read.helps,
         local: read.local,
         remote: read.remote,
+        filings: read.filings,
     }
 }
 
@@ -261,6 +263,7 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
         helps: Vec::new(),
         local,
         remote: Vec::new(),
+        filings: Vec::new(),
     }
 }
 
@@ -325,8 +328,9 @@ pub struct Evidence {
 }
 
 /// What one session's lines read so far tell of the next: the help
-/// commands it ran, what the agent last wrote, the tools whose repository
-/// it ran in, and what it read of them and of the others.
+/// commands it ran, what the agent last wrote, the tools it works on (it
+/// ran in their repository, or filed an issue on them), and what it read
+/// of them and of the others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
     helps: Vec<Help>,
@@ -340,7 +344,8 @@ pub struct Session {
 }
 
 /// What one entry gives: its frictions; the tools whose own repository it
-/// ran in, whose source the session reads as their own; the checkouts its
+/// ran in or that it filed an issue on, whose source the session reads,
+/// before and after, as their own; the checkouts its
 /// calls read, tools or not, those it works on among them: reading several,
 /// it is a survey; and the session's reads of its own tools a survey pairs
 /// with the same file of another tool's (ADR 0006), by the record line each
@@ -398,6 +403,16 @@ impl Session {
         for help in &call.helps {
             if !self.helps.contains(help) {
                 self.helps.push(help.clone());
+            }
+        }
+        // A tool it files an issue on, it was diagnosing: its reads of it,
+        // before the filing and after, are its own.
+        for filing in &call.filings {
+            if let Some(checkout) = filed_on(filing, checkouts)
+                && checkout.program
+            {
+                push_unique(&mut taken.working, &checkout.name);
+                push_unique(&mut self.working, &checkout.name);
             }
         }
         // What it read, local or fetched: each repository's origin and file.
@@ -479,6 +494,19 @@ impl Session {
         }
         helps
     }
+}
+
+/// The checkout an issue was filed on: the first of its words that names
+/// one (an option's value may come before it).
+fn filed_on<'a>(filing: &[String], checkouts: &'a [Checkout]) -> Option<&'a Checkout> {
+    for word in filing {
+        for checkout in checkouts {
+            if &checkout.name == word {
+                return Some(checkout);
+            }
+        }
+    }
+    None
 }
 
 /// What evidence quotes of what the agent wrote: masked, its excerpt.

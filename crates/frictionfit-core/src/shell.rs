@@ -22,12 +22,16 @@ pub struct Help {
 }
 
 /// What a command line reads: its help commands, the local paths it
-/// reads (absolute), and the repositories it fetches (origin, file).
+/// reads (absolute), the repositories it fetches (origin, file), and the
+/// issues it files (`factorium worker file`, `factorium issue add`), each
+/// as its words after the subcommand that are no option, its checkout
+/// among them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reads {
     pub helps: Vec<Help>,
     pub local: Vec<String>,
     pub remote: Vec<(String, String)>,
+    pub filings: Vec<Vec<String>>,
 }
 
 /// What the command line `line` reads, run in `cwd` by a user whose home
@@ -47,6 +51,11 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
                 dir = to;
             }
             continue;
+        }
+        if name == "factorium"
+            && let Some(filing) = filing(args)
+        {
+            reads.filings.push(filing);
         }
         if discarded {
             continue;
@@ -180,6 +189,25 @@ fn asks_help(args: &[String]) -> bool {
         }
     }
     false
+}
+
+/// The words of the issue `factorium args` files that are no option, its
+/// checkout among them: none when it files none, asking for help
+/// included.
+fn filing(args: &[String]) -> Option<Vec<String>> {
+    let (first, rest) = args.split_first()?;
+    let (second, rest) = rest.split_first()?;
+    let files = (first == "worker" && second == "file") || (first == "issue" && second == "add");
+    if !files || asks_help(rest) {
+        return None;
+    }
+    let mut words = Vec::new();
+    for word in rest {
+        if !word.starts_with('-') {
+            words.push(word.clone());
+        }
+    }
+    Some(words)
 }
 
 /// Where `cd args` goes from `dir`: home with no argument; none for
