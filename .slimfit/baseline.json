@@ -296,6 +296,14 @@
       "commits_90d": 14,
       "commits_total": 14,
       "reason": "Already deep: one entry, scan(store, host, home, since, findings, read), hides discovering two engines' records (Claude Code's projects tree, agy's brain and its summaries database), reading each from where it stopped, whole lines only, placing sessions and keeping each friction, survey and run once with its change; its helpers are private and its tests now cross that one entry. The churn is the rules ADR 0005/0006 added, each landing inside it, not leaking to callers"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "prod_lines": 169,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Already deep: counted(store, host, which, findings) is the one place that decides which kept frictions count (the store's SQL rules, ignored files, gate scripts, the watch, workers and their issues), answering them and the cursor; callers know only Which and Kept. The churn is ADR 0003/0005/0006's rules, each added behind that interface"
     }
   ],
   "kept_spans": [
