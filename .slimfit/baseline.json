@@ -247,6 +247,15 @@
       "function": "scan",
       "hash": "d8812d879176917f",
       "reason": "Reached only after doctor or next asks the factorium program for the host and it lists at least one tool (host.clones non-empty), so no fast test without process spawns can reach this span through handle"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "start": 68,
+      "end": 72,
+      "function": "scan",
+      "hash": "1ad4c5d64bd8f55e",
+      "reason": "Reached only after doctor or next asks the factorium program for the host, so no fast test without process spawns can reach this span through handle"
     }
   ],
   "kept_mutants": [
