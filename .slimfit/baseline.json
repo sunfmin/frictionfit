@@ -224,6 +224,24 @@
       "test": "frictionfit::binary::a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first",
       "hash": "2eeca6b26d5b9852",
       "reason": "Checks Host::worktree attributes files inside removed worktrees of two different tools to each worker's own tool regardless of checkout order; the survey test checks survey exclusions and filed order, so folding would alter its counts and hide which rule failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_comment_reads_nothing_up_to_its_line_s_end_and_a_hash_in_a_word_begins_none",
+      "hash": "7f3bcc444c6e3866",
+      "reason": "Pure 2ms unit test asserting # ignores up to newline and # inside a word (d#e.rs) begins no comment; the binary test checks gate-script configuration and never asserts mid-word # handling"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_kept_thing_s_id_is_its_table_s_key",
+      "hash": "f60063bac2bd6f62",
+      "reason": "Pure 2ms unit test asserting the exact change-ID format of Working, Ran, Reported, and Surveyed; the binary survey test never inspects change IDs at all"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::timeout_runs_the_program_after_its_duration",
+      "hash": "fb3f9e381edb2ce3",
+      "reason": "Pure 2ms unit test with no shared setup asserting the timeout <duration> wrapper rule; the comment test checks # comment lexing, so folding unrelated shell rules saves no setup and would hide which rule failed"
     }
   ],
   "kept_files": [
