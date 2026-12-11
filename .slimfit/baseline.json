@@ -238,6 +238,26 @@
       "reason": "Pure and deep enough: what a report is (key lines, title, body, comment) and what next --all does with a tool's frictions (act) are each one function with real work, all of the report's text in one module that next.rs composes; no pass-through and its tests go through the public functions. Its churn was report wording and the one-report-a-tool change."
     }
   ],
+  "kept_spans": [
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/next.rs",
+      "start": 86,
+      "end": 87,
+      "function": "Plan::run",
+      "hash": "2fdba1b1764dbce3",
+      "reason": "Runs only when the real factorium program fails 'issue list' for a tool: reached only by spawning factorium (the stand-in), never in-process, so no fast test can reach it; the failure is a finding and the next tool goes on"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/next.rs",
+      "start": 129,
+      "end": 130,
+      "function": "Plan::tool (closure)",
+      "hash": "7593d20883e26a84",
+      "reason": "Runs only when the real factorium program fails 'issue add': reached only by spawning factorium (the stand-in), never in-process, so no fast test can reach it; the failure is a finding and the run goes on"
+    }
+  ],
   "kept_mutants": [
     {
       "suite": "rust",
