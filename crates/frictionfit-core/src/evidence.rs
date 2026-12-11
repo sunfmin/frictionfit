@@ -90,17 +90,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_text_of_the_limit_is_kept_whole() {
-        let text = "a".repeat(EXCERPT_CHARS);
-        assert_eq!(Excerpt::of(&text).text(), text);
-    }
-
-    #[test]
     fn it_keeps_a_short_text_whole_and_cuts_a_long_one_at_a_character_not_a_byte() {
+        let exact = "a".repeat(EXCERPT_CHARS);
         let long = "读".repeat(EXCERPT_CHARS + 5);
         let cut = "读".repeat(EXCERPT_CHARS);
         let cases = [
             ("short", "read src/keep.rs", "read src/keep.rs", 16),
+            ("at_limit", exact.as_str(), exact.as_str(), EXCERPT_CHARS),
             ("long", long.as_str(), cut.as_str(), EXCERPT_CHARS),
         ];
         for (case, text, kept, chars) in cases {
