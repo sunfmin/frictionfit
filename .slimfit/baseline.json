@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3510,
-      "test_lines": 2868,
-      "tests": 79,
+      "prod_lines": 3552,
+      "test_lines": 2913,
+      "tests": 81,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2322,
+      "covered_lines": 2354,
       "uncovered_lines": 33
     }
   },
@@ -50,12 +50,6 @@
       "test": "frictionfit::binary::a_file_the_worker_s_issue_names_makes_no_friction_and_the_next_one_it_reads_does",
       "hash": "8d35e7920c317997",
       "reason": "It checks the rule of a file the worker's issue names; the other checks whose worktree a removed directory was. Each rule must fail by its own name"
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once",
-      "hash": "009f9b84caee8920",
-      "reason": "It checks a session in the tool's own worktree: no friction, its working row and change once, nothing appended by a rescan. The other follows changes as they are written and ends with its reader, and has no such session"
     },
     {
       "suite": "rust",
@@ -280,8 +274,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 100,
-      "test_seconds": 10.499
+      "uncovered_lines": 102,
+      "test_seconds": 14.337
     }
   }
 }

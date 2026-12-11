@@ -1,0 +1,29 @@
+{
+  "tip": "d4dd05221a45dd014a64dfd2c4408137fb6b87d0",
+  "from": "9763932d68726461df9066f7665a0af978ef2f4b",
+  "pool": 22,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:403:9: replace Session::call with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:200:67: replace == with != in filing",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:201:8: delete ! in filing",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:198:5: replace filing -> Option<Vec<String>> with Some(vec![])",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:201:15: replace || with && in filing",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
