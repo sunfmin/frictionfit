@@ -160,6 +160,13 @@ says = "One issue it does not answer is a finding, and its worker's frictions wa
 source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:12"
 check = ["test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
 
+# ADR 0006's.
+[[promise]]
+name = "own-tool-reads-never-count"
+says = "Those reads never count, the session works on that tool"
+source = "docs/adr/0006-a-survey-is-no-friction.md:13"
+check = ["test each_own_file_read_waits_for_its_survey_beside_the_others_of_its_tool", "test a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once"]
+
 # The programs frictionfit drives, each held to its stand-in the tests run
 # (`truefit help contract`).
 [contract]
