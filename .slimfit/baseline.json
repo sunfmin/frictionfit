@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3556,
-      "test_lines": 2983,
-      "tests": 82,
+      "prod_lines": 3550,
+      "test_lines": 2910,
+      "tests": 80,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2374,
+      "covered_lines": 2354,
       "uncovered_lines": 33
     }
   },
@@ -175,61 +175,73 @@
       "suite": "rust",
       "test": "frictionfit::binary::a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it",
       "hash": "8a0d33cd5d664845",
-      "reason": "Asserts commenting on an open report, nothing new filed twice, and a closed report's successor naming it (before); the control-center test asserts only which sessions count: no assertion maps, and the setups (report lifecycle vs control-center settings) conflict"
+      "reason": "Checks the full report lifecycle (file, comment on open report, rerun no-op, re-file naming prior closed report, comment on legacy per-key report); the control-center test checks owner_chat_dir exclusion and asserts none of these"
     },
     {
       "suite": "rust",
-      "test": "frictionfit::binary::the_watch_makes_no_friction_but_with_factorium",
-      "hash": "03fe14ada5509cae",
-      "reason": "Asserts the watch's sessions make no friction but factorium's, and an unknown watch directory refuses next and is doctor's finding; the guarded-folder test asserts which directories git is asked in: no assertion maps"
+      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
+      "hash": "7915358d067b4803",
+      "reason": "Checks db export schema, init dry-run and idempotency, changes --since for started/friction/ran/reported with text redaction, and bad_cursor refusal; next_all checks report bodies and doctor counts, and folding both would hide which failed"
     },
     {
       "suite": "rust",
       "test": "frictionfit::binary::a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan",
       "hash": "550f4a0e5195e360",
-      "reason": "Asserts a store migrated from the version before (no ran/surveyed/placed) re-reads each record once to place it and counts without a rescan; it runs sqlite3 on the store, which would change what the guarded-folder test checks: no assertion maps"
+      "reason": "Downgrades store.db to user_version 2 to check one-time migration populating ran without rescanning lines; the guarded-folder test is macOS-only and checks git skipping ~/Downloads, with zero shared assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::the_watch_makes_no_friction_but_with_factorium",
+      "hash": "03fe14ada5509cae",
+      "reason": "Checks the watch exclusion rule (other tools excluded, factorium still counted, sibling dir counted, unknown watch dir refused); the guarded-folder test is macOS-only and checks git skipping ~/Downloads"
     },
     {
       "suite": "rust",
       "test": "frictionfit::binary::a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does",
       "hash": "d4837f7e0f033622",
-      "reason": "Asserts what the tool's .gitignore ignores makes no friction and a tracked or linked file does; the guarded-folder test asserts which directories git is asked in: different outcomes on different setups, none maps"
+      "reason": "Checks the .gitignore rule (ignored file excluded, force-tracked file and symlinked source counted); the guarded-folder test is macOS-only and checks git skipping ~/Downloads"
     },
     {
       "suite": "rust",
       "test": "frictionfit::binary::a_checkout_git_never_answers_in_or_with_no_origin_leaves_out_only_its_tool",
       "hash": "8b10c080e122a68a",
-      "reason": "Asserts a checkout whose git hangs and one with no origin are each its own finding with its own fix and only that tool is left out; the held-directory test asserts a hung git in a session's directory: different findings, none maps, and merging would hide which failed"
+      "reason": "Checks checkout discovery findings when a checkout's git hangs or has no origin (2 findings, remote-add fix); the other checks a hanging git during session scanning (1 finding, process killed and reaped), so findings and pid counts conflict"
     },
     {
       "suite": "rust",
       "test": "frictionfit::binary::git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there",
       "hash": "915f99eead8ef968",
-      "reason": "Asserts git is never asked in a macOS-guarded folder (Downloads, through a link too) but is in a listed checkout there; the held-git test asserts a hung git is reaped and is one finding: none maps"
+      "reason": "macOS-only test checking git is never started in ~/Downloads (including symlink or missing file) while a listed checkout in ~/Documents is scanned with 0 findings; the held-git test expects a held finding and killed git"
     },
     {
       "suite": "rust",
-      "test": "frictionfit::binary::a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_it",
-      "hash": "90a453ded6af2335",
-      "reason": "Asserts a hung file system (an injected dylib) under a directory is one finding whatever is below it; the held-git test hangs git, not stat: different mechanism, setups conflict (DYLD_INSERT_LIBRARIES), none maps"
+      "test": "frictionfit::binary::a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed",
+      "hash": "a0188e8cd5baf64b",
+      "reason": "Cross-platform test checking a hanging git subprocess produces one finding and is killed and reaped before the next directory; the other is macOS-only and uses DYLD_INSERT_LIBRARIES to stall stat syscalls, with conflicting findings"
     },
     {
       "suite": "rust",
       "test": "frictionfit::binary::a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first",
       "hash": "2eeca6b26d5b9852",
-      "reason": "Asserts a read in a worker's worktree is that worker's tool's whichever checkout is listed first; the survey test asserts several checkouts read alike are no friction: no assertion maps"
+      "reason": "Checks Host::worktree attributes files inside removed worktrees of two different tools to each worker's own tool regardless of checkout order; the survey test checks survey exclusions and filed order, so folding would alter its counts and hide which rule failed"
     },
     {
       "suite": "rust",
       "test": "frictionfit-core::core::a_comment_reads_nothing_up_to_its_line_s_end_and_a_hash_in_a_word_begins_none",
       "hash": "7f3bcc444c6e3866",
-      "reason": "A 3ms pure test of the shell lexer: a comment reads nothing to its line's end and a # inside a word starts none; the binary gate-script test never feeds a comment or a # in a word, so no assertion maps, and deleting it would leave that rule to a test seconds slower that does not check it"
+      "reason": "Pure 2ms unit test asserting # ignores up to newline and # inside a word (d#e.rs) begins no comment; the binary test checks gate-script configuration and never asserts mid-word # handling"
     },
     {
       "suite": "rust",
       "test": "frictionfit-core::core::a_kept_thing_s_id_is_its_table_s_key",
       "hash": "f60063bac2bd6f62",
-      "reason": "Asserts each kept thing's id (working, ran, reported, surveyed) is its table's key, exactly; the survey binary test never asserts an id: no assertion maps"
+      "reason": "Pure 2ms unit test asserting the exact change-ID format of Working, Ran, Reported, and Surveyed; the binary survey test never inspects change IDs at all"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::timeout_runs_the_program_after_its_duration",
+      "hash": "fb3f9e381edb2ce3",
+      "reason": "Pure 2ms unit test with no shared setup asserting the timeout <duration> wrapper rule; the comment test checks # comment lexing, so folding unrelated shell rules saves no setup and would hide which rule failed"
     }
   ],
   "kept_files": [
@@ -292,10 +304,10 @@
     {
       "suite": "rust",
       "file": "crates/frictionfit-service/src/scan.rs",
-      "prod_lines": 319,
-      "commits_90d": 14,
-      "commits_total": 14,
-      "reason": "Already deep: one entry, scan(store, host, home, since, findings, read), hides discovering two engines' records (Claude Code's projects tree, agy's brain and its summaries database), reading each from where it stopped, whole lines only, placing sessions and keeping each friction, survey and run once with its change; its helpers are private and its tests now cross that one entry. The churn is the rules ADR 0005/0006 added, each landing inside it, not leaking to callers"
+      "prod_lines": 318,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "Deep already: one pub(crate) entry, scan(store, host, since, findings, read), hides multi-engine record discovery (Claude Code JSONL and agy transcripts with inherited workspace chains from conversation_summaries.db), incremental byte/line/placed scanning, path placement, and transactional persistence behind private helpers; tests go strictly through doctor and next. Its recent growth from 210 to 318 lines was agy discovery landing cleanly inside the same seam; splitting it out would create a single-caller shallow module."
     },
     {
       "suite": "rust",
@@ -303,27 +315,45 @@
       "prod_lines": 169,
       "commits_90d": 8,
       "commits_total": 8,
-      "reason": "Already deep: counted(store, host, which, findings) is the one place that decides which kept frictions count (the store's SQL rules, ignored files, gate scripts, the watch, workers and their issues), answering them and the cursor; callers know only Which and Kept. The churn is ADR 0003/0005/0006's rules, each added behind that interface"
+      "reason": "Deep already: one entry, counted(store, host, which, findings) (with by_tool grouping its sorted output for doctor and next), concentrates every ADR 0003, ADR 0005, and ADR 0006 exclusion rule in one home (SQL filtering of working/survey/control-center, gitignore, transitive gate-script config, watch, removed-worktree workers, and lazy-cached worker issues); private helpers stored and gate_run are single-caller, and all tests go through doctor and next. Its 8 commits were those domain rules landing where they belong."
     }
   ],
   "kept_spans": [
     {
       "suite": "rust",
-      "file": "crates/frictionfit-service/src/next.rs",
-      "start": 86,
-      "end": 87,
-      "function": "Plan::run",
-      "hash": "2fdba1b1764dbce3",
-      "reason": "Runs only when the real factorium program fails 'issue list' for a tool: reached only by spawning factorium (the stand-in), never in-process, so no fast test can reach it; the failure is a finding and the next tool goes on"
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "start": 81,
+      "end": 91,
+      "function": "scan",
+      "hash": "d8812d879176917f",
+      "reason": "Reached only after doctor or next asks the factorium program for the host and it lists at least one tool (host.clones non-empty), so no fast test without process spawns can reach this span through handle"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "start": 68,
+      "end": 72,
+      "function": "scan",
+      "hash": "1ad4c5d64bd8f55e",
+      "reason": "Reached only after doctor or next asks the factorium program for the host, so no fast test without process spawns can reach this span through handle"
     },
     {
       "suite": "rust",
       "file": "crates/frictionfit-service/src/next.rs",
-      "start": 129,
-      "end": 130,
+      "start": 85,
+      "end": 86,
+      "function": "Plan::run",
+      "hash": "2fdba1b1764dbce3",
+      "reason": "Reached only when factorium issue list or show fails for one tool after factorium::host, scan, and counted succeed; no fast test without process spawns can reach this span through handle"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/next.rs",
+      "start": 128,
+      "end": 129,
       "function": "Plan::tool (closure)",
       "hash": "7593d20883e26a84",
-      "reason": "Runs only when the real factorium program fails 'issue add': reached only by spawning factorium (the stand-in), never in-process, so no fast test can reach it; the failure is a finding and the run goes on"
+      "reason": "Reached only when factorium issue add fails for one tool after factorium::host, scan, counted, and reports succeed; no fast test without process spawns can reach this span through handle"
     }
   ],
   "kept_mutants": [
@@ -362,8 +392,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 84,
-      "test_seconds": 18.35
+      "uncovered_lines": 100,
+      "test_seconds": 10.664
     }
   }
 }

@@ -47,9 +47,8 @@ impl Keeping<'_> {
 
     pub fn found(&mut self, found: &Found) -> Result<(), Refusal> {
         let (record, line, friction) = (&found.record, found.line, &found.friction);
-        // Strings and lists of them, no map: it always serializes.
         let evidence =
-            serde_json::to_string(&friction.evidence).expect("evidence is strings alone");
+            serde_json::to_string(&friction.evidence).expect("Evidence serializes as JSON");
         let (tool, file) = (&friction.tool, &friction.file);
         self.add(
             "INSERT OR IGNORE INTO friction (record, line, tool, file, session, at, evidence) \

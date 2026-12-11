@@ -1,6 +1,5 @@
 {
   "mark": "promise",
   "sentence": "Those reads never count, the session works on that tool; they are kept only for the survey to see, a few a session.",
-  "source": "docs/adr/0006-a-survey-is-no-friction.md:13",
-  "why": "the first: reads of a tool the session works on never count; the second: an option ADR 0006 considered and rejected, no behaviour of the system"
+  "source": "docs/adr/0006-a-survey-is-no-friction.md:13"
 }

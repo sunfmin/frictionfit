@@ -1,0 +1,13 @@
+{
+  "tip": "d200c34c92829b6d947c796afddd3d2832db5f63",
+  "from": "43edd618ae87dd74e4a42e5aeba0b3df48e41b79",
+  "pool": 1,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/keep.rs:49:9: replace Keeping<'_>::found -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

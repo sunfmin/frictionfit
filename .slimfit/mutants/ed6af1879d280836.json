@@ -1,0 +1,12 @@
+{
+  "tree": "d200c34c92829b6d947c796afddd3d2832db5f63+d1fba762150c532c",
+  "picker": "codex:01a265e2-41d5-74d2-9c46-e2e9648ef1c5:default",
+  "author": "agy:c0a2fb9c-1785-5a26-90cb-8303b87d1040:default",
+  "none": "The merged test still checks the exact limit and multibyte truncation, and the friction-count tests depend on Keeping::found persisting the frictions it finds.",
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/src/evidence.rs:93: a_text_of_the_limit_is_kept_whole"
+    ]
+  },
+  "added_lines": 1
+}
