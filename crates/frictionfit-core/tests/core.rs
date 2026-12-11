@@ -512,6 +512,13 @@ fn agy_entry_unquotes_tool_calls_keeps_content_and_drops_thinking_and_non_reads(
     assert_eq!(entry.session, "conv-1");
     assert_eq!(entry.at, "2026-12-11T08:29:12Z");
     assert_eq!(entry.cwds, ["/w", "/h/work"]);
+    // A workspace repeated as a command's Cwd is kept once.
+    assert_eq!(
+        agy_entry(&line, "conv-1", &[String::from("/h/work")], "/h")
+            .expect("an agy entry")
+            .cwds,
+        ["/h/work"]
+    );
     assert_eq!(
         entry.parts[0],
         Part::Text(String::from("Checking slimfit source."))
@@ -598,10 +605,11 @@ fn workspace_uris_decodes_file_uris_and_percent_escapes() {
     use frictionfit_core::record::workspace_uris;
     assert_eq!(
         workspace_uris(
-            r#"["file:///Users/sunfmin/Developments/control/","file:///Users/sunfmin/Desktop/%E5%AE%A2%E6%9C%8D"]"#
+            r#"["file:///Users/sunfmin/Developments/control/","file:///Users/sunfmin/Developments/control","file://","file:///","file:///Users/sunfmin/Desktop/%E5%AE%A2%e6%9c%8d"]"#
         ),
         [
             "/Users/sunfmin/Developments/control",
+            "/",
             "/Users/sunfmin/Desktop/客服"
         ]
     );

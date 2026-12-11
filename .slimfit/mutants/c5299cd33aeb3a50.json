@@ -1,0 +1,28 @@
+{
+  "tree": "b7fe875d30393d0793eddcc774e6e0f9823538de+fc46a1e194340bff",
+  "picker": "codex:01a264e1-8b02-7873-ae6d-503460b18138:default",
+  "author": "agy:2a05be3d-b0b8-5f58-bd77-a0c307bfd056:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:153:25: replace && with || in push_unique",
+        "why": "A workspace repeated as a command's Cwd would be kept twice, while the parser test asserts only distinct directories.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:162:33: replace > with >= in file_uri_path",
+        "why": "The trailing-slash test covers a nested directory, so it would miss trimming the root workspace file:/// to an empty path.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:192:9: delete match arm b'a'..= b'f' in hex",
+        "why": "The percent-decoding fixture uses uppercase escapes, leaving lowercase escapes such as %e5 untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 282
+}
