@@ -308,6 +308,14 @@
       "commits_90d": 12,
       "commits_total": 12,
       "reason": "Deep already: one pub(crate) entry, scan(store, host, since, findings, read), hides multi-engine record discovery (Claude Code JSONL and agy transcripts with inherited workspace chains from conversation_summaries.db), incremental byte/line/placed scanning, path placement, and transactional persistence behind private helpers; tests go strictly through doctor and next. Its recent growth from 210 to 318 lines was agy discovery landing cleanly inside the same seam; splitting it out would create a single-caller shallow module."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "prod_lines": 169,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Deep already: one entry, counted(store, host, which, findings) (with by_tool grouping its sorted output for doctor and next), concentrates every ADR 0003, ADR 0005, and ADR 0006 exclusion rule in one home (SQL filtering of working/survey/control-center, gitignore, transitive gate-script config, watch, removed-worktree workers, and lazy-cached worker issues); private helpers stored and gate_run are single-caller, and all tests go through doctor and next. Its 8 commits were those domain rules landing where they belong."
     }
   ],
   "kept_spans": [
