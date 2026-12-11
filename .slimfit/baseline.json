@@ -265,6 +265,15 @@
       "function": "Plan::run",
       "hash": "2fdba1b1764dbce3",
       "reason": "Reached only when factorium issue list or show fails for one tool after factorium::host, scan, and counted succeed; no fast test without process spawns can reach this span through handle"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/next.rs",
+      "start": 128,
+      "end": 129,
+      "function": "Plan::tool (closure)",
+      "hash": "7593d20883e26a84",
+      "reason": "Reached only when factorium issue add fails for one tool after factorium::host, scan, counted, and reports succeed; no fast test without process spawns can reach this span through handle"
     }
   ],
   "kept_mutants": [
