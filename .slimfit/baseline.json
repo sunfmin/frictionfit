@@ -218,6 +218,18 @@
       "test": "frictionfit::binary::a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first",
       "hash": "2eeca6b26d5b9852",
       "reason": "Asserts a read in a worker's worktree is that worker's tool's whichever checkout is listed first; the survey test asserts several checkouts read alike are no friction: no assertion maps"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_comment_reads_nothing_up_to_its_line_s_end_and_a_hash_in_a_word_begins_none",
+      "hash": "7f3bcc444c6e3866",
+      "reason": "A 3ms pure test of the shell lexer: a comment reads nothing to its line's end and a # inside a word starts none; the binary gate-script test never feeds a comment or a # in a word, so no assertion maps, and deleting it would leave that rule to a test seconds slower that does not check it"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_kept_thing_s_id_is_its_table_s_key",
+      "hash": "f60063bac2bd6f62",
+      "reason": "Asserts each kept thing's id (working, ran, reported, surveyed) is its table's key, exactly; the survey binary test never asserts an id: no assertion maps"
     }
   ],
   "kept_files": [
