@@ -114,6 +114,18 @@ fn help_commands_are_found_without_their_redirections() {
 }
 
 #[test]
+fn an_issue_filed_is_its_words_that_are_no_option_and_a_help_or_another_command_files_none() {
+    let line = "factorium worker file --body-file b.md slimfit 'keep: no root' >/dev/null; \
+        ~/bin/factorium issue add hoist T --body x; factorium worker file slimfit --help; \
+        factorium issue list slimfit; factorium help worker file";
+    let filed = [
+        vec!["b.md", "slimfit", "keep: no root"],
+        vec!["hoist", "T", "x"],
+    ];
+    assert_eq!(reads(line, "/w", "/h").filings, filed);
+}
+
+#[test]
 fn a_cd_moves_where_later_paths_are_read_and_patterns_are_not_paths() {
     let line = "cd ~/r && git log -1 && sed -n 100,160p src/keep.rs && grep -rn 'x' --include='*.rs' . | head";
     assert_eq!(reads(line, "/w", "/h").local, ["/h/r/src/keep.rs", "/h/r"]);

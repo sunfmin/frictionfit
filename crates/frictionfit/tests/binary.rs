@@ -1146,7 +1146,7 @@ fn a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once()
     world.record("slimfit-keep-source.jsonl", &date(1));
     // Every line of both is read, and only slimfit's reads are frictions.
     let answer = world.doctor(&[]);
-    let read = json!({ "records": 2, "lines": 24 });
+    let read = json!({ "records": 2, "lines": 22 });
     assert_eq!(answer["read"], read, "{answer}");
     let tools = answer["tools"].as_array().unwrap();
     let tools: Vec<&Value> = tools.iter().map(|tool| &tool["tool"]).collect();
@@ -2111,4 +2111,41 @@ fn agy_sessions_in_own_repo_worker_watch_control_center_or_ignored_files_are_exc
     world.write_agy("conv-cwd-arg", &format!("{cwd_cmd}\n"), &[], None);
 
     assert_eq!(counted(&world), ["src/other_worker.rs"]);
+}
+
+#[test]
+fn a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhere_was_not() {
+    let world = bare("filing");
+    let clone = world.home().join("Developments/slimfit");
+    std::fs::create_dir_all(clone.join("src")).unwrap();
+    for file in ["keep.rs", "lib.rs", "next.rs", "scan.rs"] {
+        std::fs::write(clone.join("src").join(file), "fn f() {}\n").unwrap();
+    }
+    // Reads first, the filing after: the whole session is spared.
+    let file = "cd /tmp && factorium worker file --body-file b.md slimfit 'keep misses root tests'";
+    runs(
+        &world,
+        "worker",
+        &["cat ~/Developments/slimfit/src/keep.rs", file],
+    );
+    let add = "factorium issue add slimfit 'x' --body y";
+    runs(
+        &world,
+        "owner",
+        &["cat ~/Developments/slimfit/src/lib.rs", add],
+    );
+    // Filing on another tool, or asking how to file, spares nothing.
+    let elsewhere = "factorium worker file agent-xcode 'x'";
+    runs(
+        &world,
+        "other",
+        &["cat ~/Developments/slimfit/src/next.rs", elsewhere],
+    );
+    let asked = "factorium worker file slimfit --help";
+    runs(
+        &world,
+        "asked",
+        &["cat ~/Developments/slimfit/src/scan.rs", asked],
+    );
+    assert_eq!(counted(&world), ["src/next.rs", "src/scan.rs"]);
 }

@@ -39,8 +39,8 @@ agent_help::binary!(BINARY);
 ///   and their bytes, so the next reads only what was added.
 /// - `friction`: each friction found, by the record line it was found on,
 ///   its evidence as JSON (`record::Evidence`).
-/// - `working`: each session that ran in a tool's own repository, whose
-///   reads of that tool's source are no frictions.
+/// - `working`: each session that ran in a tool's own repository, or filed
+///   an issue on it, whose reads of that tool's source are no frictions.
 /// - `reported`: each friction `next --all` filed or commented, and the
 ///   report it went into, so none is filed twice. Which tools have reports
 ///   is read from the reports themselves, never from here.
