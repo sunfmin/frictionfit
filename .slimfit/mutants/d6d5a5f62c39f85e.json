@@ -1,0 +1,16 @@
+{
+  "tree": "3d5bee90daf0bc4131daa631efb1203b2b004263+d1fba762150c532c",
+  "picker": "codex:01a265fc-d55a-7de3-bb9d-0889a51f059f:default",
+  "author": "claude-code:9b788e50-ec3b-50eb-a36f-e58661792e77:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:211:5: replace home -> Option<PathBuf> with None",
+        "why": "The new scan tests pass the home path directly, so they can pass even if doctor and next always treat HOME as unset.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 20
+}

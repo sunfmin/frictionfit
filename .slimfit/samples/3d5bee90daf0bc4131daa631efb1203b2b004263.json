@@ -1,0 +1,25 @@
+{
+  "tip": "3d5bee90daf0bc4131daa631efb1203b2b004263",
+  "from": "d363847ec7e792b8e8c2280a15f508074297f3d9",
+  "pool": 4,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/next.rs:25:5: replace next -> Answer with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:119:5: replace doctor -> Answer with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/lib.rs:211:5: replace home -> Option<PathBuf> with Some(Default::default())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:57:5: replace scan -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
