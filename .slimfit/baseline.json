@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3279,
-      "test_lines": 2482,
-      "tests": 74,
+      "prod_lines": 3510,
+      "test_lines": 2868,
+      "tests": 79,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2149,
+      "covered_lines": 2322,
       "uncovered_lines": 33
     }
   },
@@ -244,26 +244,6 @@
       "reason": "Pure and deep enough: what a report is (key lines, title, body, comment) and what next --all does with a tool's frictions (act) are each one function with real work, all of the report's text in one module that next.rs composes; no pass-through and its tests go through the public functions. Its churn was report wording and the one-report-a-tool change."
     }
   ],
-  "kept_spans": [
-    {
-      "suite": "rust",
-      "file": "crates/frictionfit-service/src/scan.rs",
-      "start": 50,
-      "end": 54,
-      "function": "scan",
-      "hash": "1ad4c5d64bd8f55e",
-      "reason": "HOME unset is a finding of the real process environment: scan is reached only through doctor or next, each asking the factorium program for the host first, so only a test that spawns processes reaches it; no fast test can assert the finding"
-    },
-    {
-      "suite": "rust",
-      "file": "crates/frictionfit-service/src/scan.rs",
-      "start": 61,
-      "end": 65,
-      "function": "scan",
-      "hash": "1545327e84aae558",
-      "reason": "No session records under the home is a finding of the real host: scan reaches it only once factorium has listed a tool, and doctor and next ask the factorium program for the host first, so only a test that spawns processes reaches it; no fast test can assert the finding"
-    }
-  ],
   "kept_mutants": [
     {
       "suite": "rust",
@@ -300,8 +280,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 84,
-      "test_seconds": 13.689
+      "uncovered_lines": 100,
+      "test_seconds": 10.499
     }
   }
 }

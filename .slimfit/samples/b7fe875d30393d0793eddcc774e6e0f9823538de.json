@@ -1,0 +1,33 @@
+{
+  "tip": "b7fe875d30393d0793eddcc774e6e0f9823538de",
+  "from": "e1bbea2454464e30b81e50e37eec8ca3584bc2fa",
+  "pool": 99,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:240:5: replace shell_call -> Call with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:271:9: replace Entry::paths -> Vec<String> with vec![]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:190:5: replace hex -> Option<u8> with Some(1)",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:80:28: delete ! in scan",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:135:5: replace scan_record -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:160:5: replace file_uri_path -> Option<String> with None",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
