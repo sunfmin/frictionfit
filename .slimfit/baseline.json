@@ -170,6 +170,54 @@
       "test": "frictionfit::binary::each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new",
       "hash": "8439fa98e55ee5a8",
       "reason": "Its world holds slimfit and agent-xcode alone, the survey test's holds bizkernel and factorium beside them; no assertion of one checks the other's outcome, and folding them would change what each counts."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it",
+      "hash": "8a0d33cd5d664845",
+      "reason": "Asserts commenting on an open report, nothing new filed twice, and a closed report's successor naming it (before); the control-center test asserts only which sessions count: no assertion maps, and the setups (report lifecycle vs control-center settings) conflict"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::the_watch_makes_no_friction_but_with_factorium",
+      "hash": "03fe14ada5509cae",
+      "reason": "Asserts the watch's sessions make no friction but factorium's, and an unknown watch directory refuses next and is doctor's finding; the guarded-folder test asserts which directories git is asked in: no assertion maps"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan",
+      "hash": "550f4a0e5195e360",
+      "reason": "Asserts a store migrated from the version before (no ran/surveyed/placed) re-reads each record once to place it and counts without a rescan; it runs sqlite3 on the store, which would change what the guarded-folder test checks: no assertion maps"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does",
+      "hash": "d4837f7e0f033622",
+      "reason": "Asserts what the tool's .gitignore ignores makes no friction and a tracked or linked file does; the guarded-folder test asserts which directories git is asked in: different outcomes on different setups, none maps"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_checkout_git_never_answers_in_or_with_no_origin_leaves_out_only_its_tool",
+      "hash": "8b10c080e122a68a",
+      "reason": "Asserts a checkout whose git hangs and one with no origin are each its own finding with its own fix and only that tool is left out; the held-directory test asserts a hung git in a session's directory: different findings, none maps, and merging would hide which failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there",
+      "hash": "915f99eead8ef968",
+      "reason": "Asserts git is never asked in a macOS-guarded folder (Downloads, through a link too) but is in a listed checkout there; the held-git test asserts a hung git is reaped and is one finding: none maps"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_it",
+      "hash": "90a453ded6af2335",
+      "reason": "Asserts a hung file system (an injected dylib) under a directory is one finding whatever is below it; the held-git test hangs git, not stat: different mechanism, setups conflict (DYLD_INSERT_LIBRARIES), none maps"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first",
+      "hash": "2eeca6b26d5b9852",
+      "reason": "Asserts a read in a worker's worktree is that worker's tool's whichever checkout is listed first; the survey test asserts several checkouts read alike are no friction: no assertion maps"
     }
   ],
   "kept_files": [
