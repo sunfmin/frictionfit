@@ -463,9 +463,11 @@ fn grep_and_glob_read_their_path_and_a_tool_that_reads_no_file_is_no_call() {
         {"type": "tool_use", "name": "Grep", "input": {"pattern": "fn keep", "path": "src"}},
         {"type": "tool_use", "name": "Glob", "input": {"path": "~/r"}},
         {"type": "tool_use", "name": "Edit", "input": {"file_path": "/w/a.rs"}},
+        {"type": "tool_use", "name": "NotebookEdit", "input": {"notebook_path": "/w/n.ipynb"}},
+        {"type": "tool_use", "name": "TodoWrite", "input": {"todos": []}},
     ]));
     let entry = entry(&line, "/h").expect("an entry");
-    assert_eq!(entry.edits, ["/w/a.rs"]);
+    assert_eq!(entry.edits, ["/w/a.rs", "/w/n.ipynb"]);
     let parts = entry.parts;
     let calls: Vec<(String, Vec<String>)> = parts
         .into_iter()
@@ -527,6 +529,10 @@ fn agy_entry_unquotes_tool_calls_keeps_content_and_drops_thinking_and_non_reads(
             {
                 "name": "edit_file",
                 "args": { "Path": "\"/h/Developments/slimfit/src/lib.rs\"" }
+            },
+            {
+                "name": "write_to_file",
+                "args": { "TargetFile": "\"/h/Developments/slimfit/src/new.rs\"" }
             }
         ]
     })
@@ -535,7 +541,13 @@ fn agy_entry_unquotes_tool_calls_keeps_content_and_drops_thinking_and_non_reads(
     assert_eq!(entry.session, "conv-1");
     assert_eq!(entry.at, "2026-12-11T08:29:12Z");
     assert_eq!(entry.cwds, ["/w", "/h/work"]);
-    assert_eq!(entry.edits, ["/h/Developments/slimfit/src/lib.rs"]);
+    assert_eq!(
+        entry.edits,
+        [
+            "/h/Developments/slimfit/src/lib.rs",
+            "/h/Developments/slimfit/src/new.rs"
+        ]
+    );
     // A workspace repeated as a command's Cwd is kept once.
     assert_eq!(
         agy_entry(&line, "conv-1", &[String::from("/h/work")], "/h")
@@ -796,7 +808,13 @@ fn agy_truncated_args_unescape_json_escapes_stop_before_incomplete_and_keep_plai
         shown_of("\"cat a.rs \\uD83D\n<truncated 10 bytes>"),
         "cat a.rs "
     );
+    assert_eq!(
+        shown_of("\"cat a.rs \\uD83D\\uDE\n<truncated 10 bytes>"),
+        "cat a.rs "
+    );
     assert_eq!(shown_of("\"cat a.rs \\"), "cat a.rs ");
+    // Unparseable quoted string without escapes falls back unchanged.
+    assert_eq!(shown_of("\"echo a\nb"), "\"echo a\nb");
 
     // Plain (non-quoted) args remain unchanged.
     assert_eq!(

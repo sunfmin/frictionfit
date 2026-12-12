@@ -221,94 +221,28 @@ fn agy_arg(args: &Value, key: &str) -> Option<String> {
     if let Ok(decoded) = serde_json::from_str::<String>(raw) {
         return Some(decoded);
     }
-    match raw.strip_prefix('"') {
-        Some(body) => Some(unescape_json_prefix(strip_truncated_marker(body))),
-        None => Some(raw.to_owned()),
+    if !raw.starts_with('"') {
+        return Some(raw.to_owned());
     }
-}
-
-/// Strips a trailing `agy` truncation marker (`\n<truncated N bytes>`), if present.
-fn strip_truncated_marker(text: &str) -> &str {
-    let Some(before) = text.strip_suffix(" bytes>") else {
-        return text;
-    };
-    let Some((prefix, digits)) = before.rsplit_once("\n<truncated ") else {
-        return text;
-    };
-    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-        prefix
-    } else {
-        text
+    let mut prefix = raw;
+    if let Some((before, digits)) = raw
+        .strip_suffix(" bytes>")
+        .and_then(|text| text.rsplit_once("\n<truncated "))
+        && !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        prefix = before;
     }
-}
-
-/// Decodes the valid JSON string prefix of `body` (its opening `"` already
-/// stripped), stopping cleanly at a closing `"` or before an incomplete or
-/// invalid escape sequence.
-fn unescape_json_prefix(body: &str) -> String {
-    let mut out = String::new();
-    let mut chars = body.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' => break,
-            '\\' => match chars.next() {
-                Some('"') => out.push('"'),
-                Some('\\') => out.push('\\'),
-                Some('/') => out.push('/'),
-                Some('b') => out.push('\u{0008}'),
-                Some('f') => out.push('\u{000C}'),
-                Some('n') => out.push('\n'),
-                Some('r') => out.push('\r'),
-                Some('t') => out.push('\t'),
-                Some('u') => {
-                    let Some(code) = take_hex4(&mut chars) else {
-                        break;
-                    };
-                    if (0xD800..=0xDBFF).contains(&code) {
-                        let mut look = chars.clone();
-                        if look.next() == Some('\\')
-                            && look.next() == Some('u')
-                            && let Some(low) = take_hex4(&mut look)
-                            && (0xDC00..=0xDFFF).contains(&low)
-                        {
-                            let hi = code.saturating_sub(0xD800) as u32;
-                            let lo = low.saturating_sub(0xDC00) as u32;
-                            let scalar = 0x10000_u32
-                                .saturating_add(hi.saturating_mul(1024))
-                                .saturating_add(lo);
-                            if let Some(ch) = char::from_u32(scalar) {
-                                out.push(ch);
-                                chars = look;
-                                continue;
-                            }
-                        }
-                        break;
-                    }
-                    match char::from_u32(code as u32) {
-                        Some(ch) => out.push(ch),
-                        None => break,
-                    }
-                }
-                _ => break,
-            },
-            c => out.push(c),
+    for _ in 0..3 {
+        if let Ok(decoded) = serde_json::from_str::<String>(&format!("{prefix}\"")) {
+            return Some(decoded);
         }
+        let Some((before, _)) = prefix.rsplit_once('\\') else {
+            break;
+        };
+        prefix = before;
     }
-    out
-}
-
-/// Reads four ASCII hex digits from `chars` as a 16-bit code unit.
-fn take_hex4(chars: &mut std::str::Chars<'_>) -> Option<u16> {
-    let mut value: u16 = 0;
-    for _ in 0..4 {
-        let c = chars.next()?;
-        if !c.is_ascii() {
-            return None;
-        }
-        let digit = hex(c as u8)? as u16;
-        value = (value << 4) | digit;
-    }
-    Some(value)
+    Some(raw.to_owned())
 }
 
 /// The local path a Claude Code file-editing tool call modifies, run in
@@ -490,6 +424,12 @@ pub struct Taken {
 }
 
 impl Session {
+    /// Marks `tool` as worked on by this session in both `taken` and `self`.
+    fn mark_working(&mut self, taken: &mut Taken, tool: &str) {
+        push_unique(&mut taken.working, tool);
+        push_unique(&mut self.working, tool);
+    }
+
     /// Takes the session's next entry, on the record's line `line`:
     /// `places` holds the place of each of its `paths` that is in a
     /// repository with an origin.
@@ -505,8 +445,7 @@ impl Session {
             if let Some(place) = places.get(path) {
                 for tool in checkouts.iter().filter(|checkout| checkout.program) {
                     if tool.origin == place.origin {
-                        push_unique(&mut taken.working, &tool.name);
-                        push_unique(&mut self.working, &tool.name);
+                        self.mark_working(&mut taken, &tool.name);
                     }
                 }
             }
@@ -543,16 +482,12 @@ impl Session {
             if let Some(checkout) = filed_on(filing, checkouts)
                 && checkout.program
             {
-                push_unique(&mut taken.working, &checkout.name);
-                push_unique(&mut self.working, &checkout.name);
+                self.mark_working(taken, &checkout.name);
             }
         }
         for name in &call.registrations {
-            for checkout in checkouts {
-                if checkout.program && &checkout.name == name {
-                    push_unique(&mut taken.working, &checkout.name);
-                    push_unique(&mut self.working, &checkout.name);
-                }
+            if checkouts.iter().any(|c| c.program && &c.name == name) {
+                self.mark_working(taken, name);
             }
         }
         // What it read, local or fetched: each repository's origin and file.
