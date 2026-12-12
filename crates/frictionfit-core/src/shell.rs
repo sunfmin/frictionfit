@@ -472,13 +472,15 @@ fn git_shown(args: &[String]) -> (Option<String>, Vec<String>) {
                 rest.next();
             }
             "show" => {
-                let shown = rest
-                    .filter(|arg| !arg.starts_with('-'))
-                    .filter_map(|arg| arg.split_once(':'))
-                    .filter(|(rev, _)| !rev.is_empty())
-                    .map(|(_, file)| if file.is_empty() { "." } else { file })
-                    .map(str::to_owned)
-                    .collect();
+                let mut shown = Vec::new();
+                for arg in rest {
+                    if let Some((rev, file)) = arg.split_once(':')
+                        && !rev.is_empty()
+                        && !arg.starts_with('-')
+                    {
+                        shown.push(String::from(if file.is_empty() { "." } else { file }));
+                    }
+                }
                 return (at, shown);
             }
             flag if flag.starts_with('-') => {}
