@@ -40,15 +40,16 @@ pub fn gate_scripts(text: &str) -> Vec<String> {
 
 /// The scripts of the repository the shell commands `text` (a command
 /// line, or a whole script) run, as paths in it: each command's program
-/// written as a relative path (`./gate.sh`, `models/margin.sh`), or the
-/// script a shell is given (`bash gate.sh`, `sh -n release.sh`). A path
+/// written as a relative path (`./gate.sh`, `models/margin.sh`), the
+/// script a shell is given (`bash gate.sh`, `sh -n release.sh`), or the
+/// script it sources (`. scripts/moon-path`, `source env.sh`). A path
 /// from `/` or through a variable is none of the repository's.
 pub fn runs(text: &str) -> Vec<String> {
     let mut scripts = Vec::new();
     for simple in simple_commands(text) {
         let mut words = simple.words.iter().filter(|word| !word.contains('='));
         let script = match words.next() {
-            Some(shell) if matches!(shell.as_str(), "sh" | "bash" | "zsh") => {
+            Some(shell) if matches!(shell.as_str(), "sh" | "bash" | "zsh" | "." | "source") => {
                 // Its first word that is no flag (`sh -n release.sh`).
                 let mut script = words.next();
                 while script.is_some_and(|word| word.starts_with('-')) {
@@ -81,6 +82,14 @@ fn quoted(line: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_script_a_gate_script_sources_is_one_it_runs() {
+        assert_eq!(
+            runs(". scripts/moon-path\nsource ./env.sh; . \"$HOME/.cargo/env\"\n"),
+            ["scripts/moon-path", "env.sh"]
+        );
+    }
 
     #[test]
     fn gate_scripts_are_the_programs_of_gate_s_commands_written_as_paths() {
