@@ -273,27 +273,20 @@ fn discover(claude: &Path, agy_root: &Path, agy: &Path) -> Vec<RecordFile> {
             kind: Kind::Claude,
         }));
     }
-    if agy.is_dir() {
+    if let Ok(entries) = std::fs::read_dir(agy) {
         let summaries =
             agy_summaries(&agy_root.join("conversation_summaries.db")).unwrap_or_default();
-        if let Ok(entries) = std::fs::read_dir(agy) {
-            for item in entries.flatten() {
-                if !item.file_type().is_ok_and(|kind| kind.is_dir()) {
-                    continue;
-                }
-                let path = item.path().join(AGY_TRANSCRIPT);
-                if path.is_file() {
-                    let session = item.file_name().to_string_lossy().into_owned();
-                    let workspaces = inherited_workspaces(&summaries, &session);
-                    records.push(RecordFile {
-                        path,
-                        kind: Kind::Agy {
-                            session,
-                            workspaces,
-                        },
-                    });
-                }
-            }
+        for item in entries.flatten() {
+            let path = item.path().join(AGY_TRANSCRIPT);
+            let session = item.file_name().to_string_lossy().into_owned();
+            let workspaces = inherited_workspaces(&summaries, &session);
+            records.push(RecordFile {
+                path,
+                kind: Kind::Agy {
+                    session,
+                    workspaces,
+                },
+            });
         }
     }
     records.sort_by(|a, b| a.path.cmp(&b.path));
@@ -442,5 +435,26 @@ mod tests {
             &format!("run {BINARY} as the user whose sessions it reads")
         );
         assert_eq!(read, Read::default());
+    }
+
+    #[test]
+    fn agy_brain_entries_without_a_transcript_are_skipped_without_a_finding() {
+        let dir = Dir::new("agy-entries");
+        let home = dir.0.join("home");
+        let brain = home.join(".gemini/antigravity-cli/brain");
+        std::fs::create_dir_all(brain.join("empty-conv")).unwrap();
+        std::fs::write(brain.join("loose-file"), b"ignored").unwrap();
+        let logs = brain.join("conv-1/.system_generated/logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("transcript.jsonl"), "{\"type\":\"GENERIC\"}\n").unwrap();
+        let (findings, read) = scanned(&dir, Some(home));
+        assert!(findings.is_empty(), "{findings:?}");
+        assert_eq!(
+            read,
+            Read {
+                records: 1,
+                lines: 1
+            }
+        );
     }
 }
