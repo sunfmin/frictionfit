@@ -49,8 +49,8 @@ impl Found {
     }
 }
 
-/// A session that ran in a tool's own repository, or filed an issue on
-/// it, a row of the table
+/// A session that ran in a tool's own repository, edited a file in it,
+/// filed an issue on it, or registered its checkout, a row of the table
 /// `working`: its reads of that tool are no frictions, so doctor counts
 /// them no more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

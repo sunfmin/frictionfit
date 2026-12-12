@@ -11,11 +11,13 @@ use crate::shell::{Help, path_of, reads};
 use crate::{AgentText, Excerpt};
 
 /// One line of a session record, as far as a scan reads it: an assistant
-/// entry's text and tool calls, never a tool's output or a user's message.
+/// entry's text, tool calls, and edited file paths, never a tool's output or
+/// a user's message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub session: String,
     pub cwds: Vec<String>,
+    pub edits: Vec<String>,
     pub at: String,
     pub parts: Vec<Part>,
 }
@@ -31,7 +33,8 @@ pub enum Part {
 
 /// A tool call, read: what evidence shows of it (secrets masked), the help
 /// commands it ran, the local paths it read, the repositories it fetched
-/// (origin, file), and the issues it filed (`shell::Reads::filings`).
+/// (origin, file), the issues it filed (`shell::Reads::filings`), and the
+/// checkouts it registered (`shell::Reads::registrations`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub shown: String,
@@ -39,6 +42,7 @@ pub struct Call {
     pub local: Vec<String>,
     pub remote: Vec<(String, String)>,
     pub filings: Vec<Vec<String>>,
+    pub registrations: Vec<String>,
 }
 
 /// The entry `line` holds, read for a user whose home is `home`: none for a
@@ -49,6 +53,7 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
     let at = text(&value, "timestamp")?;
     let cwd = text(&value, "cwd")?;
     let mut parts = Vec::new();
+    let mut edits = Vec::new();
     if value.get("type").and_then(Value::as_str) == Some("assistant")
         && let Some(content) = value.pointer("/message/content").and_then(Value::as_array)
     {
@@ -60,10 +65,12 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
                     }
                 }
                 Some("tool_use") => {
-                    if let (Some(name), Some(input)) = (text(item, "name"), item.get("input"))
-                        && let Some(call) = call(&name, input, &cwd, home)
-                    {
-                        parts.push(Part::Call(call));
+                    if let (Some(name), Some(input)) = (text(item, "name"), item.get("input")) {
+                        if let Some(path) = edit_target(&name, input, &cwd, home) {
+                            push_unique(&mut edits, &path);
+                        } else if let Some(call) = call(&name, input, &cwd, home) {
+                            parts.push(Part::Call(call));
+                        }
                     }
                 }
                 _ => {}
@@ -78,6 +85,7 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
     Some(Entry {
         session,
         cwds,
+        edits,
         at,
         parts,
     })
@@ -98,6 +106,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
     }
     let default_cwd = workspaces.first().map(String::as_str).unwrap_or("");
     let mut parts = Vec::new();
+    let mut edits = Vec::new();
     if value.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE") {
         if let Some(said) = text(&value, "content")
             && !said.is_empty()
@@ -118,7 +127,9 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
                     push_unique(&mut cwds, dir);
                 }
                 let cwd = call_cwd.as_deref().unwrap_or(default_cwd);
-                if let Some(call) = agy_call(&name, args, cwd, home) {
+                if let Some(path) = agy_edit_target(&name, args, cwd, home) {
+                    push_unique(&mut edits, &path);
+                } else if let Some(call) = agy_call(&name, args, cwd, home) {
                     parts.push(Part::Call(call));
                 }
             }
@@ -127,6 +138,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
     Some(Entry {
         session: session.to_owned(),
         cwds,
+        edits,
         at,
         parts,
     })
@@ -203,10 +215,54 @@ fn text(value: &Value, key: &str) -> Option<String> {
 
 /// One string argument of an `agy` tool call: values in `transcript.jsonl`
 /// are JSON-encoded strings (e.g. `"\"/abs/path\""`), so unquote when valid
-/// JSON.
+/// JSON, or decode the valid JSON string prefix when `agy` truncated it.
 fn agy_arg(args: &Value, key: &str) -> Option<String> {
     let raw = args.get(key)?.as_str()?;
-    Some(serde_json::from_str::<String>(raw).unwrap_or_else(|_| raw.to_owned()))
+    if let Ok(decoded) = serde_json::from_str::<String>(raw) {
+        return Some(decoded);
+    }
+    if !raw.starts_with('"') {
+        return Some(raw.to_owned());
+    }
+    let mut prefix = raw
+        .strip_suffix(" bytes>")
+        .and_then(|text| text.rsplit_once("\n<truncated "))
+        .filter(|(_, digits)| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(raw, |(before, _)| before);
+    for _ in 0..3 {
+        if let Ok(decoded) = serde_json::from_str::<String>(&format!("{prefix}\"")) {
+            return Some(decoded);
+        }
+        let Some((before, _)) = prefix.rsplit_once('\\') else {
+            break;
+        };
+        prefix = before;
+    }
+    Some(raw.to_owned())
+}
+
+/// The local path a Claude Code file-editing tool call modifies, run in
+/// `cwd`: evidence that the session works on that file's repository, never
+/// counted as a read.
+fn edit_target(name: &str, input: &Value, cwd: &str, home: &str) -> Option<String> {
+    let key = match name {
+        "Edit" | "Write" | "MultiEdit" => "file_path",
+        "NotebookEdit" => "notebook_path",
+        _ => return None,
+    };
+    path_of(&text(input, key)?, cwd, home)
+}
+
+/// The local path an `agy` file-editing tool call modifies, run in `cwd`:
+/// evidence that the session works on that file's repository, never counted
+/// as a read.
+fn agy_edit_target(name: &str, args: &Value, cwd: &str, home: &str) -> Option<String> {
+    let key = match name {
+        "edit_file" | "write_file" => "Path",
+        "write_to_file" | "replace_file_content" | "multi_replace_file_content" => "TargetFile",
+        _ => return None,
+    };
+    path_of(&agy_arg(args, key)?, cwd, home)
 }
 
 /// The Claude Code tool call `name` with `input`, run in `cwd`, read: none
@@ -245,6 +301,7 @@ fn shell_call(command: &str, cwd: &str, home: &str) -> Call {
         local: read.local,
         remote: read.remote,
         filings: read.filings,
+        registrations: read.registrations,
     }
 }
 
@@ -264,16 +321,17 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
         local,
         remote: Vec::new(),
         filings: Vec::new(),
+        registrations: Vec::new(),
     }
 }
 
 impl Entry {
     /// The local paths the scan needs to know the repository of: where
-    /// the entry ran, and each path its calls read.
+    /// the entry ran, each file it edited, and each path its calls read.
     pub fn paths(&self) -> Vec<String> {
         let mut paths = Vec::new();
-        for cwd in &self.cwds {
-            push_unique(&mut paths, cwd);
+        for path in self.cwds.iter().chain(&self.edits) {
+            push_unique(&mut paths, path);
         }
         for part in &self.parts {
             if let Part::Call(call) = part {
@@ -359,6 +417,12 @@ pub struct Taken {
 }
 
 impl Session {
+    /// Marks `tool` as worked on by this session in both `taken` and `self`.
+    fn mark_working(&mut self, taken: &mut Taken, tool: &str) {
+        push_unique(&mut taken.working, tool);
+        push_unique(&mut self.working, tool);
+    }
+
     /// Takes the session's next entry, on the record's line `line`:
     /// `places` holds the place of each of its `paths` that is in a
     /// repository with an origin.
@@ -370,12 +434,11 @@ impl Session {
         checkouts: &[Checkout],
     ) -> Taken {
         let mut taken = Taken::default();
-        for cwd in &entry.cwds {
-            if let Some(place) = places.get(cwd) {
+        for path in entry.cwds.iter().chain(&entry.edits) {
+            if let Some(place) = places.get(path) {
                 for tool in checkouts.iter().filter(|checkout| checkout.program) {
                     if tool.origin == place.origin {
-                        push_unique(&mut taken.working, &tool.name);
-                        push_unique(&mut self.working, &tool.name);
+                        self.mark_working(&mut taken, &tool.name);
                     }
                 }
             }
@@ -405,14 +468,19 @@ impl Session {
                 self.helps.push(help.clone());
             }
         }
-        // A tool it files an issue on, it was diagnosing: its reads of it,
-        // before the filing and after, are its own.
+        // A tool it files an issue on, or whose checkout it registers, it was
+        // diagnosing or onboarding: its reads of it, before and after, are its
+        // own.
         for filing in &call.filings {
             if let Some(checkout) = filed_on(filing, checkouts)
                 && checkout.program
             {
-                push_unique(&mut taken.working, &checkout.name);
-                push_unique(&mut self.working, &checkout.name);
+                self.mark_working(taken, &checkout.name);
+            }
+        }
+        for name in &call.registrations {
+            if checkouts.iter().any(|c| c.program && &c.name == name) {
+                self.mark_working(taken, name);
             }
         }
         // What it read, local or fetched: each repository's origin and file.

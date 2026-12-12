@@ -2149,3 +2149,181 @@ fn a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhe
     );
     assert_eq!(counted(&world), ["src/next.rs", "src/scan.rs"]);
 }
+
+/// One `PLANNER_RESPONSE` line of an `agy` transcript calling `tool` with
+/// JSON-encoded string argument `key = value` at `at`.
+fn agy_call_line(at: &str, tool: &str, key: &str, value: &str) -> String {
+    let encoded = serde_json::to_string(value).unwrap();
+    json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at,
+        "tool_calls": [{ "name": tool, "args": { key: encoded } }],
+    })
+    .to_string()
+}
+
+/// Appends one JSONL line to `path`.
+fn append_line(path: &Path, line: &str) {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+    writeln!(file, "{line}").unwrap();
+}
+
+#[test]
+fn agy_session_editing_a_tool_outside_its_workspace_excludes_only_that_tool_even_across_scans() {
+    let world = bare("agy-edit");
+    let slimfit = world.home().join("Developments/slimfit");
+    let xcode = world.home().join("Developments/agent-xcode");
+    let other_ws = world.dir("other-workspace");
+    std::fs::create_dir_all(slimfit.join("src")).unwrap();
+    std::fs::create_dir_all(xcode.join("src")).unwrap();
+    for path in [
+        slimfit.join("src/keep.rs"),
+        slimfit.join("src/other.rs"),
+        slimfit.join("src/third.rs"),
+        slimfit.join("src/only_edit.rs"),
+        xcode.join("src/run.rs"),
+    ] {
+        std::fs::write(&path, "fn f() {}\n").unwrap();
+    }
+
+    let (at1, at2, at3) = (
+        format!("{}T09:00:00Z", date(1)),
+        format!("{}T09:01:00Z", date(1)),
+        format!("{}T09:02:00Z", date(1)),
+    );
+    let read_slimfit = agy_read_line(&at1, &slimfit.join("src/keep.rs"));
+    let read_xcode = agy_call_line(
+        &at2,
+        "run_command",
+        "CommandLine",
+        &format!("cd {} && cat src/run.rs", xcode.display()),
+    );
+
+    // Scan 1: session in `other_ws` reads both slimfit and agent-xcode.
+    let transcript = world.write_agy(
+        "conv-edit-later",
+        &format!("{read_slimfit}\n{read_xcode}\n"),
+        &[&other_ws],
+        None,
+    );
+    assert_eq!(
+        counted_keys(&world),
+        ["agent-xcode:src/run.rs", "slimfit:src/keep.rs"]
+    );
+
+    // Scan 2: edit_file targets slimfit in a subsequent scan -> slimfit is excluded,
+    // agent-xcode still counts.
+    append_line(
+        &transcript,
+        &agy_call_line(
+            &at3,
+            "edit_file",
+            "Path",
+            slimfit.join("src/keep.rs").to_str().unwrap(),
+        ),
+    );
+    assert_eq!(counted_keys(&world), ["agent-xcode:src/run.rs"]);
+
+    // Merely reading an absolute path or cd-ing into a checkout to inspect a file
+    // is not mistaken for an edit.
+    let inspect_only = format!(
+        "{}\n{}\n",
+        agy_read_line(&at1, &slimfit.join("src/other.rs")),
+        agy_call_line(
+            &at2,
+            "run_command",
+            "CommandLine",
+            &format!("cd {} && cat src/third.rs", slimfit.display()),
+        )
+    );
+    world.write_agy("conv-inspect-only", &inspect_only, &[&other_ws], None);
+
+    // An edit alone is not counted as a read.
+    let edit_only = agy_call_line(
+        &at1,
+        "edit_file",
+        "Path",
+        slimfit.join("src/only_edit.rs").to_str().unwrap(),
+    );
+    world.write_agy(
+        "conv-edit-only",
+        &format!("{edit_only}\n"),
+        &[&other_ws],
+        None,
+    );
+
+    assert_eq!(
+        counted_keys(&world),
+        [
+            "agent-xcode:src/run.rs",
+            "slimfit:src/other.rs",
+            "slimfit:src/third.rs",
+        ]
+    );
+}
+
+#[test]
+fn a_session_registering_a_checkout_excludes_its_earlier_root_inventory_even_across_scans() {
+    let world = bare("checkout-register");
+    let wxread = world.repo("Developments/wxread", "git@github.com:sunfmin/wxread.git");
+    world.checkouts(&[("wxread", &wxread)]);
+    let slimfit = world.home().join("Developments/slimfit");
+    std::fs::create_dir_all(slimfit.join("src")).unwrap();
+    std::fs::write(slimfit.join("src/keep.rs"), "fn f() {}\n").unwrap();
+    let control = world.dir("control");
+
+    let (at1, at2, at3) = (
+        format!("{}T09:00:00Z", date(1)),
+        format!("{}T09:01:00Z", date(1)),
+        format!("{}T09:02:00Z", date(1)),
+    );
+
+    // Scan 1: session inspects wxread root (`cd ... && ls -la`) and reads unrelated slimfit.
+    let inventory = agy_call_line(
+        &at1,
+        "run_command",
+        "CommandLine",
+        &format!("cd {} && git status -sb && ls -la", wxread.display()),
+    );
+    let read_slimfit = agy_read_line(&at2, &slimfit.join("src/keep.rs"));
+    let transcript = world.write_agy(
+        "conv-register",
+        &format!("{inventory}\n{read_slimfit}\n"),
+        &[&control],
+        None,
+    );
+    assert_eq!(counted_keys(&world), ["slimfit:src/keep.rs", "wxread:."]);
+
+    // Scan 2: registration arrives in a subsequent scan -> wxread:. is excluded,
+    // unrelated slimfit read still counts.
+    append_line(
+        &transcript,
+        &agy_call_line(
+            &at3,
+            "run_command",
+            "CommandLine",
+            &format!("factorium checkout add wxread {}", wxread.display()),
+        ),
+    );
+    assert_eq!(counted_keys(&world), ["slimfit:src/keep.rs"]);
+
+    // Asking for `factorium checkout add --help` alone must not suppress a read.
+    let asked_help = agy_call_line(
+        &at2,
+        "run_command",
+        "CommandLine",
+        "factorium checkout add wxread --help",
+    );
+    world.write_agy(
+        "conv-register-help",
+        &format!("{inventory}\n{asked_help}\n"),
+        &[&control],
+        None,
+    );
+    assert_eq!(counted_keys(&world), ["slimfit:src/keep.rs", "wxread:."]);
+
+    // Control center remains configurable: setting it to `control` excludes both sessions.
+    world.control_center(control.to_str().unwrap());
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+}

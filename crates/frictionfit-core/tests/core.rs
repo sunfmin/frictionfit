@@ -126,6 +126,15 @@ fn an_issue_filed_is_its_words_that_are_no_option_and_a_help_or_another_command_
 }
 
 #[test]
+fn a_checkout_registered_names_its_checkout_and_help_or_other_commands_register_none() {
+    let line = "factorium checkout add wxread /h/Developments/wxread; \
+        ~/bin/factorium checkout add --base main --proving proving --role /r --db /d slimfit /h/s >/dev/null; \
+        factorium checkout add --help; factorium checkout add wxread --help; \
+        factorium checkout add -h; factorium help checkout add; factorium checkout list";
+    assert_eq!(reads(line, "/w", "/h").registrations, ["wxread", "slimfit"]);
+}
+
+#[test]
 fn a_cd_moves_where_later_paths_are_read_and_patterns_are_not_paths() {
     let line = "cd ~/r && git log -1 && sed -n 100,160p src/keep.rs && grep -rn 'x' --include='*.rs' . | head";
     assert_eq!(reads(line, "/w", "/h").local, ["/h/r/src/keep.rs", "/h/r"]);
@@ -454,8 +463,12 @@ fn grep_and_glob_read_their_path_and_a_tool_that_reads_no_file_is_no_call() {
         {"type": "tool_use", "name": "Grep", "input": {"pattern": "fn keep", "path": "src"}},
         {"type": "tool_use", "name": "Glob", "input": {"path": "~/r"}},
         {"type": "tool_use", "name": "Edit", "input": {"file_path": "/w/a.rs"}},
+        {"type": "tool_use", "name": "NotebookEdit", "input": {"notebook_path": "/w/n.ipynb"}},
+        {"type": "tool_use", "name": "TodoWrite", "input": {"todos": []}},
     ]));
-    let parts = entry(&line, "/h").expect("an entry").parts;
+    let entry = entry(&line, "/h").expect("an entry");
+    assert_eq!(entry.edits, ["/w/a.rs", "/w/n.ipynb"]);
+    let parts = entry.parts;
     let calls: Vec<(String, Vec<String>)> = parts
         .into_iter()
         .map(|part| match part {
@@ -516,6 +529,10 @@ fn agy_entry_unquotes_tool_calls_keeps_content_and_drops_thinking_and_non_reads(
             {
                 "name": "edit_file",
                 "args": { "Path": "\"/h/Developments/slimfit/src/lib.rs\"" }
+            },
+            {
+                "name": "write_to_file",
+                "args": { "TargetFile": "\"/h/Developments/slimfit/src/new.rs\"" }
             }
         ]
     })
@@ -524,6 +541,13 @@ fn agy_entry_unquotes_tool_calls_keeps_content_and_drops_thinking_and_non_reads(
     assert_eq!(entry.session, "conv-1");
     assert_eq!(entry.at, "2026-12-11T08:29:12Z");
     assert_eq!(entry.cwds, ["/w", "/h/work"]);
+    assert_eq!(
+        entry.edits,
+        [
+            "/h/Developments/slimfit/src/lib.rs",
+            "/h/Developments/slimfit/src/new.rs"
+        ]
+    );
     // A workspace repeated as a command's Cwd is kept once.
     assert_eq!(
         agy_entry(&line, "conv-1", &[String::from("/h/work")], "/h")
@@ -627,4 +651,165 @@ fn workspace_uris_decodes_file_uris_and_percent_escapes() {
     );
     assert_eq!(workspace_uris(""), Vec::<String>::new());
     assert_eq!(workspace_uris("not json"), Vec::<String>::new());
+}
+
+fn agy_run_command(at: &str, command_line: &str, truncated: bool) -> String {
+    let mut obj = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at,
+        "tool_calls": [{ "name": "run_command", "args": { "CommandLine": command_line } }]
+    });
+    if truncated {
+        obj["truncated_fields"] = serde_json::json!(["tool_calls"]);
+    }
+    obj.to_string()
+}
+
+#[test]
+fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_working() {
+    use std::collections::BTreeMap;
+
+    use frictionfit_core::record::{Checkout, Part, Place, Session, agy_entry};
+
+    let checkouts = [Checkout {
+        name: String::from("frictionfit"),
+        origin: String::from("github.com/sunfmin/frictionfit"),
+        program: true,
+    }];
+    let mut places = BTreeMap::new();
+    places.insert(
+        String::from("/h/Developments/frictionfit/src/record.rs"),
+        Place {
+            origin: String::from("github.com/sunfmin/frictionfit"),
+            file: String::from("src/record.rs"),
+        },
+    );
+    let parse = |at: &str, cmd: &str, truncated: bool| {
+        agy_entry(
+            &agy_run_command(at, cmd, truncated),
+            "conv-592",
+            &[String::from("/h/other")],
+            "/h",
+        )
+        .expect("entry")
+    };
+
+    // Prior read: `gh repo clone sunfmin/frictionfit ...` -> `frictionfit:.`.
+    let clone_entry = parse(
+        "2026-12-12T10:00:00Z",
+        "\"ls -ld /h/Developments/frictionfit 2>&1 || gh repo clone sunfmin/frictionfit /h/Developments/frictionfit\"",
+        false,
+    );
+    // Truncated filing line (`"truncated_fields":["tool_calls"]`), no closing quote.
+    let truncated_cmd = concat!(
+        "\"factorium checkout add frictionfit /h/Developments/frictionfit --base main --proving proving ",
+        "&& factorium kit pin frictionfit --harness agy ",
+        "&& factorium issue add frictionfit \\\"Scan agy sessions\\\" --body-file - <<'EOF'\\n",
+        "Details matching Claude Code's `R\n<truncated 1025 bytes>"
+    );
+    let filing_entry = parse("2026-12-12T10:01:00Z", truncated_cmd, true);
+    let Part::Call(call) = &filing_entry.parts[0] else {
+        panic!("expected run_command call");
+    };
+    assert_eq!(
+        call.filings,
+        vec![vec![
+            String::from("frictionfit"),
+            String::from("Scan agy sessions"),
+        ]]
+    );
+
+    let mut session = Session::default();
+    let before = session.take(586, &clone_entry, &places, &checkouts);
+    assert_eq!(before.frictions.len(), 1);
+    assert_eq!(
+        (
+            before.frictions[0].tool.as_str(),
+            before.frictions[0].file.as_str()
+        ),
+        ("frictionfit", ".")
+    );
+    assert!(before.working.is_empty());
+
+    let filing = session.take(592, &filing_entry, &places, &checkouts);
+    assert_eq!(filing.working, ["frictionfit"]);
+    assert!(filing.frictions.is_empty());
+
+    // A later read in the same session is also excluded because the session is now working.
+    let later_entry = parse(
+        "2026-12-12T10:02:00Z",
+        "\"frictionfit --help && cat /h/Developments/frictionfit/src/record.rs && echo \\\"long\n<truncated 512 bytes>",
+        true,
+    );
+    let Part::Call(later_call) = &later_entry.parts[0] else {
+        panic!("expected later call");
+    };
+    assert_eq!(
+        later_call
+            .helps
+            .iter()
+            .map(|h| h.line.as_str())
+            .collect::<Vec<_>>(),
+        ["frictionfit --help"]
+    );
+    assert_eq!(
+        later_call.local,
+        ["/h/Developments/frictionfit/src/record.rs"]
+    );
+    assert!(
+        session
+            .take(593, &later_entry, &places, &checkouts)
+            .frictions
+            .is_empty()
+    );
+}
+
+#[test]
+fn agy_truncated_args_unescape_json_escapes_stop_before_incomplete_and_keep_plain_args() {
+    use frictionfit_core::record::{Part, agy_entry};
+
+    let shown_of = |command_line: &str| -> String {
+        let line = agy_run_command("2026-12-12T10:00:00Z", command_line, false);
+        let entry = agy_entry(&line, "conv-esc", &[String::from("/w")], "/h").expect("entry");
+        let Part::Call(call) = &entry.parts[0] else {
+            panic!("expected call");
+        };
+        call.shown.clone()
+    };
+
+    // Standard JSON escapes + Unicode BMP + surrogate pair + truncated marker.
+    assert_eq!(
+        shown_of(
+            "\"echo \\\"hi\\\" && printf 'a\\\\b\\/c\\n\\t\\r\\b\\f\\u0041\\u4e2d\\uD83D\\uDE00'\n<truncated 42 bytes>"
+        ),
+        "echo \"hi\" && printf 'a\\b/c\n\t\r\u{0008}\u{000C}A中😀'"
+    );
+
+    // Incomplete trailing escapes stop cleanly without corrupting the prefix.
+    assert_eq!(
+        shown_of("\"cat a.rs && echo \\\"x\\\"\n<truncated 10 bytes>"),
+        "cat a.rs && echo \"x\""
+    );
+    assert_eq!(shown_of("\"cat a.rs \\\n<truncated 10 bytes>"), "cat a.rs ");
+    assert_eq!(
+        shown_of("\"cat a.rs \\u00\n<truncated 10 bytes>"),
+        "cat a.rs "
+    );
+    assert_eq!(
+        shown_of("\"cat a.rs \\uD83D\n<truncated 10 bytes>"),
+        "cat a.rs "
+    );
+    assert_eq!(
+        shown_of("\"cat a.rs \\uD83D\\uDE\n<truncated 10 bytes>"),
+        "cat a.rs "
+    );
+    assert_eq!(shown_of("\"cat a.rs \\"), "cat a.rs ");
+    // Unparseable quoted string without escapes falls back unchanged.
+    assert_eq!(shown_of("\"echo a\nb"), "\"echo a\nb");
+
+    // Plain (non-quoted) args remain unchanged.
+    assert_eq!(
+        shown_of("cat /h/Developments/slimfit/src/keep.rs"),
+        "cat /h/Developments/slimfit/src/keep.rs"
+    );
 }

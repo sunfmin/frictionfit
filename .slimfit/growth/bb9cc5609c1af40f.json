@@ -1,0 +1,10 @@
+{
+  "tree": "38f5a317cccb565935eecfbe73c55224dd3156f5+ab8002f98cb1ddc3",
+  "lines": 71,
+  "serves": "frictionfit#8",
+  "considered": "Replaced hand-rolled JSON escape parser in agy_arg with serde_json::from_str::<String> over the stripped prefix; reused working table for both edit targets and checkout registrations instead of adding new tables or schema migrations; deduplicated Session::mark_working and test fixture builders.",
+  "reviewer": "codex:01a26bab-d9f5-7623-9bee-9b5a81a3f29e:default",
+  "author": "agy:ab3b5fcd-e062-5a30-91f6-7454b4112b69:default",
+  "cut": "In crates/frictionfit-core/src/record.rs, chain cwd and edit paths in the existing deduplication loop and use a filtered suffix split with a fallback in agy_arg, keeping the bounded escape recovery. In crates/frictionfit-core/src/shell.rs, match checkout, add, and the remaining arguments in one slice pattern, reusing asks_help and parted. In crates/frictionfit-core/tests/core.rs, reuse the agy command fixture across the truncation cases. In crates/frictionfit/tests/binary.rs, reuse one agy tool-call fixture builder and append directly to the transcripts, keeping the separate scans and assertions.",
+  "answer": "Applied the record.rs cuts (chained cwds and edits in Entry::paths, filtered suffix split with fallback in agy_arg), the core.rs agy_run_command fixture cut, and the binary.rs agy_call_line and append_line cuts. Kept split_first()? in shell.rs registration because Flux rejects slice subslice patterns (rest @ ..) with unsupported place (*_1)[2:]."
+}
