@@ -2149,3 +2149,120 @@ fn a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhe
     );
     assert_eq!(counted(&world), ["src/next.rs", "src/scan.rs"]);
 }
+
+#[test]
+fn agy_session_editing_a_tool_outside_its_workspace_excludes_only_that_tool_even_across_scans() {
+    let world = bare("agy-edit");
+    let slimfit = world.home().join("Developments/slimfit");
+    let xcode = world.home().join("Developments/agent-xcode");
+    let other_ws = world.dir("other-workspace");
+    std::fs::create_dir_all(slimfit.join("src")).unwrap();
+    std::fs::create_dir_all(xcode.join("src")).unwrap();
+    for path in [
+        slimfit.join("src/keep.rs"),
+        slimfit.join("src/other.rs"),
+        slimfit.join("src/third.rs"),
+        slimfit.join("src/only_edit.rs"),
+        xcode.join("src/run.rs"),
+    ] {
+        std::fs::write(&path, "fn f() {}\n").unwrap();
+    }
+
+    let at1 = format!("{}T09:00:00Z", date(1));
+    let at2 = format!("{}T09:01:00Z", date(1));
+    let at3 = format!("{}T09:02:00Z", date(1));
+    let read_slimfit = agy_read_line(&at1, &slimfit.join("src/keep.rs"));
+    let read_xcode = json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at2,
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": serde_json::to_string(&format!(
+                    "cd {} && cat src/run.rs",
+                    xcode.display()
+                )).unwrap()
+            }
+        }]
+    })
+    .to_string();
+
+    // Scan 1: session in `other_ws` reads both slimfit and agent-xcode.
+    let transcript = world.write_agy(
+        "conv-edit-later",
+        &format!("{read_slimfit}\n{read_xcode}\n"),
+        &[&other_ws],
+        None,
+    );
+    assert_eq!(
+        counted_keys(&world),
+        ["agent-xcode:src/run.rs", "slimfit:src/keep.rs"]
+    );
+
+    // Scan 2: edit_file targets slimfit in a subsequent scan -> slimfit is excluded,
+    // agent-xcode still counts.
+    let edit_slimfit = json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at3,
+        "tool_calls": [{
+            "name": "edit_file",
+            "args": {
+                "Path": serde_json::to_string(slimfit.join("src/keep.rs").to_str().unwrap()).unwrap()
+            }
+        }]
+    })
+    .to_string();
+    let mut text = std::fs::read_to_string(&transcript).unwrap();
+    text.push_str(&format!("{edit_slimfit}\n"));
+    std::fs::write(&transcript, text).unwrap();
+    assert_eq!(counted_keys(&world), ["agent-xcode:src/run.rs"]);
+
+    // Merely reading an absolute path or cd-ing into a checkout to inspect a file
+    // is not mistaken for an edit.
+    let inspect_only = format!(
+        "{}\n{}\n",
+        agy_read_line(&at1, &slimfit.join("src/other.rs")),
+        json!({
+            "type": "PLANNER_RESPONSE",
+            "created_at": at2,
+            "tool_calls": [{
+                "name": "run_command",
+                "args": {
+                    "CommandLine": serde_json::to_string(&format!(
+                        "cd {} && cat src/third.rs",
+                        slimfit.display()
+                    )).unwrap()
+                }
+            }]
+        })
+    );
+    world.write_agy("conv-inspect-only", &inspect_only, &[&other_ws], None);
+
+    // An edit alone is not counted as a read.
+    let edit_only = json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at1,
+        "tool_calls": [{
+            "name": "edit_file",
+            "args": {
+                "Path": serde_json::to_string(slimfit.join("src/only_edit.rs").to_str().unwrap()).unwrap()
+            }
+        }]
+    })
+    .to_string();
+    world.write_agy(
+        "conv-edit-only",
+        &format!("{edit_only}\n"),
+        &[&other_ws],
+        None,
+    );
+
+    assert_eq!(
+        counted_keys(&world),
+        [
+            "agent-xcode:src/run.rs",
+            "slimfit:src/other.rs",
+            "slimfit:src/third.rs",
+        ]
+    );
+}

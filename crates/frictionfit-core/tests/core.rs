@@ -455,7 +455,9 @@ fn grep_and_glob_read_their_path_and_a_tool_that_reads_no_file_is_no_call() {
         {"type": "tool_use", "name": "Glob", "input": {"path": "~/r"}},
         {"type": "tool_use", "name": "Edit", "input": {"file_path": "/w/a.rs"}},
     ]));
-    let parts = entry(&line, "/h").expect("an entry").parts;
+    let entry = entry(&line, "/h").expect("an entry");
+    assert_eq!(entry.edits, ["/w/a.rs"]);
+    let parts = entry.parts;
     let calls: Vec<(String, Vec<String>)> = parts
         .into_iter()
         .map(|part| match part {
@@ -524,6 +526,7 @@ fn agy_entry_unquotes_tool_calls_keeps_content_and_drops_thinking_and_non_reads(
     assert_eq!(entry.session, "conv-1");
     assert_eq!(entry.at, "2026-12-11T08:29:12Z");
     assert_eq!(entry.cwds, ["/w", "/h/work"]);
+    assert_eq!(entry.edits, ["/h/Developments/slimfit/src/lib.rs"]);
     // A workspace repeated as a command's Cwd is kept once.
     assert_eq!(
         agy_entry(&line, "conv-1", &[String::from("/h/work")], "/h")

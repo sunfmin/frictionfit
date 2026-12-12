@@ -49,10 +49,9 @@ impl Found {
     }
 }
 
-/// A session that ran in a tool's own repository, or filed an issue on
-/// it, a row of the table
-/// `working`: its reads of that tool are no frictions, so doctor counts
-/// them no more.
+/// A session that ran in a tool's own repository, edited a file in it, or
+/// filed an issue on it, a row of the table `working`: its reads of that
+/// tool are no frictions, so doctor counts them no more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Working {

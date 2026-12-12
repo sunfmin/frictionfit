@@ -11,11 +11,13 @@ use crate::shell::{Help, path_of, reads};
 use crate::{AgentText, Excerpt};
 
 /// One line of a session record, as far as a scan reads it: an assistant
-/// entry's text and tool calls, never a tool's output or a user's message.
+/// entry's text, tool calls, and edited file paths, never a tool's output or
+/// a user's message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub session: String,
     pub cwds: Vec<String>,
+    pub edits: Vec<String>,
     pub at: String,
     pub parts: Vec<Part>,
 }
@@ -49,6 +51,7 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
     let at = text(&value, "timestamp")?;
     let cwd = text(&value, "cwd")?;
     let mut parts = Vec::new();
+    let mut edits = Vec::new();
     if value.get("type").and_then(Value::as_str) == Some("assistant")
         && let Some(content) = value.pointer("/message/content").and_then(Value::as_array)
     {
@@ -60,10 +63,12 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
                     }
                 }
                 Some("tool_use") => {
-                    if let (Some(name), Some(input)) = (text(item, "name"), item.get("input"))
-                        && let Some(call) = call(&name, input, &cwd, home)
-                    {
-                        parts.push(Part::Call(call));
+                    if let (Some(name), Some(input)) = (text(item, "name"), item.get("input")) {
+                        if let Some(path) = edit_target(&name, input, &cwd, home) {
+                            push_unique(&mut edits, &path);
+                        } else if let Some(call) = call(&name, input, &cwd, home) {
+                            parts.push(Part::Call(call));
+                        }
                     }
                 }
                 _ => {}
@@ -78,6 +83,7 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
     Some(Entry {
         session,
         cwds,
+        edits,
         at,
         parts,
     })
@@ -98,6 +104,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
     }
     let default_cwd = workspaces.first().map(String::as_str).unwrap_or("");
     let mut parts = Vec::new();
+    let mut edits = Vec::new();
     if value.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE") {
         if let Some(said) = text(&value, "content")
             && !said.is_empty()
@@ -118,7 +125,9 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
                     push_unique(&mut cwds, dir);
                 }
                 let cwd = call_cwd.as_deref().unwrap_or(default_cwd);
-                if let Some(call) = agy_call(&name, args, cwd, home) {
+                if let Some(path) = agy_edit_target(&name, args, cwd, home) {
+                    push_unique(&mut edits, &path);
+                } else if let Some(call) = agy_call(&name, args, cwd, home) {
                     parts.push(Part::Call(call));
                 }
             }
@@ -127,6 +136,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
     Some(Entry {
         session: session.to_owned(),
         cwds,
+        edits,
         at,
         parts,
     })
@@ -299,6 +309,30 @@ fn take_hex4(chars: &mut std::str::Chars<'_>) -> Option<u16> {
     Some(value)
 }
 
+/// The local path a Claude Code file-editing tool call modifies, run in
+/// `cwd`: evidence that the session works on that file's repository, never
+/// counted as a read.
+fn edit_target(name: &str, input: &Value, cwd: &str, home: &str) -> Option<String> {
+    let key = match name {
+        "Edit" | "Write" | "MultiEdit" => "file_path",
+        "NotebookEdit" => "notebook_path",
+        _ => return None,
+    };
+    path_of(&text(input, key)?, cwd, home)
+}
+
+/// The local path an `agy` file-editing tool call modifies, run in `cwd`:
+/// evidence that the session works on that file's repository, never counted
+/// as a read.
+fn agy_edit_target(name: &str, args: &Value, cwd: &str, home: &str) -> Option<String> {
+    let key = match name {
+        "edit_file" | "write_file" => "Path",
+        "write_to_file" | "replace_file_content" | "multi_replace_file_content" => "TargetFile",
+        _ => return None,
+    };
+    path_of(&agy_arg(args, key)?, cwd, home)
+}
+
 /// The Claude Code tool call `name` with `input`, run in `cwd`, read: none
 /// for a tool that reads no files (`Bash`, `Read`, `Grep` and `Glob` do).
 fn call(name: &str, input: &Value, cwd: &str, home: &str) -> Option<Call> {
@@ -359,11 +393,14 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
 
 impl Entry {
     /// The local paths the scan needs to know the repository of: where
-    /// the entry ran, and each path its calls read.
+    /// the entry ran, each file it edited, and each path its calls read.
     pub fn paths(&self) -> Vec<String> {
         let mut paths = Vec::new();
         for cwd in &self.cwds {
             push_unique(&mut paths, cwd);
+        }
+        for path in &self.edits {
+            push_unique(&mut paths, path);
         }
         for part in &self.parts {
             if let Part::Call(call) = part {
@@ -460,8 +497,8 @@ impl Session {
         checkouts: &[Checkout],
     ) -> Taken {
         let mut taken = Taken::default();
-        for cwd in &entry.cwds {
-            if let Some(place) = places.get(cwd) {
+        for path in entry.cwds.iter().chain(&entry.edits) {
+            if let Some(place) = places.get(path) {
                 for tool in checkouts.iter().filter(|checkout| checkout.program) {
                     if tool.origin == place.origin {
                         push_unique(&mut taken.working, &tool.name);
