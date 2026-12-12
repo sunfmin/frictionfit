@@ -1,0 +1,7 @@
+{
+  "tree": "929430eddd0e4500eec4e1438b670cb47470a3e0+d1fba762150c532c",
+  "picker": "codex:01a26b9f-8a18-7983-b127-ebfd7821866c:default",
+  "author": "claude-code:397bf7b2-c75c-542c-acdf-58ba9f73a9f6:opus",
+  "none": "The new test requires discovery to yield one record with one line, so either whole-body replacement fails to build or loses the transcript the test requires.",
+  "added_lines": 12
+}

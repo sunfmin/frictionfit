@@ -1,0 +1,17 @@
+{
+  "tip": "929430eddd0e4500eec4e1438b670cb47470a3e0",
+  "from": "a01e90403e61798d43a6b97321cc0ca984575aa7",
+  "pool": 2,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:267:5: replace discover -> Vec<RecordFile> with vec![]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:267:5: replace discover -> Vec<RecordFile> with vec![Default::default()]",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
