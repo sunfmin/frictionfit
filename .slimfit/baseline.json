@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3556,
-      "test_lines": 2978,
-      "tests": 82,
+      "prod_lines": 3549,
+      "test_lines": 2998,
+      "tests": 83,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2375,
+      "covered_lines": 2372,
       "uncovered_lines": 33
     }
   },
@@ -242,6 +242,24 @@
       "test": "frictionfit-core::core::timeout_runs_the_program_after_its_duration",
       "hash": "fb3f9e381edb2ce3",
       "reason": "Pure 2ms unit test with no shared setup asserting the timeout <duration> wrapper rule; the comment test checks # comment lexing, so folding unrelated shell rules saves no setup and would hide which rule failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once",
+      "hash": "39346380b5e8d396",
+      "reason": "Checks own-worktree exclusion (own-worktree-not-friction.jsonl), matching working table and change-log entries, and idempotent --since rescan appending zero changes; changes_follow spawns a live --follow stream before init and triggers doctor only to verify broken-pipe exit, so zero assertions map and merging would conflate streaming termination with worktree exclusion and rescan idempotency."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_it",
+      "hash": "90a453ded6af2335",
+      "reason": "macOS-only test using DYLD_INSERT_LIBRARIES (held.dylib) to stall stat syscalls and verify subdirectories dead/a and dead/b/c collapse into one finding for dead: while other frictions are filed; the other is cross-platform, uses a hanging git script, and checks killing and reaping the hung git subprocess, so setups and findings conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-service::tests::iso_writes_a_time_in_january_and_on_a_leap_day_with_its_time_of_day",
+      "hash": "dcf0b460983a6895",
+      "reason": "Pure 2ms unit test of pub(crate) iso() asserting exact UTC formatting for the epoch, a January date (month <= 2 rollover), and a leap day at 23:59:59; the integration test only calls init() to populate a SQLite store before dropping a table and never asserts any timestamp value or has access to pub(crate) iso()."
     }
   ],
   "kept_files": [
@@ -287,14 +305,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/frictionfit-core/src/record.rs",
-      "prod_lines": 263,
-      "commits_90d": 8,
-      "commits_total": 8,
-      "reason": "Deep already: entry() reads a record line into an Entry, and Session::take hides help tracking, working-tool detection and ADR 0006's survey pairing behind one call answering Taken; the rest are its data types. Its churn was the survey rules, which belong here; splitting the pairing out would spread one concept over two modules."
-    },
-    {
-      "suite": "rust",
       "file": "crates/frictionfit-core/src/report.rs",
       "prod_lines": 187,
       "commits_90d": 5,
@@ -316,6 +326,14 @@
       "commits_90d": 8,
       "commits_total": 8,
       "reason": "Deep already: one entry, counted(store, host, which, findings) (with by_tool grouping its sorted output for doctor and next), concentrates every ADR 0003, ADR 0005, and ADR 0006 exclusion rule in one home (SQL filtering of working/survey/control-center, gitignore, transitive gate-script config, watch, removed-worktree workers, and lazy-cached worker issues); private helpers stored and gate_run are single-caller, and all tests go through doctor and next. Its 8 commits were those domain rules landing where they belong."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/record.rs",
+      "prod_lines": 405,
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "Deep already: three entry points (entry, agy_entry, workspace_uris) normalize both Claude Code and agy session records into one Entry type while sharing private shell_call/path_call/push_unique helpers, and Session::take concentrates help tracking, working-tool detection (cwd and ADR 0007 issue filings), and ADR 0006 survey pairing behind one method returning Taken. All tests cross only the public interface; its growth from 263 to 405 lines and 11 commits was agy transcript support and ADR 0007 landing in the right home, and splitting them out would spread one concept over shallow modules."
     }
   ],
   "kept_spans": [
@@ -374,8 +392,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 83,
-      "test_seconds": 14.653
+      "uncovered_lines": 79,
+      "test_seconds": 10.322
     }
   }
 }
