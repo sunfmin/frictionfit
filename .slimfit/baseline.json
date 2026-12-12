@@ -242,6 +242,18 @@
       "test": "frictionfit-core::core::timeout_runs_the_program_after_its_duration",
       "hash": "fb3f9e381edb2ce3",
       "reason": "Pure 2ms unit test with no shared setup asserting the timeout <duration> wrapper rule; the comment test checks # comment lexing, so folding unrelated shell rules saves no setup and would hide which rule failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_session_in_the_tool_s_own_worktree_makes_no_friction_and_is_appended_once",
+      "hash": "39346380b5e8d396",
+      "reason": "Checks own-worktree exclusion (own-worktree-not-friction.jsonl), matching working table and change-log entries, and idempotent --since rescan appending zero changes; changes_follow spawns a live --follow stream before init and triggers doctor only to verify broken-pipe exit, so zero assertions map and merging would conflate streaming termination with worktree exclusion and rescan idempotency."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_it",
+      "hash": "90a453ded6af2335",
+      "reason": "macOS-only test using DYLD_INSERT_LIBRARIES (held.dylib) to stall stat syscalls and verify subdirectories dead/a and dead/b/c collapse into one finding for dead: while other frictions are filed; the other is cross-platform, uses a hanging git script, and checks killing and reaping the hung git subprocess, so setups and findings conflict."
     }
   ],
   "kept_files": [
