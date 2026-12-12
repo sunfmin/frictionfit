@@ -6,7 +6,7 @@ So, as with ADR 0005's rules, a read of a tool is no friction when it is a surve
 
 - **The same file of several checkouts, in one session**: the store holds the same file under two tools.
 - **Several checkouts in one tool call**, a library among them or the checkout the session works on: the scan keeps, in `surveyed`, each checkout a record line of frictions read when it read several.
-- **A checkout's configuration**, wherever it is read from: `factorium.toml`, `truefit.toml`, `slimfit.toml`, `docfit.toml`, `gate.sh`, and each script its `factorium.toml`'s `[gate]` commands run, and each script of the checkout those run in turn (factorium's `gate.sh` runs its models/margin.sh): what the gate does is the repo's, not how to use the tool.
+- **A checkout's configuration**, wherever it is read from: `factorium.toml`, `truefit.toml`, `slimfit.toml`, `docfit.toml`, `gate.sh`, and each script its `factorium.toml`'s `[gate]` commands run, and each script of the checkout those run or source in turn (factorium's `gate.sh` runs its models/margin.sh; trot-cli's sources `. scripts/moon-path`): what the gate does is the repo's, not how to use the tool.
 
 The checkout the session works on is one of the several. A worker of one tool that reads another's src/cli.rs beside its own reads it as a pattern for its own code, not to learn the other tool: a stablehand worker read slimfit's help topics to add one to stablehand, and three of slimfit's files were filed against slimfit's help.
 

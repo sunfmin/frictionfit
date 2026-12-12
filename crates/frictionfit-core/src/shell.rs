@@ -74,12 +74,23 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
                 reads.helps.push(help);
             }
         }
-        if name == "gh" || name == "git" {
+        let mut here = dir.clone();
+        let words = if name == "gh" || name == "git" {
             remote(name, args, &mut reads.remote);
-            continue;
-        }
-        for word in read_paths(name, args) {
-            if let Some(path) = path_of(&word, &dir, home)
+            if name == "git" {
+                let (at, shown) = git_shown(args);
+                if let Some(at) = at.and_then(|at| path_of(&at, &dir, home)) {
+                    here = at;
+                }
+                shown
+            } else {
+                Vec::new()
+            }
+        } else {
+            read_paths(name, args)
+        };
+        for word in words {
+            if let Some(path) = path_of(&word, &here, home)
                 && !reads.local.contains(&path)
             {
                 reads.local.push(path);
@@ -446,6 +457,37 @@ fn find_paths(args: &[String]) -> Vec<String> {
         paths.push(text.to_owned());
     }
     paths
+}
+
+/// The files `git args` shows from a revision (`git show <rev>:<path>`),
+/// each as a path from where git runs, and the directory `-C` moves it to.
+/// `<rev>:` alone shows its root.
+fn git_shown(args: &[String]) -> (Option<String>, Vec<String>) {
+    let mut at = None;
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "-C" => at = rest.next().cloned(),
+            "-c" | "--git-dir" | "--work-tree" | "--namespace" => {
+                rest.next();
+            }
+            "show" => {
+                let mut shown = Vec::new();
+                for arg in rest {
+                    if let Some((rev, file)) = arg.split_once(':')
+                        && !rev.is_empty()
+                        && !arg.starts_with('-')
+                    {
+                        shown.push(String::from(if file.is_empty() { "." } else { file }));
+                    }
+                }
+                return (at, shown);
+            }
+            flag if flag.starts_with('-') => {}
+            _ => break,
+        }
+    }
+    (at, Vec::new())
 }
 
 /// The repositories `gh args` or `git args` fetches, added to `remote`:

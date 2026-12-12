@@ -858,3 +858,19 @@ fn registering_a_checkout_that_is_no_program_marks_no_tool_worked_on() {
     let taken = session.take(1, &entry, &BTreeMap::new(), &checkouts);
     assert!(taken.working.is_empty(), "{:?}", taken.working);
 }
+
+#[test]
+fn git_show_of_a_revision_s_file_reads_it_where_git_runs() {
+    let line = "cd ~/Developments/tide-cli && git show origin/main:scripts/moon-path; git -C ../trot-cli show --stat HEAD~1:src/cli.rs HEAD:./gate.sh; git show HEAD; git log -p a:b";
+    assert_eq!(
+        reads(line, "/w", "/h").local,
+        [
+            "/h/Developments/tide-cli/scripts/moon-path",
+            "/h/Developments/trot-cli/src/cli.rs",
+            "/h/Developments/trot-cli/gate.sh",
+        ]
+    );
+    let discarded = "git show origin/main:src/cli.rs >/dev/null";
+    assert_eq!(reads(discarded, "/w", "/h").local, Vec::<String>::new());
+    assert_eq!(reads("git show main:", "/w", "/h").local, ["/w"]);
+}
