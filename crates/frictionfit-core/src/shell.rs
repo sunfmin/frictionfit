@@ -22,16 +22,17 @@ pub struct Help {
 }
 
 /// What a command line reads: its help commands, the local paths it
-/// reads (absolute), the repositories it fetches (origin, file), and the
+/// reads (absolute), the repositories it fetches (origin, file), the
 /// issues it files (`factorium worker file`, `factorium issue add`), each
 /// as its words after the subcommand that are no option, its checkout
-/// among them.
+/// among them, and the checkouts it registers (`factorium checkout add`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reads {
     pub helps: Vec<Help>,
     pub local: Vec<String>,
     pub remote: Vec<(String, String)>,
     pub filings: Vec<Vec<String>>,
+    pub registrations: Vec<String>,
 }
 
 /// What the command line `line` reads, run in `cwd` by a user whose home
@@ -52,10 +53,14 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             }
             continue;
         }
-        if name == "factorium"
-            && let Some(filing) = filing(args)
-        {
-            reads.filings.push(filing);
+        if name == "factorium" {
+            if let Some(filing) = filing(args) {
+                reads.filings.push(filing);
+            } else if let Some(checkout) = registration(args)
+                && !reads.registrations.contains(&checkout)
+            {
+                reads.registrations.push(checkout);
+            }
         }
         if discarded {
             continue;
@@ -208,6 +213,20 @@ fn filing(args: &[String]) -> Option<Vec<String>> {
         }
     }
     Some(words)
+}
+
+/// The checkout name `factorium checkout add` registers: none when it
+/// registers none, asking for help included.
+fn registration(args: &[String]) -> Option<String> {
+    let (first, rest) = args.split_first()?;
+    let (second, rest) = rest.split_first()?;
+    if first != "checkout" || second != "add" || asks_help(rest) {
+        return None;
+    }
+    parted(rest, &["--base", "--proving", "--role", "--db"])
+        .operands
+        .into_iter()
+        .next()
 }
 
 /// Where `cd args` goes from `dir`: home with no argument; none for

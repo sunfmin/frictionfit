@@ -33,7 +33,8 @@ pub enum Part {
 
 /// A tool call, read: what evidence shows of it (secrets masked), the help
 /// commands it ran, the local paths it read, the repositories it fetched
-/// (origin, file), and the issues it filed (`shell::Reads::filings`).
+/// (origin, file), the issues it filed (`shell::Reads::filings`), and the
+/// checkouts it registered (`shell::Reads::registrations`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub shown: String,
@@ -41,6 +42,7 @@ pub struct Call {
     pub local: Vec<String>,
     pub remote: Vec<(String, String)>,
     pub filings: Vec<Vec<String>>,
+    pub registrations: Vec<String>,
 }
 
 /// The entry `line` holds, read for a user whose home is `home`: none for a
@@ -369,6 +371,7 @@ fn shell_call(command: &str, cwd: &str, home: &str) -> Call {
         local: read.local,
         remote: read.remote,
         filings: read.filings,
+        registrations: read.registrations,
     }
 }
 
@@ -388,6 +391,7 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
         local,
         remote: Vec::new(),
         filings: Vec::new(),
+        registrations: Vec::new(),
     }
 }
 
@@ -532,14 +536,23 @@ impl Session {
                 self.helps.push(help.clone());
             }
         }
-        // A tool it files an issue on, it was diagnosing: its reads of it,
-        // before the filing and after, are its own.
+        // A tool it files an issue on, or whose checkout it registers, it was
+        // diagnosing or onboarding: its reads of it, before and after, are its
+        // own.
         for filing in &call.filings {
             if let Some(checkout) = filed_on(filing, checkouts)
                 && checkout.program
             {
                 push_unique(&mut taken.working, &checkout.name);
                 push_unique(&mut self.working, &checkout.name);
+            }
+        }
+        for name in &call.registrations {
+            for checkout in checkouts {
+                if checkout.program && &checkout.name == name {
+                    push_unique(&mut taken.working, &checkout.name);
+                    push_unique(&mut self.working, &checkout.name);
+                }
             }
         }
         // What it read, local or fetched: each repository's origin and file.

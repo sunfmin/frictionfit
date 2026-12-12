@@ -2266,3 +2266,87 @@ fn agy_session_editing_a_tool_outside_its_workspace_excludes_only_that_tool_even
         ]
     );
 }
+
+#[test]
+fn a_session_registering_a_checkout_excludes_its_earlier_root_inventory_even_across_scans() {
+    let world = bare("checkout-register");
+    let wxread = world.repo("Developments/wxread", "git@github.com:sunfmin/wxread.git");
+    world.checkouts(&[("wxread", &wxread)]);
+    let slimfit = world.home().join("Developments/slimfit");
+    std::fs::create_dir_all(slimfit.join("src")).unwrap();
+    std::fs::write(slimfit.join("src/keep.rs"), "fn f() {}\n").unwrap();
+    let control = world.dir("control");
+
+    let at1 = format!("{}T09:00:00Z", date(1));
+    let at2 = format!("{}T09:01:00Z", date(1));
+    let at3 = format!("{}T09:02:00Z", date(1));
+
+    // Scan 1: session inspects wxread root (`cd ... && ls -la`) and reads unrelated slimfit.
+    let inventory = json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at1,
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": serde_json::to_string(&format!(
+                    "cd {} && git status -sb && ls -la",
+                    wxread.display()
+                )).unwrap()
+            }
+        }]
+    })
+    .to_string();
+    let read_slimfit = agy_read_line(&at2, &slimfit.join("src/keep.rs"));
+    let transcript = world.write_agy(
+        "conv-register",
+        &format!("{inventory}\n{read_slimfit}\n"),
+        &[&control],
+        None,
+    );
+    assert_eq!(counted_keys(&world), ["slimfit:src/keep.rs", "wxread:."]);
+
+    // Scan 2: registration arrives in a subsequent scan -> wxread:. is excluded,
+    // unrelated slimfit read still counts.
+    let register = json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at3,
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": serde_json::to_string(&format!(
+                    "factorium checkout add wxread {}",
+                    wxread.display()
+                )).unwrap()
+            }
+        }]
+    })
+    .to_string();
+    let mut text = std::fs::read_to_string(&transcript).unwrap();
+    text.push_str(&format!("{register}\n"));
+    std::fs::write(&transcript, text).unwrap();
+    assert_eq!(counted_keys(&world), ["slimfit:src/keep.rs"]);
+
+    // Asking for `factorium checkout add --help` alone must not suppress a read.
+    let asked_help = json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at2,
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": "\"factorium checkout add wxread --help\""
+            }
+        }]
+    })
+    .to_string();
+    world.write_agy(
+        "conv-register-help",
+        &format!("{inventory}\n{asked_help}\n"),
+        &[&control],
+        None,
+    );
+    assert_eq!(counted_keys(&world), ["slimfit:src/keep.rs", "wxread:."]);
+
+    // Control center remains configurable: setting it to `control` excludes both sessions.
+    world.control_center(control.to_str().unwrap());
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+}

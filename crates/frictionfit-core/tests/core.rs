@@ -126,6 +126,15 @@ fn an_issue_filed_is_its_words_that_are_no_option_and_a_help_or_another_command_
 }
 
 #[test]
+fn a_checkout_registered_names_its_checkout_and_help_or_other_commands_register_none() {
+    let line = "factorium checkout add wxread /h/Developments/wxread; \
+        ~/bin/factorium checkout add --base main --proving proving --role /r --db /d slimfit /h/s >/dev/null; \
+        factorium checkout add --help; factorium checkout add wxread --help; \
+        factorium checkout add -h; factorium help checkout add; factorium checkout list";
+    assert_eq!(reads(line, "/w", "/h").registrations, ["wxread", "slimfit"]);
+}
+
+#[test]
 fn a_cd_moves_where_later_paths_are_read_and_patterns_are_not_paths() {
     let line = "cd ~/r && git log -1 && sed -n 100,160p src/keep.rs && grep -rn 'x' --include='*.rs' . | head";
     assert_eq!(reads(line, "/w", "/h").local, ["/h/r/src/keep.rs", "/h/r"]);

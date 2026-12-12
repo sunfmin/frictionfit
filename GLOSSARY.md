@@ -8,7 +8,7 @@ The words frictionfit uses, each once.
 
   Reading a tool's source from a session whose working directory is inside that tool's own repository or worktree, or that edits or writes a file in it, is not a friction: that session is working on the tool, as is a worker of the tool's checkout whose worktree is gone.
 
-  Nor is any read of a session that files an issue on the tool's checkout, before the filing or after: it was diagnosing the tool. Nor is any read from a session in the control center, of a file the tool's repository ignores, of a directory of the tool by a worker whose issue bumps it, of a file the worker's own issue names as the tool's, or of any tool but factorium by factorium's watch, which repairs the checkouts.
+  Nor is any read of a session that files an issue on the tool's checkout or registers it (`factorium checkout add`), before or after: it was diagnosing or onboarding the tool. Nor is any read from a session in the control center, of a file the tool's repository ignores, of a directory of the tool by a worker whose issue bumps it, of a file the worker's own issue names as the tool's, or of any tool but factorium by factorium's watch, which repairs the checkouts.
 
   Nor is a survey: the same file of several checkouts, several checkouts in one call (a library or the checkout the session works on among them), or a checkout's configuration (`factorium.toml`, the fits' files, the scripts its gate runs, and those they run).
 - **Control center**: the directory the owner's own sessions run the projects from, the one factorium's setting `owner_chat_dir` names; none while that is unset. A session whose working directory is in it or below it, its subagents with it, makes no frictions, of any tool.
