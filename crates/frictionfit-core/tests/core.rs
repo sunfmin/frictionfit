@@ -628,3 +628,167 @@ fn workspace_uris_decodes_file_uris_and_percent_escapes() {
     assert_eq!(workspace_uris(""), Vec::<String>::new());
     assert_eq!(workspace_uris("not json"), Vec::<String>::new());
 }
+
+#[test]
+fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_working() {
+    use std::collections::BTreeMap;
+
+    use frictionfit_core::record::{Checkout, Part, Place, Session, agy_entry};
+
+    let checkouts = [Checkout {
+        name: String::from("frictionfit"),
+        origin: String::from("github.com/sunfmin/frictionfit"),
+        program: true,
+    }];
+    let mut places = BTreeMap::new();
+    places.insert(
+        String::from("/h/Developments/frictionfit/src/record.rs"),
+        Place {
+            origin: String::from("github.com/sunfmin/frictionfit"),
+            file: String::from("src/record.rs"),
+        },
+    );
+
+    // Prior read: `gh repo clone sunfmin/frictionfit ...` -> `frictionfit:.`.
+    let clone_line = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": "2026-12-12T10:00:00Z",
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": "\"ls -ld /h/Developments/frictionfit 2>&1 || gh repo clone sunfmin/frictionfit /h/Developments/frictionfit\""
+            }
+        }]
+    })
+    .to_string();
+    let clone_entry =
+        agy_entry(&clone_line, "conv-592", &[String::from("/h/other")], "/h").expect("clone entry");
+
+    // Truncated filing line (`"truncated_fields":["tool_calls"]`), no closing quote.
+    let truncated_cmd = concat!(
+        "\"factorium checkout add frictionfit /h/Developments/frictionfit --base main --proving proving ",
+        "&& factorium kit pin frictionfit --harness agy ",
+        "&& factorium issue add frictionfit \\\"Scan agy sessions\\\" --body-file - <<'EOF'\\n",
+        "Details matching Claude Code's `R\n<truncated 1025 bytes>"
+    );
+    let filing_line = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": "2026-12-12T10:01:00Z",
+        "truncated_fields": ["tool_calls"],
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": truncated_cmd
+            }
+        }]
+    })
+    .to_string();
+    let filing_entry = agy_entry(&filing_line, "conv-592", &[String::from("/h/other")], "/h")
+        .expect("filing entry");
+    let Part::Call(call) = &filing_entry.parts[0] else {
+        panic!("expected run_command call");
+    };
+    assert_eq!(
+        call.filings,
+        vec![vec![
+            String::from("frictionfit"),
+            String::from("Scan agy sessions"),
+        ]]
+    );
+
+    let mut session = Session::default();
+    let before = session.take(586, &clone_entry, &places, &checkouts);
+    assert_eq!(before.frictions.len(), 1);
+    assert_eq!(before.frictions[0].tool, "frictionfit");
+    assert_eq!(before.frictions[0].file, ".");
+    assert!(before.working.is_empty());
+
+    let filing = session.take(592, &filing_entry, &places, &checkouts);
+    assert_eq!(filing.working, ["frictionfit"]);
+    assert!(filing.frictions.is_empty());
+
+    // A later read in the same session is also excluded because the session is now working.
+    let later_line = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": "2026-12-12T10:02:00Z",
+        "truncated_fields": ["tool_calls"],
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": "\"frictionfit --help && cat /h/Developments/frictionfit/src/record.rs && echo \\\"long\n<truncated 512 bytes>"
+            }
+        }]
+    })
+    .to_string();
+    let later_entry =
+        agy_entry(&later_line, "conv-592", &[String::from("/h/other")], "/h").expect("later entry");
+    let Part::Call(later_call) = &later_entry.parts[0] else {
+        panic!("expected later call");
+    };
+    assert_eq!(
+        later_call
+            .helps
+            .iter()
+            .map(|h| h.line.as_str())
+            .collect::<Vec<_>>(),
+        ["frictionfit --help"]
+    );
+    assert_eq!(
+        later_call.local,
+        ["/h/Developments/frictionfit/src/record.rs"]
+    );
+    let later = session.take(593, &later_entry, &places, &checkouts);
+    assert!(later.frictions.is_empty());
+}
+
+#[test]
+fn agy_truncated_args_unescape_json_escapes_stop_before_incomplete_and_keep_plain_args() {
+    use frictionfit_core::record::{Part, agy_entry};
+
+    let shown_of = |command_line: &str| -> String {
+        let line = serde_json::json!({
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-12-12T10:00:00Z",
+            "tool_calls": [{
+                "name": "run_command",
+                "args": { "CommandLine": command_line }
+            }]
+        })
+        .to_string();
+        let entry = agy_entry(&line, "conv-esc", &[String::from("/w")], "/h").expect("entry");
+        let Part::Call(call) = &entry.parts[0] else {
+            panic!("expected call");
+        };
+        call.shown.clone()
+    };
+
+    // Standard JSON escapes + Unicode BMP + surrogate pair + truncated marker.
+    assert_eq!(
+        shown_of(
+            "\"echo \\\"hi\\\" && printf 'a\\\\b\\/c\\n\\t\\r\\b\\f\\u0041\\u4e2d\\uD83D\\uDE00'\n<truncated 42 bytes>"
+        ),
+        "echo \"hi\" && printf 'a\\b/c\n\t\r\u{0008}\u{000C}A中😀'"
+    );
+
+    // Incomplete trailing escapes stop cleanly without corrupting the prefix.
+    assert_eq!(
+        shown_of("\"cat a.rs && echo \\\"x\\\"\n<truncated 10 bytes>"),
+        "cat a.rs && echo \"x\""
+    );
+    assert_eq!(shown_of("\"cat a.rs \\\n<truncated 10 bytes>"), "cat a.rs ");
+    assert_eq!(
+        shown_of("\"cat a.rs \\u00\n<truncated 10 bytes>"),
+        "cat a.rs "
+    );
+    assert_eq!(
+        shown_of("\"cat a.rs \\uD83D\n<truncated 10 bytes>"),
+        "cat a.rs "
+    );
+    assert_eq!(shown_of("\"cat a.rs \\"), "cat a.rs ");
+
+    // Plain (non-quoted) args remain unchanged.
+    assert_eq!(
+        shown_of("cat /h/Developments/slimfit/src/keep.rs"),
+        "cat /h/Developments/slimfit/src/keep.rs"
+    );
+}

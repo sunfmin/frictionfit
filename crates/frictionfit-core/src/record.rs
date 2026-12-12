@@ -203,10 +203,100 @@ fn text(value: &Value, key: &str) -> Option<String> {
 
 /// One string argument of an `agy` tool call: values in `transcript.jsonl`
 /// are JSON-encoded strings (e.g. `"\"/abs/path\""`), so unquote when valid
-/// JSON.
+/// JSON, or decode the valid JSON string prefix when `agy` truncated it.
 fn agy_arg(args: &Value, key: &str) -> Option<String> {
     let raw = args.get(key)?.as_str()?;
-    Some(serde_json::from_str::<String>(raw).unwrap_or_else(|_| raw.to_owned()))
+    if let Ok(decoded) = serde_json::from_str::<String>(raw) {
+        return Some(decoded);
+    }
+    match raw.strip_prefix('"') {
+        Some(body) => Some(unescape_json_prefix(strip_truncated_marker(body))),
+        None => Some(raw.to_owned()),
+    }
+}
+
+/// Strips a trailing `agy` truncation marker (`\n<truncated N bytes>`), if present.
+fn strip_truncated_marker(text: &str) -> &str {
+    let Some(before) = text.strip_suffix(" bytes>") else {
+        return text;
+    };
+    let Some((prefix, digits)) = before.rsplit_once("\n<truncated ") else {
+        return text;
+    };
+    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+        prefix
+    } else {
+        text
+    }
+}
+
+/// Decodes the valid JSON string prefix of `body` (its opening `"` already
+/// stripped), stopping cleanly at a closing `"` or before an incomplete or
+/// invalid escape sequence.
+fn unescape_json_prefix(body: &str) -> String {
+    let mut out = String::new();
+    let mut chars = body.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => break,
+            '\\' => match chars.next() {
+                Some('"') => out.push('"'),
+                Some('\\') => out.push('\\'),
+                Some('/') => out.push('/'),
+                Some('b') => out.push('\u{0008}'),
+                Some('f') => out.push('\u{000C}'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('t') => out.push('\t'),
+                Some('u') => {
+                    let Some(code) = take_hex4(&mut chars) else {
+                        break;
+                    };
+                    if (0xD800..=0xDBFF).contains(&code) {
+                        let mut look = chars.clone();
+                        if look.next() == Some('\\')
+                            && look.next() == Some('u')
+                            && let Some(low) = take_hex4(&mut look)
+                            && (0xDC00..=0xDFFF).contains(&low)
+                        {
+                            let hi = code.saturating_sub(0xD800) as u32;
+                            let lo = low.saturating_sub(0xDC00) as u32;
+                            let scalar = 0x10000_u32
+                                .saturating_add(hi.saturating_mul(1024))
+                                .saturating_add(lo);
+                            if let Some(ch) = char::from_u32(scalar) {
+                                out.push(ch);
+                                chars = look;
+                                continue;
+                            }
+                        }
+                        break;
+                    }
+                    match char::from_u32(code as u32) {
+                        Some(ch) => out.push(ch),
+                        None => break,
+                    }
+                }
+                _ => break,
+            },
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Reads four ASCII hex digits from `chars` as a 16-bit code unit.
+fn take_hex4(chars: &mut std::str::Chars<'_>) -> Option<u16> {
+    let mut value: u16 = 0;
+    for _ in 0..4 {
+        let c = chars.next()?;
+        if !c.is_ascii() {
+            return None;
+        }
+        let digit = hex(c as u8)? as u16;
+        value = (value << 4) | digit;
+    }
+    Some(value)
 }
 
 /// The Claude Code tool call `name` with `input`, run in `cwd`, read: none
