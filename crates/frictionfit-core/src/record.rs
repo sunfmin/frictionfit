@@ -224,15 +224,11 @@ fn agy_arg(args: &Value, key: &str) -> Option<String> {
     if !raw.starts_with('"') {
         return Some(raw.to_owned());
     }
-    let mut prefix = raw;
-    if let Some((before, digits)) = raw
+    let mut prefix = raw
         .strip_suffix(" bytes>")
         .and_then(|text| text.rsplit_once("\n<truncated "))
-        && !digits.is_empty()
-        && digits.bytes().all(|b| b.is_ascii_digit())
-    {
-        prefix = before;
-    }
+        .filter(|(_, digits)| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(raw, |(before, _)| before);
     for _ in 0..3 {
         if let Ok(decoded) = serde_json::from_str::<String>(&format!("{prefix}\"")) {
             return Some(decoded);
@@ -334,10 +330,7 @@ impl Entry {
     /// the entry ran, each file it edited, and each path its calls read.
     pub fn paths(&self) -> Vec<String> {
         let mut paths = Vec::new();
-        for cwd in &self.cwds {
-            push_unique(&mut paths, cwd);
-        }
-        for path in &self.edits {
+        for path in self.cwds.iter().chain(&self.edits) {
             push_unique(&mut paths, path);
         }
         for part in &self.parts {

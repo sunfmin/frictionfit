@@ -653,6 +653,18 @@ fn workspace_uris_decodes_file_uris_and_percent_escapes() {
     assert_eq!(workspace_uris("not json"), Vec::<String>::new());
 }
 
+fn agy_run_command(at: &str, command_line: &str, truncated: bool) -> String {
+    let mut obj = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at,
+        "tool_calls": [{ "name": "run_command", "args": { "CommandLine": command_line } }]
+    });
+    if truncated {
+        obj["truncated_fields"] = serde_json::json!(["tool_calls"]);
+    }
+    obj.to_string()
+}
+
 #[test]
 fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_working() {
     use std::collections::BTreeMap;
@@ -672,22 +684,22 @@ fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_w
             file: String::from("src/record.rs"),
         },
     );
+    let parse = |at: &str, cmd: &str, truncated: bool| {
+        agy_entry(
+            &agy_run_command(at, cmd, truncated),
+            "conv-592",
+            &[String::from("/h/other")],
+            "/h",
+        )
+        .expect("entry")
+    };
 
     // Prior read: `gh repo clone sunfmin/frictionfit ...` -> `frictionfit:.`.
-    let clone_line = serde_json::json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": "2026-12-12T10:00:00Z",
-        "tool_calls": [{
-            "name": "run_command",
-            "args": {
-                "CommandLine": "\"ls -ld /h/Developments/frictionfit 2>&1 || gh repo clone sunfmin/frictionfit /h/Developments/frictionfit\""
-            }
-        }]
-    })
-    .to_string();
-    let clone_entry =
-        agy_entry(&clone_line, "conv-592", &[String::from("/h/other")], "/h").expect("clone entry");
-
+    let clone_entry = parse(
+        "2026-12-12T10:00:00Z",
+        "\"ls -ld /h/Developments/frictionfit 2>&1 || gh repo clone sunfmin/frictionfit /h/Developments/frictionfit\"",
+        false,
+    );
     // Truncated filing line (`"truncated_fields":["tool_calls"]`), no closing quote.
     let truncated_cmd = concat!(
         "\"factorium checkout add frictionfit /h/Developments/frictionfit --base main --proving proving ",
@@ -695,20 +707,7 @@ fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_w
         "&& factorium issue add frictionfit \\\"Scan agy sessions\\\" --body-file - <<'EOF'\\n",
         "Details matching Claude Code's `R\n<truncated 1025 bytes>"
     );
-    let filing_line = serde_json::json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": "2026-12-12T10:01:00Z",
-        "truncated_fields": ["tool_calls"],
-        "tool_calls": [{
-            "name": "run_command",
-            "args": {
-                "CommandLine": truncated_cmd
-            }
-        }]
-    })
-    .to_string();
-    let filing_entry = agy_entry(&filing_line, "conv-592", &[String::from("/h/other")], "/h")
-        .expect("filing entry");
+    let filing_entry = parse("2026-12-12T10:01:00Z", truncated_cmd, true);
     let Part::Call(call) = &filing_entry.parts[0] else {
         panic!("expected run_command call");
     };
@@ -723,8 +722,13 @@ fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_w
     let mut session = Session::default();
     let before = session.take(586, &clone_entry, &places, &checkouts);
     assert_eq!(before.frictions.len(), 1);
-    assert_eq!(before.frictions[0].tool, "frictionfit");
-    assert_eq!(before.frictions[0].file, ".");
+    assert_eq!(
+        (
+            before.frictions[0].tool.as_str(),
+            before.frictions[0].file.as_str()
+        ),
+        ("frictionfit", ".")
+    );
     assert!(before.working.is_empty());
 
     let filing = session.take(592, &filing_entry, &places, &checkouts);
@@ -732,20 +736,11 @@ fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_w
     assert!(filing.frictions.is_empty());
 
     // A later read in the same session is also excluded because the session is now working.
-    let later_line = serde_json::json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": "2026-12-12T10:02:00Z",
-        "truncated_fields": ["tool_calls"],
-        "tool_calls": [{
-            "name": "run_command",
-            "args": {
-                "CommandLine": "\"frictionfit --help && cat /h/Developments/frictionfit/src/record.rs && echo \\\"long\n<truncated 512 bytes>"
-            }
-        }]
-    })
-    .to_string();
-    let later_entry =
-        agy_entry(&later_line, "conv-592", &[String::from("/h/other")], "/h").expect("later entry");
+    let later_entry = parse(
+        "2026-12-12T10:02:00Z",
+        "\"frictionfit --help && cat /h/Developments/frictionfit/src/record.rs && echo \\\"long\n<truncated 512 bytes>",
+        true,
+    );
     let Part::Call(later_call) = &later_entry.parts[0] else {
         panic!("expected later call");
     };
@@ -761,8 +756,12 @@ fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_w
         later_call.local,
         ["/h/Developments/frictionfit/src/record.rs"]
     );
-    let later = session.take(593, &later_entry, &places, &checkouts);
-    assert!(later.frictions.is_empty());
+    assert!(
+        session
+            .take(593, &later_entry, &places, &checkouts)
+            .frictions
+            .is_empty()
+    );
 }
 
 #[test]
@@ -770,15 +769,7 @@ fn agy_truncated_args_unescape_json_escapes_stop_before_incomplete_and_keep_plai
     use frictionfit_core::record::{Part, agy_entry};
 
     let shown_of = |command_line: &str| -> String {
-        let line = serde_json::json!({
-            "type": "PLANNER_RESPONSE",
-            "created_at": "2026-12-12T10:00:00Z",
-            "tool_calls": [{
-                "name": "run_command",
-                "args": { "CommandLine": command_line }
-            }]
-        })
-        .to_string();
+        let line = agy_run_command("2026-12-12T10:00:00Z", command_line, false);
         let entry = agy_entry(&line, "conv-esc", &[String::from("/w")], "/h").expect("entry");
         let Part::Call(call) = &entry.parts[0] else {
             panic!("expected call");

@@ -2150,6 +2150,25 @@ fn a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhe
     assert_eq!(counted(&world), ["src/next.rs", "src/scan.rs"]);
 }
 
+/// One `PLANNER_RESPONSE` line of an `agy` transcript calling `tool` with
+/// JSON-encoded string argument `key = value` at `at`.
+fn agy_call_line(at: &str, tool: &str, key: &str, value: &str) -> String {
+    let encoded = serde_json::to_string(value).unwrap();
+    json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at,
+        "tool_calls": [{ "name": tool, "args": { key: encoded } }],
+    })
+    .to_string()
+}
+
+/// Appends one JSONL line to `path`.
+fn append_line(path: &Path, line: &str) {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+    writeln!(file, "{line}").unwrap();
+}
+
 #[test]
 fn agy_session_editing_a_tool_outside_its_workspace_excludes_only_that_tool_even_across_scans() {
     let world = bare("agy-edit");
@@ -2168,24 +2187,18 @@ fn agy_session_editing_a_tool_outside_its_workspace_excludes_only_that_tool_even
         std::fs::write(&path, "fn f() {}\n").unwrap();
     }
 
-    let at1 = format!("{}T09:00:00Z", date(1));
-    let at2 = format!("{}T09:01:00Z", date(1));
-    let at3 = format!("{}T09:02:00Z", date(1));
+    let (at1, at2, at3) = (
+        format!("{}T09:00:00Z", date(1)),
+        format!("{}T09:01:00Z", date(1)),
+        format!("{}T09:02:00Z", date(1)),
+    );
     let read_slimfit = agy_read_line(&at1, &slimfit.join("src/keep.rs"));
-    let read_xcode = json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": at2,
-        "tool_calls": [{
-            "name": "run_command",
-            "args": {
-                "CommandLine": serde_json::to_string(&format!(
-                    "cd {} && cat src/run.rs",
-                    xcode.display()
-                )).unwrap()
-            }
-        }]
-    })
-    .to_string();
+    let read_xcode = agy_call_line(
+        &at2,
+        "run_command",
+        "CommandLine",
+        &format!("cd {} && cat src/run.rs", xcode.display()),
+    );
 
     // Scan 1: session in `other_ws` reads both slimfit and agent-xcode.
     let transcript = world.write_agy(
@@ -2201,20 +2214,15 @@ fn agy_session_editing_a_tool_outside_its_workspace_excludes_only_that_tool_even
 
     // Scan 2: edit_file targets slimfit in a subsequent scan -> slimfit is excluded,
     // agent-xcode still counts.
-    let edit_slimfit = json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": at3,
-        "tool_calls": [{
-            "name": "edit_file",
-            "args": {
-                "Path": serde_json::to_string(slimfit.join("src/keep.rs").to_str().unwrap()).unwrap()
-            }
-        }]
-    })
-    .to_string();
-    let mut text = std::fs::read_to_string(&transcript).unwrap();
-    text.push_str(&format!("{edit_slimfit}\n"));
-    std::fs::write(&transcript, text).unwrap();
+    append_line(
+        &transcript,
+        &agy_call_line(
+            &at3,
+            "edit_file",
+            "Path",
+            slimfit.join("src/keep.rs").to_str().unwrap(),
+        ),
+    );
     assert_eq!(counted_keys(&world), ["agent-xcode:src/run.rs"]);
 
     // Merely reading an absolute path or cd-ing into a checkout to inspect a file
@@ -2222,34 +2230,22 @@ fn agy_session_editing_a_tool_outside_its_workspace_excludes_only_that_tool_even
     let inspect_only = format!(
         "{}\n{}\n",
         agy_read_line(&at1, &slimfit.join("src/other.rs")),
-        json!({
-            "type": "PLANNER_RESPONSE",
-            "created_at": at2,
-            "tool_calls": [{
-                "name": "run_command",
-                "args": {
-                    "CommandLine": serde_json::to_string(&format!(
-                        "cd {} && cat src/third.rs",
-                        slimfit.display()
-                    )).unwrap()
-                }
-            }]
-        })
+        agy_call_line(
+            &at2,
+            "run_command",
+            "CommandLine",
+            &format!("cd {} && cat src/third.rs", slimfit.display()),
+        )
     );
     world.write_agy("conv-inspect-only", &inspect_only, &[&other_ws], None);
 
     // An edit alone is not counted as a read.
-    let edit_only = json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": at1,
-        "tool_calls": [{
-            "name": "edit_file",
-            "args": {
-                "Path": serde_json::to_string(slimfit.join("src/only_edit.rs").to_str().unwrap()).unwrap()
-            }
-        }]
-    })
-    .to_string();
+    let edit_only = agy_call_line(
+        &at1,
+        "edit_file",
+        "Path",
+        slimfit.join("src/only_edit.rs").to_str().unwrap(),
+    );
     world.write_agy(
         "conv-edit-only",
         &format!("{edit_only}\n"),
@@ -2277,25 +2273,19 @@ fn a_session_registering_a_checkout_excludes_its_earlier_root_inventory_even_acr
     std::fs::write(slimfit.join("src/keep.rs"), "fn f() {}\n").unwrap();
     let control = world.dir("control");
 
-    let at1 = format!("{}T09:00:00Z", date(1));
-    let at2 = format!("{}T09:01:00Z", date(1));
-    let at3 = format!("{}T09:02:00Z", date(1));
+    let (at1, at2, at3) = (
+        format!("{}T09:00:00Z", date(1)),
+        format!("{}T09:01:00Z", date(1)),
+        format!("{}T09:02:00Z", date(1)),
+    );
 
     // Scan 1: session inspects wxread root (`cd ... && ls -la`) and reads unrelated slimfit.
-    let inventory = json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": at1,
-        "tool_calls": [{
-            "name": "run_command",
-            "args": {
-                "CommandLine": serde_json::to_string(&format!(
-                    "cd {} && git status -sb && ls -la",
-                    wxread.display()
-                )).unwrap()
-            }
-        }]
-    })
-    .to_string();
+    let inventory = agy_call_line(
+        &at1,
+        "run_command",
+        "CommandLine",
+        &format!("cd {} && git status -sb && ls -la", wxread.display()),
+    );
     let read_slimfit = agy_read_line(&at2, &slimfit.join("src/keep.rs"));
     let transcript = world.write_agy(
         "conv-register",
@@ -2307,37 +2297,24 @@ fn a_session_registering_a_checkout_excludes_its_earlier_root_inventory_even_acr
 
     // Scan 2: registration arrives in a subsequent scan -> wxread:. is excluded,
     // unrelated slimfit read still counts.
-    let register = json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": at3,
-        "tool_calls": [{
-            "name": "run_command",
-            "args": {
-                "CommandLine": serde_json::to_string(&format!(
-                    "factorium checkout add wxread {}",
-                    wxread.display()
-                )).unwrap()
-            }
-        }]
-    })
-    .to_string();
-    let mut text = std::fs::read_to_string(&transcript).unwrap();
-    text.push_str(&format!("{register}\n"));
-    std::fs::write(&transcript, text).unwrap();
+    append_line(
+        &transcript,
+        &agy_call_line(
+            &at3,
+            "run_command",
+            "CommandLine",
+            &format!("factorium checkout add wxread {}", wxread.display()),
+        ),
+    );
     assert_eq!(counted_keys(&world), ["slimfit:src/keep.rs"]);
 
     // Asking for `factorium checkout add --help` alone must not suppress a read.
-    let asked_help = json!({
-        "type": "PLANNER_RESPONSE",
-        "created_at": at2,
-        "tool_calls": [{
-            "name": "run_command",
-            "args": {
-                "CommandLine": "\"factorium checkout add wxread --help\""
-            }
-        }]
-    })
-    .to_string();
+    let asked_help = agy_call_line(
+        &at2,
+        "run_command",
+        "CommandLine",
+        "factorium checkout add wxread --help",
+    );
     world.write_agy(
         "conv-register-help",
         &format!("{inventory}\n{asked_help}\n"),
