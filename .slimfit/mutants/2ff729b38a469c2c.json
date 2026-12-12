@@ -1,0 +1,34 @@
+{
+  "tree": "904a3edf9c1321aca4d88fec612b95479d2b1d1c+b82294ac464c8c32",
+  "picker": "codex:01a26bb1-7fcc-70c0-a7a1-c0f042fb342b:default",
+  "author": "claude-code:e301849d-edb5-5d58-bb82-6584d5cf4302:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:230:50: replace && with || in agy_arg",
+        "why": "The truncation fixtures use numeric byte counts, so they may miss recovery stripping a lookalike marker with an empty or nonnumeric count.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:482:51: replace && with || in Session::call",
+        "why": "The scan fixtures register known programs, so they may miss an unknown checkout being marked as worked on merely because some program is present.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:482:62: replace == with != in Session::call",
+        "why": "An unrelated program can satisfy the inverted comparison in the multi-tool scan, masking the failure to recognize a registration when its target is the only program.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:223:28: replace || with && in registration",
+        "why": "The adjacent checkout-list example has no operand, so it may miss a command such as checkout remove wxread being treated as a registration.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 89
+}

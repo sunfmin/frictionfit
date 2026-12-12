@@ -1,0 +1,33 @@
+{
+  "tip": "904a3edf9c1321aca4d88fec612b95479d2b1d1c",
+  "from": "d00e64af25ba0ba566295557ec3b89da1b422610",
+  "pool": 38,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:41:5: replace reads -> Reads with Default::default()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:297:5: replace shell_call -> Call with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:51:5: replace entry -> Option<Entry> with None",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:262:9: delete match arm \"write_to_file\" | \"replace_file_content\" | \"multi_replace_file_content\" in agy_edit_target",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:223:38: replace != with == in registration",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:466:9: replace Session::call with ()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

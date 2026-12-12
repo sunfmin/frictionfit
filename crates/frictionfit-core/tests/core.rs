@@ -130,7 +130,8 @@ fn a_checkout_registered_names_its_checkout_and_help_or_other_commands_register_
     let line = "factorium checkout add wxread /h/Developments/wxread; \
         ~/bin/factorium checkout add --base main --proving proving --role /r --db /d slimfit /h/s >/dev/null; \
         factorium checkout add --help; factorium checkout add wxread --help; \
-        factorium checkout add -h; factorium help checkout add; factorium checkout list";
+        factorium checkout add -h; factorium help checkout add; factorium checkout list; \
+        factorium checkout remove gone";
     assert_eq!(reads(line, "/w", "/h").registrations, ["wxread", "slimfit"]);
 }
 
@@ -806,10 +807,54 @@ fn agy_truncated_args_unescape_json_escapes_stop_before_incomplete_and_keep_plai
     assert_eq!(shown_of("\"cat a.rs \\"), "cat a.rs ");
     // Unparseable quoted string without escapes falls back unchanged.
     assert_eq!(shown_of("\"echo a\nb"), "\"echo a\nb");
+    // A truncation marker whose count is empty or not a number is the
+    // command's own text: kept, so the string stays unparseable.
+    assert_eq!(
+        shown_of("\"cat a.rs\n<truncated many bytes>"),
+        "\"cat a.rs\n<truncated many bytes>"
+    );
+    assert_eq!(
+        shown_of("\"cat a.rs\n<truncated  bytes>"),
+        "\"cat a.rs\n<truncated  bytes>"
+    );
 
     // Plain (non-quoted) args remain unchanged.
     assert_eq!(
         shown_of("cat /h/Developments/slimfit/src/keep.rs"),
         "cat /h/Developments/slimfit/src/keep.rs"
     );
+}
+
+#[test]
+fn registering_a_checkout_that_is_no_program_marks_no_tool_worked_on() {
+    use std::collections::BTreeMap;
+
+    use frictionfit_core::record::{Checkout, Session, agy_entry};
+
+    let checkouts = [
+        Checkout {
+            name: String::from("slimfit"),
+            origin: String::from("github.com/sunfmin/slimfit"),
+            program: true,
+        },
+        Checkout {
+            name: String::from("wxread"),
+            origin: String::from("github.com/sunfmin/wxread"),
+            program: false,
+        },
+    ];
+    let entry = agy_entry(
+        &agy_run_command(
+            "2026-12-12T10:00:00Z",
+            "factorium checkout add wxread /h/Developments/wxread",
+            false,
+        ),
+        "conv-reg",
+        &[String::from("/w")],
+        "/h",
+    )
+    .expect("entry");
+    let mut session = Session::default();
+    let taken = session.take(1, &entry, &BTreeMap::new(), &checkouts);
+    assert!(taken.working.is_empty(), "{:?}", taken.working);
 }
