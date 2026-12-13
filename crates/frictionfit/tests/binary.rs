@@ -26,6 +26,14 @@ const FAKES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fakes");
 /// The environment variable that says where the stand-in keeps its state.
 const STANDIN_STATE: &str = "FACTORIUM_STANDIN_STATE";
 
+/// The environment variable of factorium's database, set in a factorium
+/// worker's session: the stand-in would answer the host's watch beside it.
+const FACTORIUM_DB: &str = "FACTORIUM_DB";
+
+/// Where the fixtures' sessions made their scratch files: the world's
+/// `outside` when replayed, never the host's.
+const FIXTURE_TMP: &str = "/private/tmp/";
+
 /// The homes the fixtures' sessions ran under, and their date.
 const FIXTURE_HOMES: [&str; 2] = ["/Users/sunfmin", "/Users/felix"];
 const FIXTURE_DATE: &str = "2026-12-05T";
@@ -49,11 +57,25 @@ impl World {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("home/.claude/projects/-work")).unwrap();
         std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::create_dir_all(dir.join("outside")).unwrap();
         World(dir)
     }
 
     fn home(&self) -> PathBuf {
         self.0.join("home")
+    }
+
+    /// A directory in no repository, where a session runs that works on
+    /// none: the world's own, not `/tmp`, where every process of the host
+    /// makes its files (88914 of them, `ls /private/tmp | wc -l` on
+    /// 2026-12-14) and git did not answer within the bound at a load of 143.
+    fn outside(&self) -> PathBuf {
+        self.0.join("outside")
+    }
+
+    /// `outside`, as a record writes it.
+    fn outside_str(&self) -> String {
+        self.outside().to_str().unwrap().to_owned()
     }
 
     /// A git repository at `path` under the home, its origin `origin`: the
@@ -91,6 +113,7 @@ impl World {
     /// The stand-in factorium, run with `args` in this world: its answer.
     fn factorium(&self, args: &[&str]) -> Value {
         let output = Command::new(format!("{FAKES}/factorium"))
+            .env_remove(FACTORIUM_DB)
             .args(args)
             .env(STANDIN_STATE, self.0.join("factorium"))
             .output()
@@ -207,13 +230,19 @@ impl World {
     /// The fixture `name` as this home's session record, its sessions run
     /// under this home on `date`.
     fn record(&self, name: &str, date: &str) {
+        self.write_record(name, &self.fixture(name, date));
+    }
+
+    /// The fixture `name`, its sessions run under this home on `date`, their
+    /// scratch files in `outside`.
+    fn fixture(&self, name: &str, date: &str) -> String {
         let mut text = std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap();
         let home = self.home();
         for fixture_home in FIXTURE_HOMES {
             text = text.replace(fixture_home, home.to_str().unwrap());
         }
-        text = text.replace(FIXTURE_DATE, &format!("{date}T"));
-        self.write_record(name, &text);
+        text = text.replace(FIXTURE_TMP, &format!("{}/", self.outside_str()));
+        text.replace(FIXTURE_DATE, &format!("{date}T"))
     }
 
     fn write_record(&self, name: &str, text: &str) {
@@ -274,12 +303,7 @@ impl World {
         date: &str,
         workspaces: &[&Path],
     ) -> PathBuf {
-        let mut text = std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap();
-        let home = self.home();
-        for fixture_home in FIXTURE_HOMES {
-            text = text.replace(fixture_home, home.to_str().unwrap());
-        }
-        text = text.replace(FIXTURE_DATE, &format!("{date}T"));
+        let text = self.fixture(name, date);
         self.write_agy(conversation_id, &text, workspaces, None)
     }
 
@@ -297,6 +321,7 @@ impl World {
             .env("HOME", self.home())
             .env("PATH", path)
             .env(STANDIN_STATE, self.0.join("factorium"))
+            .env_remove(FACTORIUM_DB)
             .env("GIT_CEILING_DIRECTORIES", &self.0)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1");
@@ -376,14 +401,15 @@ fn evidence_masks_a_token_and_quotes_no_tool_output_nor_user_message() {
     let world = World::new("mask");
     world.tools();
     let at = format!("{}T01:00:00.000Z", date(1));
+    let tmp = world.outside();
     let lines = [
-        json!({ "type": "user", "cwd": "/tmp", "sessionId": "s-mask", "timestamp": at,
+        json!({ "type": "user", "cwd": tmp, "sessionId": "s-mask", "timestamp": at,
                 "message": { "role": "user", "content": "USER-SAID-THIS read slimfit's keep" } }),
-        json!({ "type": "assistant", "cwd": "/tmp", "sessionId": "s-mask", "timestamp": at,
+        json!({ "type": "assistant", "cwd": tmp, "sessionId": "s-mask", "timestamp": at,
                 "message": { "role": "assistant", "content": [
                     { "type": "tool_use", "id": "t1", "name": "Bash", "input": {
                         "command": "GH_TOKEN=ghp_abcdef0123456789 gh api repos/sunfmin/slimfit/contents/src/keep.rs -H 'Authorization: token gho_SECRETSECRET'" } } ] } }),
-        json!({ "type": "user", "cwd": "/tmp", "sessionId": "s-mask", "timestamp": at,
+        json!({ "type": "user", "cwd": tmp, "sessionId": "s-mask", "timestamp": at,
                 "message": { "role": "user", "content": [
                     { "type": "tool_result", "tool_use_id": "t1", "content": "TOOL-OUTPUT-HERE" } ] } }),
     ];
@@ -492,7 +518,7 @@ fn each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new() {
     assert_eq!(world.frictions().len(), 6);
     // A line added is the one line read next, its friction added.
     let at = format!("{}T09:00:00.000Z", date(1));
-    let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": "s-more", "timestamp": at,
+    let line = json!({ "type": "assistant", "cwd": world.outside(), "sessionId": "s-more", "timestamp": at,
         "message": { "role": "assistant", "content": [
             { "type": "tool_use", "id": "t9", "name": "Read", "input": {
                 "file_path": world.home().join("Developments/slimfit/src/keep.rs") } } ] } });
@@ -748,7 +774,7 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
 /// `files` of slimfit's clone in turn, a `Read` a minute.
 fn reads(world: &World, session: &str, hour: u32, files: &[&str]) {
     let record = format!("{session}.jsonl");
-    reads_in(world, &record, session, Path::new("/tmp"), hour, files);
+    reads_in(world, &record, session, &world.outside(), hour, files);
 }
 
 /// As `reads`, the session's working directory `cwd`, its lines the record
@@ -777,7 +803,7 @@ fn reads_paths(world: &World, paths: &[PathBuf]) {
     let mut text = String::new();
     for path in paths {
         let at = format!("{}T09:00:00.000Z", date(1));
-        let line = json!({ "type": "assistant", "cwd": "/tmp", "sessionId": "s", "timestamp": at,
+        let line = json!({ "type": "assistant", "cwd": world.outside(), "sessionId": "s", "timestamp": at,
             "message": { "role": "assistant", "content": [
                 { "type": "tool_use", "id": "t", "name": "Read", "input": { "file_path": path } } ] } });
         text.push_str(&format!("{line}\n"));
@@ -1194,7 +1220,8 @@ fn counted(world: &World) -> Vec<String> {
 }
 
 /// A world begun now whose sessions each read a file of slimfit: one in
-/// `~/desk/notes`, its subagent in `/tmp`, one in `~/desk-two`.
+/// `~/desk/notes`, its subagent outside any repository, one in
+/// `~/desk-two`.
 fn desks(test: &str) -> World {
     let world = bare(test);
     let (desk, two) = (world.dir("desk/notes"), world.dir("desk-two"));
@@ -1205,7 +1232,7 @@ fn desks(test: &str) -> World {
         &world,
         record,
         "s-desk",
-        Path::new("/tmp"),
+        &world.outside(),
         10,
         &["agent.rs"],
     );
@@ -1321,7 +1348,7 @@ fn a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_anoth
         &world,
         "own-2.jsonl",
         "own",
-        Path::new("/tmp"),
+        &world.outside(),
         10,
         &["role.rs"],
     );
@@ -1475,8 +1502,8 @@ fn the_watch_makes_no_friction_but_with_factorium() {
     let source = factorium.join("src/keep.rs");
     let files = ["factorium.toml", source.to_str().unwrap()];
     reads_in(&world, "watch.jsonl", "watch", &watch, 9, &files);
-    let tmp = Path::new("/tmp");
-    reads_in(&world, "watch-2.jsonl", "watch", tmp, 10, &["gate.sh"]);
+    let tmp = world.outside();
+    reads_in(&world, "watch-2.jsonl", "watch", &tmp, 10, &["gate.sh"]);
     // Its name only begins as the watch's directory does.
     let beside = PathBuf::from(format!("{}er", watch.display()));
     reads_in(&world, "beside.jsonl", "beside", &beside, 11, &["two.rs"]);
@@ -1691,10 +1718,11 @@ fn replaying_two_surveys_across_the_checkouts_adds_no_friction_to_bizkernel() {
     assert_eq!(counted_keys(&world), ["factorium:crates"]);
 }
 
-/// A session `session`, run tomorrow in `/tmp`, that runs each of
-/// `commands` in turn, a minute apart.
+/// A session `session`, run tomorrow outside any repository, that runs
+/// each of `commands` in turn, a minute apart.
 fn runs(world: &World, session: &str, commands: &[&str]) {
-    let commands: Vec<_> = commands.iter().map(|command| ("/tmp", *command)).collect();
+    let tmp = world.outside_str();
+    let commands: Vec<_> = commands.iter().map(|command| (&*tmp, *command)).collect();
     runs_in(world, session, &commands);
 }
 
@@ -1841,7 +1869,8 @@ fn a_worker_reading_another_tool_s_file_beside_its_own_is_surveying_not_learning
     // help topics to add one.
     let world = surveyed("pattern");
     let worktree = world.worker("agent-xcode", "Add a topic", "Add a help topic.");
-    let (own, role) = (worktree.to_str().unwrap(), "/tmp/role");
+    let role = format!("{}/role", world.outside_str());
+    let (own, role) = (worktree.to_str().unwrap(), role.as_str());
     let slimfit = world.home().join("Developments/slimfit");
     let slimfit = slimfit.to_str().unwrap();
     let both = format!("cd {slimfit}; cat src/topic.rs; cd {own}; cat src/lib.rs");
@@ -1887,7 +1916,7 @@ fn each_own_file_read_waits_for_its_survey_beside_the_others_of_its_tool() {
         &[
             (own, "cat src/lib.rs"),
             (own, "cat src/help/build.md"),
-            ("/tmp/role", &read),
+            (&*format!("{}/role", world.outside_str()), &read),
         ],
     );
     assert_eq!(counted_keys(&world), Vec::<String>::new());
@@ -2122,7 +2151,10 @@ fn a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhe
         std::fs::write(clone.join("src").join(file), "fn f() {}\n").unwrap();
     }
     // Reads first, the filing after: the whole session is spared.
-    let file = "cd /tmp && factorium worker file --body-file b.md slimfit 'keep misses root tests'";
+    let file = &format!(
+        "cd {} && factorium worker file --body-file b.md slimfit 'keep misses root tests'",
+        world.outside_str()
+    );
     runs(
         &world,
         "worker",
