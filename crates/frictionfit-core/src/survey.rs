@@ -84,14 +84,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_script_a_gate_script_sources_is_one_it_runs() {
-        assert_eq!(
-            runs(". scripts/moon-path\nsource ./env.sh; . \"$HOME/.cargo/env\"\n"),
-            ["scripts/moon-path", "env.sh"]
-        );
-    }
-
-    #[test]
     fn gate_scripts_are_the_programs_of_gate_s_commands_written_as_paths() {
         let text = "[gate]\nfast = \"./gate.sh\"\nslow = 'FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh'\nfast_limit = 600\n[cut]\nsteps = [\"packaging/release.sh cut\"]\n";
         assert_eq!(
@@ -105,7 +97,7 @@ mod tests {
     }
 
     #[test]
-    fn a_script_runs_the_relative_paths_it_calls_as_programs_or_gives_a_shell() {
+    fn a_script_runs_the_relative_paths_it_calls_gives_a_shell_or_sources() {
         let script = "#!/bin/sh\n# (./slow.sh) runs the rest.\nset -eu\ncd \"$(dirname \"$0\")\"\n./checks.sh\nsh -n packaging/release.sh\nmodels/margin.sh --names\nV=$(./verify.sh --toolchain)\n/usr/bin/env true; $HOME/x.sh; cat models/margin.json\n";
         assert_eq!(
             runs(script),
@@ -114,7 +106,13 @@ mod tests {
                 "packaging/release.sh",
                 "models/margin.sh",
                 "verify.sh"
-            ]
+            ],
+            "programs and shell commands"
+        );
+        assert_eq!(
+            runs(". scripts/moon-path\nsource ./env.sh; . \"$HOME/.cargo/env\"\n"),
+            ["scripts/moon-path", "env.sh"],
+            "sourced scripts"
         );
     }
 
