@@ -1,0 +1,28 @@
+{
+  "tree": "895e926dee8415690b3d5aea83869c4911208aac+226dc55ae78dc39e",
+  "picker": "codex:01a26cb4-6101-7cc2-a7c2-8d38f08c7488:default",
+  "author": "agy:91f57024-d479-5d33-abc1-d0cf2e41d949:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:471:13: delete match arm \"-c\" | \"--git-dir\" | \"--work-tree\" | \"--namespace\" in git_shown",
+        "why": "The test exercises `-C`, leaving `git -c color.ui=false show HEAD:gate.sh` unchecked when parsing stops at the configuration value.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:486:21: replace match guard flag.starts_with('-') with false in git_shown",
+        "why": "The test puts `--stat` after `show`, leaving a global flag before the subcommand, such as `git --no-pager show HEAD:gate.sh`, unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:486:21: replace match guard flag.starts_with('-') with true in git_shown",
+        "why": "The `git log` example contains no later `show` token, so it misses a false read when `show` is an argument to another subcommand.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 44
+}
