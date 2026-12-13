@@ -887,45 +887,27 @@ fn registering_a_checkout_that_is_no_program_marks_no_tool_worked_on() {
 
 #[test]
 fn git_show_of_a_revision_s_file_reads_it_where_git_runs() {
-    let line = "cd ~/Developments/tide-cli && git show origin/main:scripts/moon-path; git -C ../trot-cli show --stat HEAD~1:src/cli.rs HEAD:./gate.sh; git show HEAD; git log -p a:b";
-    assert_eq!(
-        reads(line, "/w", "/h").local,
-        [
-            "/h/Developments/tide-cli/scripts/moon-path",
-            "/h/Developments/trot-cli/src/cli.rs",
-            "/h/Developments/trot-cli/gate.sh",
-        ]
-    );
-    let discarded = "git show origin/main:src/cli.rs >/dev/null";
-    assert_eq!(reads(discarded, "/w", "/h").local, Vec::<String>::new());
-    assert_eq!(reads("git show main:", "/w", "/h").local, ["/w"]);
-    assert_eq!(
-        reads("git -c color.ui=false show HEAD:gate.sh", "/w", "/h").local,
-        ["/w/gate.sh"]
-    );
-    assert_eq!(
-        reads("git --no-pager show HEAD:gate.sh", "/w", "/h").local,
-        ["/w/gate.sh"]
-    );
-    assert_eq!(
-        reads("git grep show HEAD:gate.sh", "/w", "/h").local,
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn git_s_global_options_before_show_are_passed_over_and_another_command_shows_nothing() {
-    assert_eq!(
-        reads(
+    let cases: &[(&str, &[&str])] = &[
+        (
+            "cd ~/Developments/tide-cli && git show origin/main:scripts/moon-path; git -C ../trot-cli show --stat HEAD~1:src/cli.rs HEAD:./gate.sh; git show HEAD; git log -p a:b",
+            &[
+                "/h/Developments/tide-cli/scripts/moon-path",
+                "/h/Developments/trot-cli/src/cli.rs",
+                "/h/Developments/trot-cli/gate.sh",
+            ],
+        ),
+        ("git show origin/main:src/cli.rs >/dev/null", &[]),
+        ("git show main:", &["/w"]),
+        ("git -c color.ui=false show HEAD:gate.sh", &["/w/gate.sh"]),
+        ("git --no-pager show HEAD:gate.sh", &["/w/gate.sh"]),
+        (
             "git -c color.ui=false show HEAD:a.rs; git --no-pager show HEAD:b.rs",
-            "/w",
-            "/h"
-        )
-        .local,
-        ["/w/a.rs", "/w/b.rs"]
-    );
-    assert_eq!(
-        reads("git log -- show HEAD:c.rs", "/w", "/h").local,
-        Vec::<String>::new()
-    );
+            &["/w/a.rs", "/w/b.rs"],
+        ),
+        ("git grep show HEAD:gate.sh", &[]),
+        ("git log -- show HEAD:c.rs", &[]),
+    ];
+    for (line, expected) in cases {
+        assert_eq!(reads(line, "/w", "/h").local, *expected, "{line}");
+    }
 }
