@@ -609,6 +609,32 @@ fn agy_entry_unquotes_tool_calls_keeps_content_and_drops_thinking_and_non_reads(
 }
 
 #[test]
+fn agy_tool_calls_that_neither_read_nor_edit_add_nothing() {
+    use frictionfit_core::record::{Part, agy_entry};
+    let line = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": "2026-12-11T08:29:12Z",
+        "content": "Opening the page.",
+        "tool_calls": [
+            { "name": "browser_open", "args": { "Url": "\"https://example.com\"" } },
+            { "name": "read_file", "args": {} }
+        ]
+    })
+    .to_string();
+    let entry = agy_entry(&line, "conv-1", &[String::from("/w")], "/h").expect("entry");
+    assert_eq!(entry.parts, [Part::Text(String::from("Opening the page."))]);
+    assert_eq!(entry.edits, Vec::<String>::new());
+    let bare = serde_json::json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": "2026-12-11T08:29:12Z",
+        "content": "Done."
+    })
+    .to_string();
+    let entry = agy_entry(&bare, "conv-1", &[String::from("/w")], "/h").expect("entry");
+    assert_eq!(entry.parts, [Part::Text(String::from("Done."))]);
+}
+
+#[test]
 fn agy_non_planner_entries_drop_user_and_tool_output_and_relative_without_cwd_is_ignored() {
     use frictionfit_core::record::agy_entry;
     for kind in ["USER_INPUT", "GENERIC", "SYSTEM_MESSAGE", "RUN_COMMAND"] {
