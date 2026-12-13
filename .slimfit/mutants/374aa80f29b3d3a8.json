@@ -1,0 +1,14 @@
+{
+  "tree": "af2f814d9eee46f6b671193fdb20feff77178c88+d1fba762150c532c",
+  "picker": "codex:01a270cc-1741-7a71-869d-4d16ff9d9e38:default",
+  "author": "claude-code:cb2688c3-e941-52a9-998a-3d2e134028f5:opus",
+  "none": "The merged tests retain every input and expected result, and the diff changes no production logic.",
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/src/survey.rs:87: a_script_a_gate_script_sources_is_one_it_runs",
+      "crates/frictionfit-core/src/survey.rs:108: a_script_runs_the_relative_paths_it_calls_as_programs_or_gives_a_shell",
+      "crates/frictionfit-core/tests/core.rs:917: git_s_global_options_before_show_are_passed_over_and_another_command_shows_nothing"
+    ]
+  },
+  "added_lines": 0
+}
