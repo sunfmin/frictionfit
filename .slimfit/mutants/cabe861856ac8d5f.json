@@ -1,0 +1,28 @@
+{
+  "tree": "895e926dee8415690b3d5aea83869c4911208aac+74f1a3c0637c2edf",
+  "picker": "codex:01a26cb3-485d-7640-aeda-1af39b6fcad2:default",
+  "author": "claude-code:5115d810-4201-5f6d-b814-a143bb502c34:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:471:13: delete match arm \"-c\" | \"--git-dir\" | \"--work-tree\" | \"--namespace\" in git_shown",
+        "why": "The test covers -C, but a command such as git -c color.ui=false show HEAD:file would stop parsing at the option value.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:486:21: replace match guard flag.starts_with('-') with true in git_shown",
+        "why": "The git log case has no later show token, so it would miss a false read from git log -- show HEAD:file.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:486:21: replace match guard flag.starts_with('-') with false in git_shown",
+        "why": "The test places --stat after show and does not check that a global flag such as --no-pager can precede show.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 44
+}
