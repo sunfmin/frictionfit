@@ -1,0 +1,29 @@
+{
+  "tip": "895e926dee8415690b3d5aea83869c4911208aac",
+  "from": "ed82b4a9db03f60b66b2e20a4f65d9509e34d092",
+  "pool": 25,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:48:5: replace runs -> Vec<String> with vec![\"xyzzy\".into()]",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:479:28: delete ! in git_shown",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:80:21: replace == with != in reads",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:78:29: replace == with != in reads",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:52:28: replace match guard matches!(shell.as_str(), \"sh\" | \"bash\" | \"zsh\" | \".\" | \"source\") with false in runs",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

@@ -873,4 +873,16 @@ fn git_show_of_a_revision_s_file_reads_it_where_git_runs() {
     let discarded = "git show origin/main:src/cli.rs >/dev/null";
     assert_eq!(reads(discarded, "/w", "/h").local, Vec::<String>::new());
     assert_eq!(reads("git show main:", "/w", "/h").local, ["/w"]);
+    assert_eq!(
+        reads("git -c color.ui=false show HEAD:gate.sh", "/w", "/h").local,
+        ["/w/gate.sh"]
+    );
+    assert_eq!(
+        reads("git --no-pager show HEAD:gate.sh", "/w", "/h").local,
+        ["/w/gate.sh"]
+    );
+    assert_eq!(
+        reads("git grep show HEAD:gate.sh", "/w", "/h").local,
+        Vec::<String>::new()
+    );
 }
