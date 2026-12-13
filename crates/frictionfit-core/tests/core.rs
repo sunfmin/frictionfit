@@ -874,3 +874,20 @@ fn git_show_of_a_revision_s_file_reads_it_where_git_runs() {
     assert_eq!(reads(discarded, "/w", "/h").local, Vec::<String>::new());
     assert_eq!(reads("git show main:", "/w", "/h").local, ["/w"]);
 }
+
+#[test]
+fn git_s_global_options_before_show_are_passed_over_and_another_command_shows_nothing() {
+    assert_eq!(
+        reads(
+            "git -c color.ui=false show HEAD:a.rs; git --no-pager show HEAD:b.rs",
+            "/w",
+            "/h"
+        )
+        .local,
+        ["/w/a.rs", "/w/b.rs"]
+    );
+    assert_eq!(
+        reads("git log -- show HEAD:c.rs", "/w", "/h").local,
+        Vec::<String>::new()
+    );
+}
