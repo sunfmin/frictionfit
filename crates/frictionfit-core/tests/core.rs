@@ -445,6 +445,51 @@ fn a_person_s_words_are_their_own_lowercase_and_leave_out_what_they_pasted() {
 }
 
 #[test]
+fn a_person_said_only_a_human_typed_user_entry_and_only_its_text_blocks() {
+    use frictionfit_core::record::entry;
+    let user = |origin: &str, content: serde_json::Value| {
+        serde_json::json!({
+            "type": "user",
+            "sessionId": "s",
+            "timestamp": "t",
+            "cwd": "/w",
+            "origin": {"kind": origin},
+            "message": {"content": content},
+        })
+        .to_string()
+    };
+    let said = |line: String| entry(&line, "/h").expect("an entry").said;
+    let blocks = serde_json::json!([
+        {"type": "text", "text": "use slimfit"},
+        {"type": "tool_result", "text": "docfit"},
+    ]);
+    assert_eq!(
+        said(user("human", blocks.clone())),
+        Some(vec![String::from("use"), String::from("slimfit")])
+    );
+    // A program's prompt is no person's words.
+    assert_eq!(said(user("task-notification", blocks)), None);
+}
+
+#[test]
+fn a_missed_tool_s_evidence_says_named_only_when_the_person_named_it() {
+    use frictionfit_core::record::Evidence;
+    let evidence = |named| Evidence {
+        calls: vec![String::from("mattpocock-cli help upstream")],
+        helps: Vec::new(),
+        text: None,
+        named,
+    };
+    let value = serde_json::to_value(evidence(false)).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"calls": ["mattpocock-cli help upstream"], "helps": []})
+    );
+    let value = serde_json::to_value(evidence(true)).unwrap();
+    assert_eq!(value["named"], true);
+}
+
+#[test]
 fn a_kept_thing_s_id_is_its_table_s_key() {
     use frictionfit_core::kept::{Ran, Reported, Surveyed, Working};
     let working = Working {

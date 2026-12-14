@@ -1,0 +1,40 @@
+{
+  "tree": "0c1830900ad822d75ed2daafccf41b256bdb5990+c5c102a973619c3d",
+  "picker": "codex:01a27464-954f-7e80-9238-1f4d8a1b49d7:default",
+  "author": "claude-code:d3f934f8-b633-546a-8e7e-d7b7b3db4a95:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:105:9: replace || with && in person_said",
+        "why": "A nonhuman user entry could supply tool names or reset the request, while the new Claude fixtures use human-origin messages.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:116:57: replace == with != in person_said",
+        "why": "The Claude fixtures use string content, leaving text blocks dropped and non-text blocks with a text field accepted in array-form messages.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:490:5: replace is_false -> bool with false",
+        "why": "The detour assertions check calls and help without checking that serialized evidence omits the false named flag.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:687:52: replace && with || in Session::runs",
+        "why": "An unregistered command could enter the request history, while the detour tests only vary the help and commands of registered tools.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:298:25: replace match guard missed.missed() with true in session_evidence",
+        "why": "Ordinary reads could be labeled as detours while preserving their calls and key lines, and the missed-report assertions would still pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 271
+}

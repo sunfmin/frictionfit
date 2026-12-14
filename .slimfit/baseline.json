@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3658,
-      "test_lines": 3408,
-      "tests": 91,
+      "prod_lines": 3899,
+      "test_lines": 3694,
+      "tests": 99,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2464,
+      "covered_lines": 2644,
       "uncovered_lines": 33
     }
   },
@@ -83,12 +83,6 @@
     },
     {
       "suite": "rust",
-      "test": "frictionfit-core::core::a_report_holds_every_file_s_key_line_and_its_evidence_by_session",
-      "hash": "0e5dbafd697a6240",
-      "reason": "It asserts the order of sessions and calls, a help and a text quoted once a session, one file's title and the comment's first line; the binary's test asserts only that the filed body contains its parts"
-    },
-    {
-      "suite": "rust",
       "test": "frictionfit-core::core::an_issue_names_a_file_only_where_it_writes_it_as_the_tool_s",
       "hash": "8020ac2b179b250e",
       "reason": "Its table holds sixteen ways an issue may write a path, in title and body; the binary's test has one of them"
@@ -128,12 +122,6 @@
     },
     {
       "suite": "rust",
-      "test": "frictionfit::binary::a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_another_s_does",
-      "hash": "40e82bbab4ffc657",
-      "reason": "It checks a rule the other does not: a worker's reads below its removed worktree, and its session's reads elsewhere, make no friction of its own tool, and a path that only begins as the worktree's does. The other checks the files a worker's issue names; no assertion maps, and folding both into one world would put the two rules into one counted list and one filed list, hiding which failed"
-    },
-    {
-      "suite": "rust",
       "test": "frictionfit::binary::a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction",
       "kind": "slow-test",
       "hash": "b06fd26cc2c1d3b0",
@@ -167,12 +155,6 @@
     },
     {
       "suite": "rust",
-      "test": "frictionfit::binary::each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new",
-      "hash": "8439fa98e55ee5a8",
-      "reason": "Its world holds slimfit and agent-xcode alone, the survey test's holds bizkernel and factorium beside them; no assertion of one checks the other's outcome, and folding them would change what each counts."
-    },
-    {
-      "suite": "rust",
       "test": "frictionfit::binary::a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it",
       "hash": "8a0d33cd5d664845",
       "reason": "Checks the full report lifecycle (file, comment on open report, rerun no-op, re-file naming prior closed report, comment on legacy per-key report); the control-center test checks owner_chat_dir exclusion and asserts none of these"
@@ -188,12 +170,6 @@
       "test": "frictionfit::binary::a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan",
       "hash": "550f4a0e5195e360",
       "reason": "Downgrades store.db to user_version 2 to check one-time migration populating ran without rescanning lines; the guarded-folder test is macOS-only and checks git skipping ~/Downloads, with zero shared assertions"
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::the_watch_makes_no_friction_but_with_factorium",
-      "hash": "03fe14ada5509cae",
-      "reason": "Checks the watch exclusion rule (other tools excluded, factorium still counted, sibling dir counted, unknown watch dir refused); the guarded-folder test is macOS-only and checks git skipping ~/Downloads"
     },
     {
       "suite": "rust",
@@ -353,15 +329,6 @@
       "function": "Plan::run",
       "hash": "2fdba1b1764dbce3",
       "reason": "Reached only when factorium issue list or show fails for one tool after factorium::host, scan, and counted succeed; no fast test without process spawns can reach this span through handle"
-    },
-    {
-      "suite": "rust",
-      "file": "crates/frictionfit-service/src/next.rs",
-      "start": 129,
-      "end": 130,
-      "function": "Plan::tool (closure)",
-      "hash": "7593d20883e26a84",
-      "reason": "Reached only when factorium issue add fails for one tool after factorium::host, scan, counted, and reports succeed; no fast test without process spawns can reach this span through handle"
     }
   ],
   "kept_mutants": [
@@ -400,8 +367,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 77,
-      "test_seconds": 15.092
+      "uncovered_lines": 78,
+      "test_seconds": 17.677
     }
   }
 }
