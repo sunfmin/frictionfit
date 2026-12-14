@@ -445,6 +445,24 @@ fn a_person_s_words_are_their_own_lowercase_and_leave_out_what_they_pasted() {
 }
 
 #[test]
+fn a_missed_tool_s_evidence_says_named_only_when_the_person_named_it() {
+    use frictionfit_core::record::Evidence;
+    let evidence = |named| Evidence {
+        calls: vec![String::from("mattpocock-cli help upstream")],
+        helps: Vec::new(),
+        text: None,
+        named,
+    };
+    let value = serde_json::to_value(evidence(false)).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"calls": ["mattpocock-cli help upstream"], "helps": []})
+    );
+    let value = serde_json::to_value(evidence(true)).unwrap();
+    assert_eq!(value["named"], true);
+}
+
+#[test]
 fn a_kept_thing_s_id_is_its_table_s_key() {
     use frictionfit_core::kept::{Ran, Reported, Surveyed, Working};
     let working = Working {
