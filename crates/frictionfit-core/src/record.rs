@@ -11,8 +11,9 @@ use crate::shell::{Help, path_of, reads};
 use crate::{AgentText, Excerpt};
 
 /// One line of a session record, as far as a scan reads it: an assistant
-/// entry's text, tool calls, and edited file paths, never a tool's output or
-/// a user's message.
+/// entry's text, tool calls, and edited file paths, never a tool's output;
+/// of a person's message, only its words (`said`), each lowercase, which a
+/// scan matches against the tools' names and never keeps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub session: String,
@@ -20,6 +21,7 @@ pub struct Entry {
     pub edits: Vec<String>,
     pub at: String,
     pub parts: Vec<Part>,
+    pub said: Option<Vec<String>>,
 }
 
 /// What an assistant entry holds, in order.
@@ -33,8 +35,9 @@ pub enum Part {
 
 /// A tool call, read: what evidence shows of it (secrets masked), the help
 /// commands it ran, the local paths it read, the repositories it fetched
-/// (origin, file), the issues it filed (`shell::Reads::filings`), and the
-/// checkouts it registered (`shell::Reads::registrations`).
+/// (origin, file), the issues it filed (`shell::Reads::filings`), the
+/// checkouts it registered (`shell::Reads::registrations`), and the
+/// programs it ran (`shell::Reads::runs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub shown: String,
@@ -43,6 +46,7 @@ pub struct Call {
     pub remote: Vec<(String, String)>,
     pub filings: Vec<Vec<String>>,
     pub registrations: Vec<String>,
+    pub runs: Vec<String>,
 }
 
 /// The entry `line` holds, read for a user whose home is `home`: none for a
@@ -88,7 +92,68 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
         edits,
         at,
         parts,
+        said: person_said(&value),
     })
+}
+
+/// The words of a person's message in a Claude Code record: a `user` entry
+/// Claude Code marks as typed by a human (`origin.kind`), not a subagent's
+/// prompt; none for any other line (a tool's output, a harness's
+/// notification, a program's prompt).
+fn person_said(value: &Value) -> Option<Vec<String>> {
+    if value.get("type").and_then(Value::as_str) != Some("user")
+        || value.pointer("/origin/kind").and_then(Value::as_str) != Some("human")
+        || value.get("isSidechain").and_then(Value::as_bool) == Some(true)
+    {
+        return None;
+    }
+    let content = value.pointer("/message/content")?;
+    let mut said = String::new();
+    if let Some(text) = content.as_str() {
+        said.push_str(text);
+    } else {
+        for item in content.as_array()? {
+            if item.get("type").and_then(Value::as_str) == Some("text")
+                && let Some(text) = item.get("text").and_then(Value::as_str)
+            {
+                said.push_str(text);
+                said.push('\n');
+            }
+        }
+    }
+    Some(words(&said))
+}
+
+/// The words of what a person said, lowercase, each a run of ASCII letters,
+/// digits, `-` and `_` (a tool's name is one): what they pasted and what the
+/// harness added (`<pasted_content …>…</pasted_content>`,
+/// `<system-reminder>…</system-reminder>`) left out, as not their own.
+pub fn words(said: &str) -> Vec<String> {
+    let mut own = String::new();
+    let mut rest = said;
+    'blocks: loop {
+        for (open, close) in [
+            ("<pasted_content", "</pasted_content>"),
+            ("<system-reminder>", "</system-reminder>"),
+        ] {
+            if let Some(at) = rest.find(open) {
+                own.push_str(&rest[..at]);
+                rest = match rest[at..].find(close) {
+                    Some(end) => &rest[at + end + close.len()..],
+                    None => "",
+                };
+                continue 'blocks;
+            }
+        }
+        own.push_str(rest);
+        break;
+    }
+    let mut words = Vec::new();
+    let apart = |c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    for word in own.split(apart) {
+        push_unique(&mut words, &word.to_ascii_lowercase());
+    }
+    words
 }
 
 /// One line of an `agy` (Antigravity CLI) transcript (`transcript.jsonl`),
@@ -107,6 +172,10 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
     let default_cwd = workspaces.first().map(String::as_str).unwrap_or("");
     let mut parts = Vec::new();
     let mut edits = Vec::new();
+    let said = match value.get("type").and_then(Value::as_str) {
+        Some("USER_INPUT") => Some(words(&text(&value, "content").unwrap_or_default())),
+        _ => None,
+    };
     if value.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE") {
         if let Some(said) = text(&value, "content")
             && !said.is_empty()
@@ -141,6 +210,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
         edits,
         at,
         parts,
+        said,
     })
 }
 
@@ -302,6 +372,7 @@ fn shell_call(command: &str, cwd: &str, home: &str) -> Call {
         remote: read.remote,
         filings: read.filings,
         registrations: read.registrations,
+        runs: read.runs,
     }
 }
 
@@ -322,6 +393,7 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
         remote: Vec::new(),
         filings: Vec::new(),
         registrations: Vec::new(),
+        runs: Vec::new(),
     }
 }
 
@@ -362,7 +434,8 @@ pub struct Place {
     pub file: String,
 }
 
-/// One time an agent read a tool's source (`GLOSSARY.md`).
+/// One time an agent read a tool's source, or a missed tool: a session
+/// that should have chosen the tool and did not (`GLOSSARY.md`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Friction {
@@ -373,9 +446,35 @@ pub struct Friction {
     pub evidence: Evidence,
 }
 
-/// What a friction report quotes of a friction: the tool call (secrets
-/// masked), the tool's help commands the session ran before it, and what
-/// the agent last wrote before it, at most `EXCERPT_CHARS` characters.
+/// How the file of a missed tool's friction ends, after its skill's path:
+/// no file a repository holds or `gh api` names is written so (ADR 0008).
+const DESCRIPTION: &str = "#description";
+
+/// The file of `tool`'s missed-tool frictions: its skill's description,
+/// `skills/<tool>/SKILL.md#description`, the one home of its when-to-use
+/// sentence, and what its report says to change (ADR 0008).
+pub fn missed_file(tool: &str) -> String {
+    format!("{}{DESCRIPTION}", skill(tool))
+}
+
+/// Where `tool`'s skill is in its repository, `skills/<tool>/SKILL.md`: its
+/// frontmatter's `description` is the tool's when-to-use sentence.
+pub fn skill(tool: &str) -> String {
+    format!("skills/{tool}/SKILL.md")
+}
+
+impl Friction {
+    /// Whether it is a missed tool, not a read of the tool's source.
+    pub fn missed(&self) -> bool {
+        self.file == missed_file(&self.tool)
+    }
+}
+
+/// What a friction report quotes of a friction: the tool calls (secrets
+/// masked), the help commands the session ran before them, what the agent
+/// last wrote before them, at most `EXCERPT_CHARS` characters, and, of a
+/// missed tool, whether the person named it (`named`): their message itself
+/// is never kept.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Evidence {
@@ -383,17 +482,26 @@ pub struct Evidence {
     pub helps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<AgentText>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub named: bool,
+}
+
+/// Whether `value` is false: a field that is says nothing.
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// What one session's lines read so far tell of the next: the help
 /// commands it ran, what the agent last wrote, the tools it works on (it
-/// ran in their repository, or filed an issue on them), and what it read
-/// of them and of the others.
+/// ran in their repository, or filed an issue on them), the tools it ran,
+/// the request it is on, and what it read of the tools and of the others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
     helps: Vec<Help>,
     text: Option<String>,
     working: Vec<String>,
+    ran: Vec<String>,
+    request: Request,
     /// The files it read of a tool it does not work on.
     others: BTreeSet<String>,
     /// Its reads of a tool it works on that a survey may yet pair, each by
@@ -401,7 +509,25 @@ pub struct Session {
     waiting: Vec<(i64, Friction)>,
 }
 
-/// What one entry gives: its frictions; the tools whose own repository it
+/// The request a session is on, from a person's message to their next (the
+/// whole session, in one with none): the tools they named in it that the
+/// session had not run, and each tool run in it since, in order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Request {
+    named: Vec<String>,
+    runs: Vec<Run>,
+}
+
+/// A tool run in a request: its name, whether the run asked for its help,
+/// and the call, as evidence shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Run {
+    tool: String,
+    help: bool,
+    shown: String,
+}
+
+/// What one entry gives: its frictions; its missed tools (ADR 0008); the tools whose own repository it
 /// ran in or that it filed an issue on, whose source the session reads,
 /// before and after, as their own; the checkouts its
 /// calls read, tools or not, those it works on among them: reading several,
@@ -411,6 +537,7 @@ pub struct Session {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Taken {
     pub frictions: Vec<Friction>,
+    pub missed: Vec<Friction>,
     pub working: Vec<String>,
     pub read: Vec<String>,
     pub own: Vec<(i64, Friction)>,
@@ -434,6 +561,17 @@ impl Session {
         checkouts: &[Checkout],
     ) -> Taken {
         let mut taken = Taken::default();
+        if let Some(said) = &entry.said {
+            let tools = checkouts.iter().filter(|checkout| checkout.program);
+            let named = tools
+                .map(|tool| &tool.name)
+                .filter(|name| said.contains(&name.to_ascii_lowercase()))
+                .filter(|name| !self.ran.contains(name));
+            self.request = Request {
+                named: named.cloned().collect(),
+                runs: Vec::new(),
+            };
+        }
         for path in entry.cwds.iter().chain(&entry.edits) {
             if let Some(place) = places.get(path) {
                 for tool in checkouts.iter().filter(|checkout| checkout.program) {
@@ -483,6 +621,7 @@ impl Session {
                 self.mark_working(taken, name);
             }
         }
+        self.runs(entry, call, checkouts, taken);
         // What it read, local or fetched: each repository's origin and file.
         let mut read: Vec<(&str, &str)> = Vec::new();
         for path in &call.local {
@@ -521,6 +660,7 @@ impl Session {
                     calls: vec![call.shown.clone()],
                     helps,
                     text: self.text.clone().map(AgentText),
+                    named: false,
                 },
             };
             if self.working.contains(&friction.tool) {
@@ -537,6 +677,63 @@ impl Session {
                 taken.frictions.push(friction);
             }
         }
+    }
+
+    /// Takes the tools `call` of `entry` runs: one the session runs for the
+    /// first time, and does not work on, is missed (ADR 0008) when the person
+    /// named it in this request, or when every tool run in the request before
+    /// it was another one tool's help: a detour.
+    fn runs(&mut self, entry: &Entry, call: &Call, checkouts: &[Checkout], taken: &mut Taken) {
+        for name in &call.runs {
+            if !checkouts.iter().any(|c| c.program && &c.name == name) {
+                continue;
+            }
+            if !self.ran.contains(name)
+                && !self.working.contains(name)
+                && let Some(missed) = self.missed(name, entry, call)
+            {
+                taken.missed.push(missed);
+            }
+            push_unique(&mut self.ran, name);
+            self.request.runs.push(Run {
+                tool: name.clone(),
+                help: call.helps.iter().any(|help| &help.name == name),
+                shown: call.shown.clone(),
+            });
+        }
+    }
+
+    /// `tool`'s missed-tool friction, run first by `call` of `entry`: none
+    /// when neither signal shows it. Its evidence, of a detour, is the other
+    /// tool's calls and help before it.
+    fn missed(&self, tool: &str, entry: &Entry, call: &Call) -> Option<Friction> {
+        let named = self.request.named.iter().any(|name| name == tool);
+        let mut calls = Vec::new();
+        let mut helps = Vec::new();
+        if !named {
+            let other = &self.request.runs.first()?.tool;
+            let runs = &self.request.runs;
+            if other == tool || !runs.iter().all(|run| &run.tool == other && run.help) {
+                return None;
+            }
+            for run in runs {
+                push_unique(&mut calls, &run.shown);
+            }
+            helps = self.helps_of(other);
+        }
+        push_unique(&mut calls, &call.shown);
+        Some(Friction {
+            tool: tool.to_owned(),
+            file: missed_file(tool),
+            session: entry.session.clone(),
+            at: entry.at.clone(),
+            evidence: Evidence {
+                calls,
+                helps,
+                text: self.text.clone().map(AgentText),
+                named,
+            },
+        })
     }
 
     /// Takes a read of a tool the session works on, on line `line`: kept

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Two fresh agents, given the same five tools and 「帮我对这个仓库做一次重构 review」, ran `slimfit --help` first when mattpocock-cli's sentence read \"Runs Matt Pocock's skills as steps\", and `mattpocock-cli help upstream` once it named \"review code or its architecture, refactor\". A friction counts a help that fell short once the tool was chosen; nothing counted a tool never chosen.",
+  "source": "docs/adr/0008-a-missed-tool-is-a-friction-of-its-when-to-use-sentence.md:3",
+  "why": "a measurement or a considered option the ADR reports, not a promise of the tool"
+}

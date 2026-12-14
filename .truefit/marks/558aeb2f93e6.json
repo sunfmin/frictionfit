@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**Only fixed routing samples**: real requests are worded in ways no sample list foresees.",
+  "source": "docs/adr/0008-a-missed-tool-is-a-friction-of-its-when-to-use-sentence.md:18",
+  "why": "a measurement or a considered option the ADR reports, not a promise of the tool"
+}

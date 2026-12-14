@@ -25,7 +25,8 @@ pub struct Help {
 /// reads (absolute), the repositories it fetches (origin, file), the
 /// issues it files (`factorium worker file`, `factorium issue add`), each
 /// as its words after the subcommand that are no option, its checkout
-/// among them, and the checkouts it registers (`factorium checkout add`).
+/// among them, the checkouts it registers (`factorium checkout add`), and
+/// the programs it runs, by name, each once in the order first run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reads {
     pub helps: Vec<Help>,
@@ -33,6 +34,7 @@ pub struct Reads {
     pub remote: Vec<(String, String)>,
     pub filings: Vec<Vec<String>>,
     pub registrations: Vec<String>,
+    pub runs: Vec<String>,
 }
 
 /// What the command line `line` reads, run in `cwd` by a user whose home
@@ -52,6 +54,9 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
                 dir = to;
             }
             continue;
+        }
+        if !reads.runs.iter().any(|run| run == name) {
+            reads.runs.push(name.to_owned());
         }
         if name == "factorium" {
             if let Some(filing) = filing(args) {

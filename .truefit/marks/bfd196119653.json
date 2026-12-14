@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**Quoting the request that was missed**: frictionfit's evidence never holds a user's message; the first ~100 characters could be allowed by a later decision.",
+  "source": "docs/adr/0008-a-missed-tool-is-a-friction-of-its-when-to-use-sentence.md:19",
+  "why": "a measurement or a considered option the ADR reports, not a promise of the tool"
+}
