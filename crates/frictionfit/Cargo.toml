@@ -1,7 +1,7 @@
 # agent-cli skeleton 24, ed19aedc7c792e6c: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 [package]
 name = "frictionfit"
-description = "The frictionfit binary: parses a command into a Request, carries it to handle, prints its Answer"
+description = "Finds where agents read a tool's source because its help fell short"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
