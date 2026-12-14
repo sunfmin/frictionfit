@@ -1,6 +1,10 @@
 # What this tool chose at `agent-cli new`, and the skeleton it was made from:
 # `agent-cli help capabilities`.
 name = "frictionfit"
-skeleton = 24
+skeleton = 25
 with = ["db"]
 release = true
+# What the tool does for an agent, the one sentence `brew` and `scoop` show:
+# a release refuses to publish one that breaks a rule `agent-cli help release`
+# names. The binary's Cargo.toml copies it.
+desc = "Finds where agents read a tool's source because its help fell short"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-cli skeleton 24, c3a6ad7df3985eac: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 25, 0657eca690f8b0de: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # One version of a tool for five platforms, released as `agent-cli help
 # release` says: the tool agent-cli.toml names, whose binary is the crate
 # crates/<name>. agent-cli releases itself with this file, and `agent-cli new`
@@ -164,7 +164,7 @@ vet() {
         rule "is empty"
     else
         [ "${#DESC}" -le 80 ] || rule "is ${#DESC} characters, more than Homebrew's 80"
-        lower=$(echo "$DESC" | tr '[:upper:]' '[:lower:]')
+        lower=$(echo "$DESC" | tr A-Z a-z)
         case "$lower" in "$NAME"*) rule "starts with the tool's name, which brew shows beside it" ;; esac
         case "$lower" in *binary* | *"parses a command"*) rule "says how the tool is built (\`binary\`, \`parses a command\`), not what it does" ;; esac
         case "$DESC" in *.) rule "ends with a period" ;; esac
@@ -179,7 +179,7 @@ vet() {
         esac
     fi
     [ -z "$said" ] ||
-        echo "release: say in crates/$NAME/Cargo.toml's description what $NAME does for an agent, in English, at most 80 characters, not starting with its name, no period at its end" >&2
+        echo "release: say in crates/$NAME/Cargo.toml's description what $NAME does for an agent, in English, at most 80 characters, not starting with its name, no period at its end; a tool \`agent-cli new\` made says it in agent-cli.toml's desc, which agent-cli upgrade copies there" >&2
     [ -z "$broken" ]
 }
 
@@ -414,21 +414,16 @@ url_sha() {
     printf '      url "%s"\n      sha256 "%s"\n' "$base/$(archive "$1")" "$hash"
 }
 
-# opening: the formula's class line, then, for a tool made for agents, the
-# lines that mark it, with when to reach for it, its skill's description.
-opening() {
-    echo "class $CLASS < Formula"
-    [ -f "$SKILL" ] || return 0
-    echo "  # audience: agent"
-    echo "  # agent-when: $WHEN"
-}
 
 # formula <dir>: the formula, Linux's archives read from <dir>. macOS's url
 # and sha256 are the tap's to fill in. A CLI the tool runs, or what the
 # installer cannot install, is a depends_on or a caveats added here.
 formula() {
+    # The class line, then, for a tool made for agents, the lines that mark
+    # it, with when to reach for it, its skill's description.
+    echo "class $CLASS < Formula"
+    [ ! -f "$SKILL" ] || printf '  # audience: agent\n  # agent-when: %s\n' "$WHEN"
     cat <<FORMULA
-$(opening)
   desc "$DESC"
   homepage "$REPO"
   version "$version"
