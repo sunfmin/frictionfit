@@ -225,8 +225,10 @@ fn scan_record(
                 })?;
             }
         }
-        let frictions =
-            (taken.frictions.into_iter().chain(taken.missed)).map(|friction| (index, friction));
+        let frictions = taken
+            .frictions
+            .into_iter()
+            .map(|friction| (index, friction));
         for (line, friction) in frictions.chain(taken.own) {
             if friction.at.as_str() < scan.start {
                 continue;

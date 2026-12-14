@@ -125,10 +125,11 @@ pub enum Act {
 /// reports filed per key before may be), else a new report naming the last
 /// closed one.
 pub fn act(reports: &[Report], kind: Kind) -> Act {
-    // Open before closed, then the newest: any report is past none.
+    // Open before closed, then the newest: any report is past none. A loop,
+    // not `filter` and `max`, which Flux does not check.
     let mut best: Option<(bool, u64)> = None;
-    for report in reports.iter().filter(|report| report.kind == kind) {
-        if best < Some((report.open, report.number)) {
+    for report in reports {
+        if report.kind == kind && best < Some((report.open, report.number)) {
             best = Some((report.open, report.number));
         }
     }
@@ -153,53 +154,49 @@ pub fn files<'a>(frictions: &[&'a Friction]) -> Vec<&'a str> {
 }
 
 /// The body of a new report of `tool`, holding all its new `frictions` of
-/// one kind: what agents read (or which sessions missed it), what to do,
-/// the evidence by session, and one `friction-key:` line per file;
+/// one kind: what agents read (or in how many sessions they missed it), what
+/// to do, the evidence by session, and one `friction-key:` line per file;
 /// `before`, the closed report it follows.
 pub fn body(tool: &str, frictions: &[&Friction], before: Option<u64>) -> String {
-    if frictions.iter().any(|friction| friction.missed()) {
-        return missed_body(tool, frictions, before);
-    }
     let files = files(frictions);
-    let mut body = format!(
-        "Agents read {} {} of `{tool}`'s repository to learn what its help should have said: {}.\n",
-        files.len(),
-        plural(files.len(), "file", "files"),
-        counted(frictions)
-    );
+    let (opening, fell_short, to_do) = if frictions.iter().any(|friction| friction.missed()) {
+        let sessions = sessions(frictions);
+        let skill = skill(tool);
+        (
+            format!(
+                "Agents should have chosen `{tool}` and did not, in {sessions} {}: its when-to-use sentence did not get it chosen.",
+                plural(sessions, "session", "sessions")
+            ),
+            "the sentence it changed",
+            format!(
+                "Change the `description` of `{skill}`, the one home of `{tool}`'s when-to-use sentence: each release copies it into the formula as `# agent-when: …`, and agents pick a tool from the list by that sentence alone (ADR 0008). From the evidence below, see what each session was doing when it should have picked `{tool}`, and make the sentence say it in the words people ask with. Then close this issue. While it is open, `{tool}`'s new missed sessions are added to it as comments. A session that was right not to choose `{tool}` is frictionfit's to fix, not the tool's"
+            ),
+        )
+    } else {
+        (
+            format!(
+                "Agents read {} {} of `{tool}`'s repository to learn what its help should have said: {}.",
+                files.len(),
+                plural(files.len(), "file", "files"),
+                counted(frictions)
+            ),
+            "the help it added",
+            format!(
+                "From the evidence below, find what the agents were looking for, and put it into `{tool}`'s help (`{tool} --help`, `{tool} help <topic>`): you decide which topic. One session reading several files is most often hunting one fact: its calls, in order, and what it wrote say which. Then close this issue. While it is open, `{tool}`'s new frictions are added to it as comments. Reading the source stays allowed; the help should make it unneeded. A friction that no help could spare (the agent was working on the tool, or following its issue) is frictionfit's to fix, not the tool's"
+            ),
+        )
+    };
+    let mut body = format!("{opening}\n");
     if let Some(before) = before {
         body.push_str(&format!(
-            "\nReported before as {tool}#{before}; the help it added was not enough.\n"
+            "\nReported before as {tool}#{before}; {fell_short} was not enough.\n"
         ));
     }
     body.push_str(&format!(
-        "\n## What to do\n\nFrom the evidence below, find what the agents were looking for, and put it into `{tool}`'s help (`{tool} --help`, `{tool} help <topic>`): you decide which topic. One session reading several files is most often hunting one fact: its calls, in order, and what it wrote say which. Then close this issue. While it is open, `{tool}`'s new frictions are added to it as comments. Reading the source stays allowed; the help should make it unneeded. A friction that no help could spare (the agent was working on the tool, or following its issue) is frictionfit's to fix, not the tool's: `frictionfit help report` says how to check one.\n\n## Evidence\n"
+        "\n## What to do\n\n{to_do}: `frictionfit help report` says how to check one.\n\n## Evidence\n"
     ));
     body.push_str(&evidence(frictions));
     body.push_str(&key_lines(tool, &files));
-    body
-}
-
-/// The body of a new missed-tool report of `tool` (ADR 0008): in how many
-/// sessions agents did not choose it, what to change (its skill's
-/// description), the evidence by session, and its one `friction-key:` line.
-fn missed_body(tool: &str, frictions: &[&Friction], before: Option<u64>) -> String {
-    let skill = skill(tool);
-    let sessions = sessions(frictions);
-    let mut body = format!(
-        "Agents should have chosen `{tool}` and did not, in {sessions} {}: its when-to-use sentence did not get it chosen.\n",
-        plural(sessions, "session", "sessions")
-    );
-    if let Some(before) = before {
-        body.push_str(&format!(
-            "\nReported before as {tool}#{before}; the sentence it changed was not enough.\n"
-        ));
-    }
-    body.push_str(&format!(
-        "\n## What to do\n\nChange the `description` of `{skill}`, the one home of `{tool}`'s when-to-use sentence: each release copies it into the formula as `# agent-when: …`, and agents pick a tool from the list by that sentence alone. From the evidence below, see what each session was doing when it should have picked `{tool}`, and make the sentence say it in the words people ask with. Then close this issue. While it is open, `{tool}`'s new missed sessions are added to it as comments. A session that was right not to choose `{tool}` is frictionfit's to fix, not the tool's: `frictionfit help report` says how to check one.\n\n## Evidence\n"
-    ));
-    body.push_str(&evidence(frictions));
-    body.push_str(&key_lines(tool, &files(frictions)));
     body
 }
 

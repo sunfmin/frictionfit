@@ -1,6 +1,8 @@
 # A missed tool is a friction of its when-to-use sentence
 
-Agents choose a tool from a list by one sentence each: the `description` of the tool's `skills/<tool>/SKILL.md`, which each release copies into its formula as `# agent-when: …`. A sentence that does not say what people ask makes agents miss the tool. Two fresh agents, given the same five tools and 「帮我对这个仓库做一次重构 review」, ran `slimfit --help` first when mattpocock-cli's sentence read "Runs Matt Pocock's skills as steps", and `mattpocock-cli help upstream` once it named "review code or its architecture, refactor". A friction counts a help that fell short once the tool was chosen; nothing counted a tool never chosen. The owner asked for a wrong pick to be caught automatically, from real requests, which no fixed list of samples foresees.
+Agents choose a tool from a list by one sentence each: the `description` of the tool's `skills/<tool>/SKILL.md`, which each release copies into its formula as `# agent-when: …`. A sentence that does not say what people ask makes agents miss the tool. Two fresh agents, given the same five tools and 「帮我对这个仓库做一次重构 review」, ran `slimfit --help` first when mattpocock-cli's sentence read "Runs Matt Pocock's skills as steps", and `mattpocock-cli help upstream` once it named "review code or its architecture, refactor".
+
+A friction counts a help that fell short once the tool was chosen; nothing counted a tool never chosen. The owner asked for a wrong pick to be caught automatically, from real requests, which no fixed list of samples foresees.
 
 So a **missed tool** is a second kind of friction, found in the same session records: a session that runs a tool for the first time, and does not work on it, when
 

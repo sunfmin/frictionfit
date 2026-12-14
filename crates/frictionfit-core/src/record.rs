@@ -129,31 +129,30 @@ fn person_said(value: &Value) -> Option<Vec<String>> {
 /// harness added (`<pasted_content …>…</pasted_content>`,
 /// `<system-reminder>…</system-reminder>`) left out, as not their own.
 pub fn words(said: &str) -> Vec<String> {
-    let mut own = String::new();
-    let mut rest = said;
-    'blocks: loop {
-        for (open, close) in [
-            ("<pasted_content", "</pasted_content>"),
-            ("<system-reminder>", "</system-reminder>"),
-        ] {
-            if let Some(at) = rest.find(open) {
-                own.push_str(&rest[..at]);
-                rest = match rest[at..].find(close) {
-                    Some(end) => &rest[at + end + close.len()..],
-                    None => "",
-                };
-                continue 'blocks;
-            }
-        }
-        own.push_str(rest);
-        break;
-    }
+    let own = without(said, "<pasted_content", "</pasted_content>");
+    let own = without(&own, "<system-reminder>", "</system-reminder>");
     let mut words = Vec::new();
     let apart = |c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_');
     for word in own.split(apart) {
         push_unique(&mut words, &word.to_ascii_lowercase());
     }
     words
+}
+
+/// `text` without each block from `open` to `close`; one never closed runs
+/// to its end.
+fn without(text: &str, open: &str, close: &str) -> String {
+    let mut kept = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(open) {
+        kept.push_str(before);
+        rest = match after.split_once(close) {
+            Some((_, after)) => after,
+            None => "",
+        };
+    }
+    kept.push_str(rest);
+    kept
 }
 
 /// One line of an `agy` (Antigravity CLI) transcript (`transcript.jsonl`),
@@ -500,7 +499,7 @@ pub struct Session {
     helps: Vec<Help>,
     text: Option<String>,
     working: Vec<String>,
-    ran: Vec<String>,
+    ran: BTreeSet<String>,
     request: Request,
     /// The files it read of a tool it does not work on.
     others: BTreeSet<String>,
@@ -527,7 +526,7 @@ struct Run {
     shown: String,
 }
 
-/// What one entry gives: its frictions; its missed tools (ADR 0008); the tools whose own repository it
+/// What one entry gives: its frictions, missed tools (ADR 0008) among them; the tools whose own repository it
 /// ran in or that it filed an issue on, whose source the session reads,
 /// before and after, as their own; the checkouts its
 /// calls read, tools or not, those it works on among them: reading several,
@@ -537,7 +536,6 @@ struct Run {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Taken {
     pub frictions: Vec<Friction>,
-    pub missed: Vec<Friction>,
     pub working: Vec<String>,
     pub read: Vec<String>,
     pub own: Vec<(i64, Friction)>,
@@ -562,13 +560,14 @@ impl Session {
     ) -> Taken {
         let mut taken = Taken::default();
         if let Some(said) = &entry.said {
-            let tools = checkouts.iter().filter(|checkout| checkout.program);
-            let named = tools
-                .map(|tool| &tool.name)
-                .filter(|name| said.contains(&name.to_ascii_lowercase()))
-                .filter(|name| !self.ran.contains(name));
+            let mut named = Vec::new();
+            for tool in checkouts {
+                if tool.program && said.contains(&tool.name.to_ascii_lowercase()) {
+                    named.push(tool.name.clone());
+                }
+            }
             self.request = Request {
-                named: named.cloned().collect(),
+                named,
                 runs: Vec::new(),
             };
         }
@@ -688,13 +687,12 @@ impl Session {
             if !checkouts.iter().any(|c| c.program && &c.name == name) {
                 continue;
             }
-            if !self.ran.contains(name)
+            if self.ran.insert(name.clone())
                 && !self.working.contains(name)
                 && let Some(missed) = self.missed(name, entry, call)
             {
-                taken.missed.push(missed);
+                taken.frictions.push(missed);
             }
-            push_unique(&mut self.ran, name);
             self.request.runs.push(Run {
                 tool: name.clone(),
                 help: call.helps.iter().any(|help| &help.name == name),
