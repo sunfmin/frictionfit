@@ -1,27 +1,27 @@
 {
   "tip": "0c1830900ad822d75ed2daafccf41b256bdb5990",
   "from": "e200c649fa5dd7b726d5e9c590fe904a6db1953d",
-  "pool": 87,
+  "pool": 88,
   "drawn": {
     "rust": [
       {
-        "name": "crates/frictionfit-core/src/record.rs:135:67: replace || with && in words",
+        "name": "crates/frictionfit-core/src/record.rs:708:9: replace Session::missed -> Option<Friction> with None",
         "outcome": "killed"
       },
       {
-        "name": "crates/frictionfit-core/src/report.rs:237:5: replace counted -> String with \"xyzzy\".into()",
+        "name": "crates/frictionfit-core/src/record.rs:686:9: replace Session::runs with ()",
         "outcome": "killed"
       },
       {
-        "name": "crates/frictionfit-core/src/report.rs:291:5: replace session_evidence -> String with \"xyzzy\".into()",
+        "name": "crates/frictionfit-core/src/record.rs:135:60: replace == with != in words",
         "outcome": "killed"
       },
       {
-        "name": "crates/frictionfit-core/src/report.rs:249:5: replace sessions -> usize with 1",
+        "name": "crates/frictionfit-core/src/record.rs:687:16: delete ! in Session::runs",
         "outcome": "killed"
       },
       {
-        "name": "crates/frictionfit-core/src/record.rs:561:9: replace Session::take -> Taken with Default::default()",
+        "name": "crates/frictionfit-core/src/record.rs:490:5: delete ! in is_false",
         "outcome": "killed"
       }
     ]

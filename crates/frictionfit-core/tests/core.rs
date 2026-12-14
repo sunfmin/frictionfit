@@ -445,33 +445,6 @@ fn a_person_s_words_are_their_own_lowercase_and_leave_out_what_they_pasted() {
 }
 
 #[test]
-fn a_person_said_only_a_human_typed_user_entry_and_only_its_text_blocks() {
-    use frictionfit_core::record::entry;
-    let user = |origin: &str, content: serde_json::Value| {
-        serde_json::json!({
-            "type": "user",
-            "sessionId": "s",
-            "timestamp": "t",
-            "cwd": "/w",
-            "origin": {"kind": origin},
-            "message": {"content": content},
-        })
-        .to_string()
-    };
-    let said = |line: String| entry(&line, "/h").expect("an entry").said;
-    let blocks = serde_json::json!([
-        {"type": "text", "text": "use slimfit"},
-        {"type": "tool_result", "text": "docfit"},
-    ]);
-    assert_eq!(
-        said(user("human", blocks.clone())),
-        Some(vec![String::from("use"), String::from("slimfit")])
-    );
-    // A program's prompt is no person's words.
-    assert_eq!(said(user("task-notification", blocks)), None);
-}
-
-#[test]
 fn a_missed_tool_s_evidence_says_named_only_when_the_person_named_it() {
     use frictionfit_core::record::Evidence;
     let evidence = |named| Evidence {
@@ -1056,5 +1029,38 @@ fn the_programs_a_command_line_runs_are_named_once_each_in_order() {
     assert_eq!(
         reads(line, "/w", "/h").runs,
         ["slimfit", "mattpocock-cli", "head"]
+    );
+}
+
+#[test]
+fn only_a_human_user_entry_s_text_supplies_a_person_s_words() {
+    use frictionfit_core::record::entry;
+    let unmarked = serde_json::json!({
+        "type": "user",
+        "sessionId": "s",
+        "timestamp": "t",
+        "cwd": "/w",
+        "message": {"content": "use slimfit"},
+    })
+    .to_string();
+    assert_eq!(entry(&unmarked, "/h").expect("entry").said, None);
+
+    let blocks = serde_json::json!({
+        "type": "user",
+        "sessionId": "s",
+        "timestamp": "t",
+        "cwd": "/w",
+        "origin": {"kind": "human"},
+        "message": {
+            "content": [
+                {"type": "image", "text": "docfit"},
+                {"type": "text", "text": "use slimfit"},
+            ]
+        },
+    })
+    .to_string();
+    assert_eq!(
+        entry(&blocks, "/h").expect("entry").said,
+        Some(vec![String::from("use"), String::from("slimfit")])
     );
 }
