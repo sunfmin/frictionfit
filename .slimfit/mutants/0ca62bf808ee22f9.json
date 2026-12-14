@@ -1,0 +1,28 @@
+{
+  "tree": "1a111ab21a34297077967b93ba14093e68b7f38f+d1fba762150c532c",
+  "picker": "codex:01a276b2-7c83-7bf0-b130-00793784e509:default",
+  "author": "agy:9127508e-6203-5bdd-975e-b54732efd4f4:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:490:5: replace is_false -> bool with false",
+        "why": "The merged test checks the detour’s calls and helps without checking whether its false `named` flag is omitted from the export.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:192:37: replace match guard dir.is_empty() with false in control_center",
+        "why": "The merged test checks an unset control center and a nonempty directory, leaving the explicitly empty string case untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit/tests/binary.rs:2392: a_tool_the_person_names_and_the_agent_then_runs_first_is_missed_but_not_in_the_control_center",
+      "crates/frictionfit/tests/binary.rs:2417: another_tool_s_help_then_a_tool_run_first_for_one_request_is_a_detour_missing_it"
+    ]
+  },
+  "added_lines": 0
+}
