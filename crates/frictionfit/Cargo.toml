@@ -1,4 +1,4 @@
-# agent-cli skeleton 24, ed19aedc7c792e6c: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 25, 964b75e48d729e23: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 [package]
 name = "frictionfit"
 description = "Finds where agents read a tool's source because its help fell short"
