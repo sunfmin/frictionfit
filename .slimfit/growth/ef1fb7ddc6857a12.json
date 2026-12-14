@@ -1,0 +1,10 @@
+{
+  "tree": "0551b49f46f4ba7ec2d880859b82407931c7b068+d1fba762150c532c",
+  "lines": 241,
+  "serves": "frictionfit#132",
+  "considered": "A separate table and pipeline for missed tools (kept instead in the friction table under a key of their own, so the store, counts, exclusions and reports are reused); a shared report with the read kind (rejected: they ask different homes to change)",
+  "reviewer": "codex:01a2744c-e8dc-7ff1-b083-eacd2014fb71:default",
+  "author": "claude-code:04f7bdbc-b268-5ce2-9e07-60423747faa4:opus",
+  "cut": "In crates/frictionfit-core/src/report.rs, vary only the opening, prior-report wording, and instructions, then share the evidence and key footer in body and comment. In crates/frictionfit-core/src/record.rs and crates/frictionfit-service/src/scan.rs, put misses in Taken.frictions and reuse the existing scan iterator. In record.rs, drop the already-ran filter when collecting named tools because the run handler already checks for a first run, and use a set insertion for that check and update. In report.rs, replace act's manual best-report loop with a filtered maximum of (open, number).",
+  "answer": "Made the first three cuts: one body() varies only the opening, the before line and the instructions, sharing evidence and key lines; misses go into Taken.frictions and scan.rs is back to its base; the already-ran filter is gone and ran is a BTreeSet whose insert is the first-run check. Kept act's loop: filter().map().max() makes Flux crash (internal error in flux-infer projections.rs:402, 'impossible case reached'), and verify.sh --gate requires every function checked; the named-tools collection is a loop for the same reason."
+}
