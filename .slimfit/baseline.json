@@ -248,6 +248,12 @@
       "test": "frictionfit::binary::the_watch_makes_no_friction_but_with_factorium",
       "hash": "6f328fb7b2c27d7e",
       "reason": "Cross-platform test checking watch-directory exclusion (including subagent outside watch, factorium source exception, and sibling prefix watch-er) plus next/doctor refusal and finding when workers.json omits watch.dir; git_is_not_asked_in_a_folder_macos_guards is macOS-only and uses watched_git to verify git is skipped in ~/Downloads, so zero assertions map and setups conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_report_holds_every_file_s_key_line_and_its_evidence_by_session",
+      "hash": "8e1f1cc77949603d",
+      "reason": "Pure 2ms unit test in frictionfit-core asserting exact multi-session body summary header, chronological session grouping (s1 before s2 with multiple calls combined in order), per-session deduplication of helps and quoted text, singular vs plural title wording (1 file vs 2 files), and exact comment body header and trailing friction-key lines; next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence is a 770ms binary test with one session per tool that checks keys as an unordered BTreeSet and asserts none of multi-session grouping, dedup, singular title, or comment body text."
     }
   ],
   "kept_files": [
