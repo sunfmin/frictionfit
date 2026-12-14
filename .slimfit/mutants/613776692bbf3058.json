@@ -1,0 +1,40 @@
+{
+  "tree": "0c1830900ad822d75ed2daafccf41b256bdb5990+da8187b0d9ce5943",
+  "picker": "codex:01a27465-aac8-77a3-9a85-45301efaee05:default",
+  "author": "agy:4111f774-5719-550e-a158-31148f79f744:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:105:9: replace || with && in person_said",
+        "why": "The named-tool fixtures use human-marked requests, so an unmarked user entry naming a tool could also start a request without a test noticing.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:116:57: replace == with != in person_said",
+        "why": "The Claude Code fixtures use string content, leaving the rule that only text blocks in array-form messages supply words untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:687:52: replace && with || in Session::runs",
+        "why": "The detour fixture goes directly from one tool's help to the next tool, so it may miss an ordinary shell command incorrectly breaking a detour.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:691:17: replace && with || in Session::runs",
+        "why": "The repeat-run test exercises detour history, leaving a second run of an explicitly named tool in the same request free to produce a duplicate friction.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/report.rs:298:25: replace match guard missed.missed() with true in session_evidence",
+        "why": "Both missed-tool examples still render as expected while ordinary reads gain a misleading detour explanation and lose their per-session file summary.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 271
+}

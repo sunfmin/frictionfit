@@ -1013,3 +1013,36 @@ fn the_programs_a_command_line_runs_are_named_once_each_in_order() {
         ["slimfit", "mattpocock-cli", "head"]
     );
 }
+
+#[test]
+fn only_a_human_user_entry_s_text_supplies_a_person_s_words() {
+    use frictionfit_core::record::entry;
+    let unmarked = serde_json::json!({
+        "type": "user",
+        "sessionId": "s",
+        "timestamp": "t",
+        "cwd": "/w",
+        "message": {"content": "use slimfit"},
+    })
+    .to_string();
+    assert_eq!(entry(&unmarked, "/h").expect("entry").said, None);
+
+    let blocks = serde_json::json!({
+        "type": "user",
+        "sessionId": "s",
+        "timestamp": "t",
+        "cwd": "/w",
+        "origin": {"kind": "human"},
+        "message": {
+            "content": [
+                {"type": "image", "text": "docfit"},
+                {"type": "text", "text": "use slimfit"},
+            ]
+        },
+    })
+    .to_string();
+    assert_eq!(
+        entry(&blocks, "/h").expect("entry").said,
+        Some(vec![String::from("use"), String::from("slimfit")])
+    );
+}

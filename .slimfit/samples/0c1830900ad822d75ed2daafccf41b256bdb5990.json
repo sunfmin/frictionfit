@@ -1,0 +1,29 @@
+{
+  "tip": "0c1830900ad822d75ed2daafccf41b256bdb5990",
+  "from": "e200c649fa5dd7b726d5e9c590fe904a6db1953d",
+  "pool": 88,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:708:9: replace Session::missed -> Option<Friction> with None",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:686:9: replace Session::runs with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:135:60: replace == with != in words",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:687:16: delete ! in Session::runs",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:490:5: delete ! in is_false",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
