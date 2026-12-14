@@ -2,7 +2,7 @@
   "suites": {
     "rust": {
       "prod_lines": 3899,
-      "test_lines": 3683,
+      "test_lines": 3720,
       "tests": 98,
       "failures": 0,
       "test_seconds": 0.192,
@@ -236,6 +236,24 @@
       "test": "frictionfit-service::tests::iso_writes_a_time_in_january_and_on_a_leap_day_with_its_time_of_day",
       "hash": "dcf0b460983a6895",
       "reason": "Pure 2ms unit test of pub(crate) iso() asserting exact UTC formatting for the epoch, a January date (month <= 2 rollover), and a leap day at 23:59:59; the integration test only calls init() to populate a SQLite store before dropping a table and never asserts any timestamp value or has access to pub(crate) iso()."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new",
+      "hash": "132843d2f84a3908",
+      "reason": "Checks non-.jsonl files are ignored, exact doctor counts and calls/helps/text evidence for agent-xcode and slimfit, idempotent second scan reading 0 records/lines, incremental append reading 1 new line, and truncated-record rescan from start; replaying_two_surveys sets up four checkouts with survey fixtures and asserts only counted_keys == [\"factorium:crates\"], so zero assertions map and setups conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::the_watch_makes_no_friction_but_with_factorium",
+      "hash": "6f328fb7b2c27d7e",
+      "reason": "Cross-platform test checking watch-directory exclusion (including subagent outside watch, factorium source exception, and sibling prefix watch-er) plus next/doctor refusal and finding when workers.json omits watch.dir; git_is_not_asked_in_a_folder_macos_guards is macOS-only and uses watched_git to verify git is skipped in ~/Downloads, so zero assertions map and setups conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_report_holds_every_file_s_key_line_and_its_evidence_by_session",
+      "hash": "8e1f1cc77949603d",
+      "reason": "Pure 2ms unit test in frictionfit-core asserting exact multi-session body summary header, chronological session grouping (s1 before s2 with multiple calls combined in order), per-session deduplication of helps and quoted text, singular vs plural title wording (1 file vs 2 files), and exact comment body header and trailing friction-key lines; next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence is a 770ms binary test with one session per tool that checks keys as an unordered BTreeSet and asserts none of multi-session grouping, dedup, singular title, or comment body text."
     }
   ],
   "kept_files": [
@@ -329,6 +347,15 @@
       "function": "Plan::run",
       "hash": "2fdba1b1764dbce3",
       "reason": "Reached only when factorium issue list or show fails for one tool after factorium::host, scan, and counted succeed; no fast test without process spawns can reach this span through handle"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/next.rs",
+      "start": 143,
+      "end": 144,
+      "function": "Plan::tool (closure)",
+      "hash": "7593d20883e26a84",
+      "reason": "Reached only when factorium issue add fails for a tool after factorium::host, scan, counted, and factorium::reports succeed; no fast test without process spawns can reach this span through handle"
     }
   ],
   "kept_mutants": [
@@ -368,7 +395,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 77,
-      "test_seconds": 12.681
+      "test_seconds": 11.551
     }
   }
 }

@@ -2389,41 +2389,8 @@ fn missing(test: &str, names: &[&str]) -> World {
 }
 
 #[test]
-fn a_tool_the_person_names_and_the_agent_then_runs_first_is_missed_but_not_in_the_control_center() {
-    let world = missing("missed-named", &["missed-named.jsonl"]);
-    assert_eq!(counted_keys(&world), [MISSED_KEY]);
-    let frictions = world.frictions();
-    let [missed] = &frictions[..] else {
-        panic!("not one friction: {frictions:?}");
-    };
-    assert_eq!(missed["tool"], "mattpocock-cli", "{missed}");
-    assert_eq!(
-        missed["evidence"],
-        json!({
-            "calls": ["mattpocock-cli help upstream"],
-            "helps": [],
-            "text": "Following mattpocock-cli's review steps for this repository.",
-            "named": true,
-        })
-    );
-    let (export, _) = world.run(&["db", "export"]);
-    assert!(!export.to_string().contains("USER-SAID-THIS"), "{export}");
-    // The same session in the control center misses nothing.
-    world.control_center(&world.outside_str());
-    assert_eq!(counted_keys(&world), Vec::<String>::new());
-}
-
-#[test]
-fn another_tool_s_help_then_a_tool_run_first_for_one_request_is_a_detour_missing_it() {
-    let world = missing("missed-detour", &["missed-detour.jsonl"]);
-    assert_eq!(counted_keys(&world), [MISSED_KEY]);
-    let frictions = world.frictions();
-    assert_eq!(
-        frictions[0]["evidence"]["calls"],
-        json!(["slimfit --help", "mattpocock-cli help upstream"]),
-        "{frictions:?}"
-    );
-    assert_eq!(frictions[0]["evidence"]["helps"], json!(["slimfit --help"]));
+fn a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_not_in_the_control_center() {
+    let world = missing("missed", &["missed-named.jsonl", "missed-detour.jsonl"]);
     // A tool the session ran before is no missed tool, nor one after a
     // tool's command rather than its help.
     runs(
@@ -2440,7 +2407,59 @@ fn another_tool_s_help_then_a_tool_run_first_for_one_request_is_a_detour_missing
         "s-used",
         &["slimfit check", "agent-xcode help render"],
     );
-    assert_eq!(counted_keys(&world), [MISSED_KEY]);
+    let answer = world.doctor(&[]);
+    assert_eq!(answer["findings"], json!([]), "findings: {answer}");
+    assert_eq!(
+        answer["tools"],
+        json!([{
+            "tool": "mattpocock-cli", "frictions": 2, "sessions": 2,
+            "keys": [{ "key": MISSED_KEY, "frictions": 2, "sessions": 2 }],
+            "reports": { "filed": 0, "open": 0 },
+        }]),
+        "only s-named and s-detour miss mattpocock-cli: {answer}"
+    );
+    let (export, code) = world.run(&["db", "export"]);
+    assert_eq!(code, 0, "db export failed: {export}");
+    assert!(
+        !export.to_string().contains("USER-SAID-THIS"),
+        "user text kept: {export}"
+    );
+    let mut frictions = export["tables"]["friction"].as_array().unwrap().clone();
+    for row in &mut frictions {
+        row["evidence"] = serde_json::from_str(row["evidence"].as_str().unwrap()).unwrap();
+    }
+    let find = |id: &str| {
+        frictions
+            .iter()
+            .find(|row| row["session"] == id)
+            .unwrap_or_else(|| panic!("missing friction for {id}: {frictions:?}"))
+    };
+    let named = find("s-named");
+    assert_eq!(named["tool"], "mattpocock-cli", "named tool: {named}");
+    assert_eq!(
+        named["evidence"],
+        json!({
+            "calls": ["mattpocock-cli help upstream"],
+            "helps": [],
+            "text": "Following mattpocock-cli's review steps for this repository.",
+            "named": true,
+        }),
+        "named evidence: {named}"
+    );
+    let detour = find("s-detour");
+    assert_eq!(
+        detour["evidence"]["calls"],
+        json!(["slimfit --help", "mattpocock-cli help upstream"]),
+        "detour calls: {detour}"
+    );
+    assert_eq!(
+        detour["evidence"]["helps"],
+        json!(["slimfit --help"]),
+        "detour helps: {detour}"
+    );
+    // The same sessions in the control center miss nothing.
+    world.control_center(&world.outside_str());
+    assert_eq!(counted_keys(&world), Vec::<String>::new(), "control center");
 }
 
 #[test]
