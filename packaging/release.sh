@@ -22,6 +22,8 @@
 #   release.sh doctor         what this Mac lacks to build every platform, each
 #                             with the line that installs it; installs nothing
 #   release.sh build <vX.Y.Z> <outdir>
+#                             refused first, naming each rule broken, unless
+#                             the desc and the skill are as vet says; then
 #                             the tap's contract (its .github/workflows/README.md):
 #                             aarch64 and x86_64 macOS built with the version
 #                             stamped (<NAME>_RELEASE, AGENT_CLI_RELEASE for
@@ -53,6 +55,11 @@
 #                             bucket. A cut that ends early cancels the run it
 #                             last dispatched, then takes away the tag it pushed. Run
 #                             again, it publishes the same again
+#   release.sh dry-run <vX.Y.Z>
+#                             what build checks before it builds, and the
+#                             formula it would write on stdout, the Linux
+#                             archives' sha256 left as @SHA256@: builds,
+#                             fetches and publishes nothing
 #   release.sh serves <file>  exit 0 if the binary is the all-in-one build: for
 #                             a tool with `serve`, its --help lists `<name>
 #                             serve`; else 1, saying why
@@ -98,6 +105,27 @@ PLATFORMS="linux-arm64 linux-x86_64 windows-x86_64"
 # licence, the workspace's, none when it names none.
 DESC=$(sed -n 's/^description = "\(.*\)"$/\1/p' "crates/$NAME/Cargo.toml")
 LICENSE=$(sed -n 's/^license = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+# A tool made for agents, as the formula marks it: its repository holds the
+# skill skills/<name>/SKILL.md, whose description, on one line, is when an
+# agent should reach for it, the skill its one home.
+SKILL=skills/$NAME/SKILL.md
+if [ -f "$SKILL" ]; then
+    # The frontmatter's description: on its line, quoted or not, or folded
+    # (`>` or `|`) over the indented lines after it, joined by spaces.
+    WHEN=$(awk '
+        NR == 1 && $0 == "---" { front = 1; next }
+        front && $0 == "---" { exit }
+        front && folded && /^[ \t]/ { sub(/^[ \t]+/, ""); text = text (text == "" ? "" : " ") $0; next }
+        front && folded { exit }
+        front && /^description:/ {
+            v = $0; sub(/^description:[ \t]*/, "", v)
+            if (v ~ /^[>|][-+]?$/) { folded = 1; next }
+            if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2)
+            text = v; exit
+        }
+        END { print text }
+    ' "$SKILL")
+fi
 # What every platform builds and check checks: the all-in-one build (`agent-cli
 # help release`), the binary crate with every feature, local, serve and remote
 # for a tool with `serve`; the default features alone are `local`, no server.
@@ -108,7 +136,7 @@ ALL_IN_ONE="-p $NAME --all-features"
 if grep -Eq '^with = \[.*"serve"' agent-cli.toml; then SERVE=yes; else SERVE=; fi
 
 usage() {
-    echo "usage: release.sh check | doctor | build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | serves <file> | signed <file>" >&2
+    echo "usage: release.sh check | doctor | build <vX.Y.Z> <outdir> | dry-run <vX.Y.Z> | cut <vX.Y.Z> | serves <file> | signed <file>" >&2
     exit 2
 }
 
@@ -120,6 +148,39 @@ check_tag() {
     *) usage ;;
     esac
     case "$1" in v*.*.*.*) usage ;; esac
+}
+
+# vet: fails, naming each rule broken, unless the desc, the one sentence
+# brew and scoop show (`agent-cli help release`), says what the tool does
+# rather than how it is built, and the skill, where there is one, says when
+# to reach for it.
+vet() {
+    broken='' said=''
+    rule() {
+        echo "release: crates/$NAME/Cargo.toml's description $1: $DESC" >&2
+        broken=yes said=yes
+    }
+    if [ -z "$DESC" ]; then
+        rule "is empty"
+    else
+        [ "${#DESC}" -le 80 ] || rule "is ${#DESC} characters, more than Homebrew's 80"
+        lower=$(echo "$DESC" | tr '[:upper:]' '[:lower:]')
+        case "$lower" in "$NAME"*) rule "starts with the tool's name, which brew shows beside it" ;; esac
+        case "$lower" in *binary* | *"parses a command"*) rule "says how the tool is built (\`binary\`, \`parses a command\`), not what it does" ;; esac
+        case "$DESC" in *.) rule "ends with a period" ;; esac
+    fi
+    if [ -f "$SKILL" ]; then
+        case "$WHEN" in
+        "Use when"*) ;;
+        *)
+            echo "release: $SKILL's description does not begin with \`Use when\`, saying when an agent should reach for $NAME: $WHEN" >&2
+            broken=yes
+            ;;
+        esac
+    fi
+    [ -z "$said" ] ||
+        echo "release: say in crates/$NAME/Cargo.toml's description what $NAME does for an agent, in English, at most 80 characters, not starting with its name, no period at its end" >&2
+    [ -z "$broken" ]
 }
 
 # The Rust target that builds for a platform. Linux links musl, so one binary
@@ -345,7 +406,21 @@ licensed() {
 # url_sha <platform> <dir>: the formula's url and sha256 lines for its
 # archive in <dir>.
 url_sha() {
-    printf '      url "%s"\n      sha256 "%s"\n' "$base/$(archive "$1")" "$(sha "$2/$(archive "$1")")"
+    if [ -n "${dry:-}" ]; then
+        hash=@SHA256@
+    else
+        hash=$(sha "$2/$(archive "$1")")
+    fi
+    printf '      url "%s"\n      sha256 "%s"\n' "$base/$(archive "$1")" "$hash"
+}
+
+# opening: the formula's class line, then, for a tool made for agents, the
+# lines that mark it, with when to reach for it, its skill's description.
+opening() {
+    echo "class $CLASS < Formula"
+    [ -f "$SKILL" ] || return 0
+    echo "  # audience: agent"
+    echo "  # agent-when: $WHEN"
 }
 
 # formula <dir>: the formula, Linux's archives read from <dir>. macOS's url
@@ -353,7 +428,7 @@ url_sha() {
 # installer cannot install, is a depends_on or a caveats added here.
 formula() {
     cat <<FORMULA
-class $CLASS < Formula
+$(opening)
   desc "$DESC"
   homepage "$REPO"
   version "$version"
@@ -406,6 +481,7 @@ MANIFEST
 # formula. Linux's archives come from <outdir>/dist, built here when this Mac
 # can, else from the tap's release (on the tap's runner, which has no zig).
 build() {
+    vet || exit 1
     version=$1
     base=https://github.com/$TAP/releases/download/$NAME-v$version
     universal "$version" "$2"
@@ -598,6 +674,15 @@ build)
     echo "release: built $NAME $version, universal, and its formula in $3"
     exit 0
     ;;
+dry-run)
+    [ $# -eq 2 ] || usage
+    check_tag "$2"
+    vet || exit 1
+    version=${2#v} dry=yes
+    base=https://github.com/$TAP/releases/download/$NAME-v$version
+    formula -
+    exit 0
+    ;;
 serves)
     [ $# -eq 2 ] || usage
     serves "$2" || exit 1
@@ -623,6 +708,7 @@ limit=${RELEASE_WAIT_LIMIT:-2400}
 pushed='' dispatched='' ended='' run='' before='' lost=''
 work=$(mktemp -d)
 trap end_cut EXIT
+vet || exit 1
 doctor
 
 # Built here as the tap's runner will, Linux and Windows with it: a tag goes
