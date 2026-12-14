@@ -1,6 +1,7 @@
-//! Friction reports (`GLOSSARY.md`): a tool has at most one open. `next
-//! --all` files one holding a tool's new frictions, or comments them on its
-//! open one, whatever files they read (ADR 0001, Grouping, Filing). A
+//! Friction reports (`GLOSSARY.md`): a tool has at most one open of each
+//! kind, of reads of its source and of missed tools (ADR 0008). `next --all`
+//! files one holding a tool's new frictions of a kind, or comments them on
+//! its open one, whatever files they read (ADR 0001, Grouping, Filing). A
 //! report is known by its title and its `friction-key:` lines, one per file
 //! it covers; which tools have reports is read from the issues alone.
 
@@ -9,7 +10,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::AgentText;
-use crate::record::Friction;
+use crate::record::{Friction, skill};
 
 /// The line of a report's body that names one friction key it covers,
 /// before the key.
@@ -45,27 +46,69 @@ pub fn titled(tool: &str, title: &str) -> bool {
     title.starts_with(&format!("{TITLE}{tool}"))
 }
 
-/// Whether an issue titled `title` with `body` is a report of `tool`: its
-/// title begins as one does, and its body names a key of `tool`. A report
-/// filed per key before (`friction report <tool>:<file>: …`) is one too.
-pub fn of_tool(tool: &str, title: &str, body: &str) -> bool {
+/// The kinds of friction, each with reports of its own: reads of a tool's
+/// source, and missed tools (ADR 0008).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Read,
+    Missed,
+}
+
+impl Kind {
+    /// The kind of `friction`.
+    pub fn of(friction: &Friction) -> Kind {
+        if friction.missed() {
+            Kind::Missed
+        } else {
+            Kind::Read
+        }
+    }
+}
+
+/// How a missed-tool report's title goes on after its tool's.
+const MISSED_TITLE: &str = ": missed";
+
+/// The kind of report of `tool` an issue titled `title` with `body` is:
+/// its title begins as one does, and its body names a key of `tool`; a
+/// missed-tool report's title goes on `: missed`. A report filed per key
+/// before (`friction report <tool>:<file>: …`) is one of reads. None when it
+/// is no report of `tool`.
+pub fn of_tool(tool: &str, title: &str, body: &str) -> Option<Kind> {
     let prefix = format!("{tool}:");
-    titled(tool, title) && keys_in(body).iter().any(|key| key.starts_with(&prefix))
+    if !(titled(tool, title) && keys_in(body).iter().any(|key| key.starts_with(&prefix))) {
+        return None;
+    }
+    if title.starts_with(&format!("{TITLE}{tool}{MISSED_TITLE}")) {
+        Some(Kind::Missed)
+    } else {
+        Some(Kind::Read)
+    }
 }
 
-/// A report's title: its tool, and how many files agents read.
-pub fn title(tool: &str, files: usize) -> String {
-    format!(
-        "{TITLE}{tool}: agents read {files} {} for what the help should say",
-        plural(files, "file", "files")
-    )
+/// A report's title: its tool, and how many files agents read, or, of
+/// missed tools, in how many sessions it was missed.
+pub fn title(tool: &str, frictions: &[&Friction]) -> String {
+    let (files, sessions) = (files(frictions).len(), sessions(frictions));
+    match frictions.first().map(|friction| Kind::of(friction)) {
+        Some(Kind::Missed) => format!(
+            "{TITLE}{tool}{MISSED_TITLE} in {sessions} {}: its when-to-use sentence did not get it chosen",
+            plural(sessions, "session", "sessions")
+        ),
+        _ => format!(
+            "{TITLE}{tool}: agents read {files} {} for what the help should say",
+            plural(files, "file", "files")
+        ),
+    }
 }
 
-/// A report a tool's checkout holds: its number, whether it is open.
+/// A report a tool's checkout holds: its number, whether it is open, and
+/// its kind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub number: u64,
     pub open: bool,
+    pub kind: Kind,
 }
 
 /// What `next --all` does with a tool's new frictions.
@@ -77,14 +120,16 @@ pub enum Act {
     Comment { issue: u64 },
 }
 
-/// What to do with a tool's new frictions, given its reports: a comment on
-/// its open report (the newest, if several are, as reports filed per key
-/// before may be), else a new report naming the last closed one.
-pub fn act(reports: &[Report]) -> Act {
-    // Open before closed, then the newest: any report is past none.
+/// What to do with a tool's new frictions of `kind`, given its reports: a
+/// comment on its open report of that kind (the newest, if several are, as
+/// reports filed per key before may be), else a new report naming the last
+/// closed one.
+pub fn act(reports: &[Report], kind: Kind) -> Act {
+    // Open before closed, then the newest: any report is past none. A loop,
+    // not `filter` and `max`, which Flux does not check.
     let mut best: Option<(bool, u64)> = None;
     for report in reports {
-        if best < Some((report.open, report.number)) {
+        if report.kind == kind && best < Some((report.open, report.number)) {
             best = Some((report.open, report.number));
         }
     }
@@ -108,34 +153,66 @@ pub fn files<'a>(frictions: &[&'a Friction]) -> Vec<&'a str> {
     files
 }
 
-/// The body of a new report of `tool`, holding all its new `frictions`:
-/// what agents read, what to do, the evidence by session, and one
-/// `friction-key:` line per file; `before`, the closed report it follows.
+/// The body of a new report of `tool`, holding all its new `frictions` of
+/// one kind: what agents read (or in how many sessions they missed it), what
+/// to do, the evidence by session, and one `friction-key:` line per file;
+/// `before`, the closed report it follows.
 pub fn body(tool: &str, frictions: &[&Friction], before: Option<u64>) -> String {
     let files = files(frictions);
-    let mut body = format!(
-        "Agents read {} {} of `{tool}`'s repository to learn what its help should have said: {}.\n",
-        files.len(),
-        plural(files.len(), "file", "files"),
-        counted(frictions)
-    );
+    let (opening, fell_short, to_do) = if frictions.iter().any(|friction| friction.missed()) {
+        let sessions = sessions(frictions);
+        let skill = skill(tool);
+        (
+            format!(
+                "Agents should have chosen `{tool}` and did not, in {sessions} {}: its when-to-use sentence did not get it chosen.",
+                plural(sessions, "session", "sessions")
+            ),
+            "the sentence it changed",
+            format!(
+                "Change the `description` of `{skill}`, the one home of `{tool}`'s when-to-use sentence: each release copies it into the formula as `# agent-when: …`, and agents pick a tool from the list by that sentence alone (ADR 0008). From the evidence below, see what each session was doing when it should have picked `{tool}`, and make the sentence say it in the words people ask with. Then close this issue. While it is open, `{tool}`'s new missed sessions are added to it as comments. A session that was right not to choose `{tool}` is frictionfit's to fix, not the tool's"
+            ),
+        )
+    } else {
+        (
+            format!(
+                "Agents read {} {} of `{tool}`'s repository to learn what its help should have said: {}.",
+                files.len(),
+                plural(files.len(), "file", "files"),
+                counted(frictions)
+            ),
+            "the help it added",
+            format!(
+                "From the evidence below, find what the agents were looking for, and put it into `{tool}`'s help (`{tool} --help`, `{tool} help <topic>`): you decide which topic. One session reading several files is most often hunting one fact: its calls, in order, and what it wrote say which. Then close this issue. While it is open, `{tool}`'s new frictions are added to it as comments. Reading the source stays allowed; the help should make it unneeded. A friction that no help could spare (the agent was working on the tool, or following its issue) is frictionfit's to fix, not the tool's"
+            ),
+        )
+    };
+    let mut body = format!("{opening}\n");
     if let Some(before) = before {
         body.push_str(&format!(
-            "\nReported before as {tool}#{before}; the help it added was not enough.\n"
+            "\nReported before as {tool}#{before}; {fell_short} was not enough.\n"
         ));
     }
     body.push_str(&format!(
-        "\n## What to do\n\nFrom the evidence below, find what the agents were looking for, and put it into `{tool}`'s help (`{tool} --help`, `{tool} help <topic>`): you decide which topic. One session reading several files is most often hunting one fact: its calls, in order, and what it wrote say which. Then close this issue. While it is open, `{tool}`'s new frictions are added to it as comments. Reading the source stays allowed; the help should make it unneeded. A friction that no help could spare (the agent was working on the tool, or following its issue) is frictionfit's to fix, not the tool's: `frictionfit help report` says how to check one.\n\n## Evidence\n"
+        "\n## What to do\n\n{to_do}: `frictionfit help report` says how to check one.\n\n## Evidence\n"
     ));
     body.push_str(&evidence(frictions));
     body.push_str(&key_lines(tool, &files));
     body
 }
 
-/// A comment adding `tool`'s new `frictions` to its open report, with a
-/// `friction-key:` line per file they read.
+/// A comment adding `tool`'s new `frictions` of one kind to its open
+/// report, with a `friction-key:` line per file they read.
 pub fn comment(tool: &str, frictions: &[&Friction]) -> String {
     let files = files(frictions);
+    if frictions.iter().any(|friction| friction.missed()) {
+        let sessions = sessions(frictions);
+        return format!(
+            "More sessions that missed `{tool}`: {sessions} {}.\n{}{}",
+            plural(sessions, "session", "sessions"),
+            evidence(frictions),
+            key_lines(tool, &files)
+        );
+    }
     format!(
         "More frictions of `{tool}`: {}, reading {} {}.\n{}{}",
         counted(frictions),
@@ -157,14 +234,20 @@ fn key_lines(tool: &str, files: &[&str]) -> String {
 
 /// How many frictions, in how many sessions.
 fn counted(frictions: &[&Friction]) -> String {
-    let sessions: BTreeSet<&str> = frictions.iter().map(|f| f.session.as_str()).collect();
+    let sessions = sessions(frictions);
     format!(
         "{} {} in {} {}",
         frictions.len(),
         plural(frictions.len(), "friction", "frictions"),
-        sessions.len(),
-        plural(sessions.len(), "session", "sessions")
+        sessions,
+        plural(sessions, "session", "sessions")
     )
+}
+
+/// How many sessions `frictions` were found in.
+fn sessions(frictions: &[&Friction]) -> usize {
+    let sessions: BTreeSet<&str> = frictions.iter().map(|f| f.session.as_str()).collect();
+    sessions.len()
 }
 
 fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
@@ -202,10 +285,22 @@ fn evidence(frictions: &[&Friction]) -> String {
     shown_all
 }
 
-/// One session's evidence, its frictions in order.
+/// One session's evidence, its frictions in order: the files it read, or,
+/// of a missed tool, which signal showed it (never what the person said).
 fn session_evidence(session: &str, frictions: &[&Friction]) -> String {
     let at = frictions.first().map_or("", |f| f.at.as_str());
     let files: Vec<String> = files(frictions).into_iter().map(shown).collect();
+    let what = match frictions.first() {
+        Some(missed) if missed.missed() && missed.evidence.named => format!(
+            "The person named `{}`, and the agent then ran it for the first time in the session.",
+            missed.tool
+        ),
+        Some(missed) if missed.missed() => format!(
+            "A detour: for the same request the agent first ran another tool's help, then `{}`, for the first time in the session.",
+            missed.tool
+        ),
+        _ => format!("Files read: {}", files.join(", ")),
+    };
     let mut helps: Vec<&str> = Vec::new();
     let mut texts: Vec<&str> = Vec::new();
     let mut calls = String::new();
@@ -226,8 +321,7 @@ fn session_evidence(session: &str, frictions: &[&Friction]) -> String {
         }
     }
     let mut shown = format!(
-        "\n### Session {session}, from {at}\n\nFiles read: {}\n\nTool calls, in order:\n\n```text\n{calls}```\n\nHelp run before: ",
-        files.join(", ")
+        "\n### Session {session}, from {at}\n\n{what}\n\nTool calls, in order:\n\n```text\n{calls}```\n\nHelp run before: "
     );
     if helps.is_empty() {
         shown.push_str("none");

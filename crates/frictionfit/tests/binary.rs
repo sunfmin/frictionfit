@@ -1974,17 +1974,26 @@ fn agy_transcript_records_frictions_incrementally_and_respects_since() {
         first["tools"],
         json!([{
             "tool": "slimfit",
-            "frictions": 2,
+            "frictions": 3,
             "sessions": 1,
             "keys": [
                 { "key": "slimfit:.", "frictions": 1, "sessions": 1 },
+                // The person named slimfit, and the agent then ran its help.
+                { "key": "slimfit:skills/slimfit/SKILL.md#description", "frictions": 1, "sessions": 1 },
                 { "key": "slimfit:src/keep.rs", "frictions": 1, "sessions": 1 },
             ],
             "reports": { "filed": 0, "open": 0 },
         }]),
         "{first}"
     );
-    let frictions = world.frictions();
+    let (missed, frictions): (Vec<Value>, Vec<Value>) = (world.frictions().into_iter())
+        .partition(|row| row["file"] == "skills/slimfit/SKILL.md#description");
+    assert_eq!(
+        missed[0]["evidence"],
+        json!({ "calls": ["slimfit keep --help"], "helps": [], "named": true,
+                "text": "Checking slimfit help first." }),
+        "{missed:?}"
+    );
     assert_eq!(frictions.len(), 2, "{frictions:?}");
     for row in &frictions {
         assert_eq!(row["session"], "conv-agy-1", "{row}");
@@ -2030,7 +2039,7 @@ fn agy_transcript_records_frictions_incrementally_and_respects_since() {
         json!({ "records": 1, "lines": 1 }),
         "{third}"
     );
-    assert_eq!(third["tools"][0]["frictions"], 3, "{third}");
+    assert_eq!(third["tools"][0]["frictions"], 4, "{third}");
     let extra_row = world
         .frictions()
         .into_iter()
@@ -2054,7 +2063,7 @@ fn agy_transcript_records_frictions_incrementally_and_respects_since() {
     );
     world.write_agy("conv-agy-old", &old_line, &[], None);
     // Plain doctor skips pre-init timestamps.
-    assert_eq!(world.doctor(&[])["tools"][0]["frictions"], 3);
+    assert_eq!(world.doctor(&[])["tools"][0]["frictions"], 4);
     let since = world.doctor(&["--since", &date(-6)]);
     let tools: Vec<&str> = since["tools"]
         .as_array()
@@ -2063,7 +2072,7 @@ fn agy_transcript_records_frictions_incrementally_and_respects_since() {
         .map(|tool| tool["tool"].as_str().unwrap())
         .collect();
     assert_eq!(tools, ["agent-xcode", "slimfit"], "{since}");
-    assert_eq!(since["tools"][1]["frictions"], 4, "{since}");
+    assert_eq!(since["tools"][1]["frictions"], 5, "{since}");
 }
 
 #[test]
@@ -2358,4 +2367,138 @@ fn a_session_registering_a_checkout_excludes_its_earlier_root_inventory_even_acr
     // Control center remains configurable: setting it to `control` excludes both sessions.
     world.control_center(control.to_str().unwrap());
     assert_eq!(counted_keys(&world), Vec::<String>::new());
+}
+
+/// The key of mattpocock-cli's missed-tool frictions.
+const MISSED_KEY: &str = "mattpocock-cli:skills/mattpocock-cli/SKILL.md#description";
+
+/// A world begun now, mattpocock-cli a tool beside slimfit and agent-xcode,
+/// holding each fixture of `names` run tomorrow in `outside/desk`.
+fn missing(test: &str, names: &[&str]) -> World {
+    let world = bare(test);
+    let checkout = world.repo(
+        "checkouts/mattpocock-cli",
+        "https://github.com/sunfmin/mattpocock-cli",
+    );
+    world.checkouts(&[("mattpocock-cli", &checkout)]);
+    std::fs::create_dir_all(world.outside().join("desk")).unwrap();
+    for name in names {
+        world.record(name, &date(1));
+    }
+    world
+}
+
+#[test]
+fn a_tool_the_person_names_and_the_agent_then_runs_first_is_missed_but_not_in_the_control_center() {
+    let world = missing("missed-named", &["missed-named.jsonl"]);
+    assert_eq!(counted_keys(&world), [MISSED_KEY]);
+    let frictions = world.frictions();
+    let [missed] = &frictions[..] else {
+        panic!("not one friction: {frictions:?}");
+    };
+    assert_eq!(missed["tool"], "mattpocock-cli", "{missed}");
+    assert_eq!(
+        missed["evidence"],
+        json!({
+            "calls": ["mattpocock-cli help upstream"],
+            "helps": [],
+            "text": "Following mattpocock-cli's review steps for this repository.",
+            "named": true,
+        })
+    );
+    let (export, _) = world.run(&["db", "export"]);
+    assert!(!export.to_string().contains("USER-SAID-THIS"), "{export}");
+    // The same session in the control center misses nothing.
+    world.control_center(&world.outside_str());
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+}
+
+#[test]
+fn another_tool_s_help_then_a_tool_run_first_for_one_request_is_a_detour_missing_it() {
+    let world = missing("missed-detour", &["missed-detour.jsonl"]);
+    assert_eq!(counted_keys(&world), [MISSED_KEY]);
+    let frictions = world.frictions();
+    assert_eq!(
+        frictions[0]["evidence"]["calls"],
+        json!(["slimfit --help", "mattpocock-cli help upstream"]),
+        "{frictions:?}"
+    );
+    assert_eq!(frictions[0]["evidence"]["helps"], json!(["slimfit --help"]));
+    // A tool the session ran before is no missed tool, nor one after a
+    // tool's command rather than its help.
+    runs(
+        &world,
+        "s-ran",
+        &[
+            "mattpocock-cli check",
+            "slimfit --help",
+            "mattpocock-cli help tdd",
+        ],
+    );
+    runs(
+        &world,
+        "s-used",
+        &["slimfit check", "agent-xcode help render"],
+    );
+    assert_eq!(counted_keys(&world), [MISSED_KEY]);
+}
+
+#[test]
+fn next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_description() {
+    let world = missing(
+        "missed-next",
+        &["missed-named.jsonl", "missed-detour.jsonl"],
+    );
+    let answer = next(&world, &[]);
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    let filed = &answer["filed"];
+    assert_eq!(
+        (&filed[0]["tool"], &filed[0]["keys"], &filed[0]["frictions"]),
+        (&json!("mattpocock-cli"), &json!([MISSED_KEY]), &json!(2)),
+        "{answer}"
+    );
+    assert_eq!(filed.as_array().unwrap().len(), 1, "{answer}");
+    let issues = world.issues("mattpocock-cli");
+    let [report] = &issues[..] else {
+        panic!("not one report: {issues:?}");
+    };
+    assert_eq!(
+        report["title"],
+        "friction report mattpocock-cli: missed in 2 sessions: its when-to-use sentence did not get it chosen"
+    );
+    let body = report["body"].as_str().unwrap();
+    for said in [
+        "Change the `description` of `skills/mattpocock-cli/SKILL.md`",
+        "The person named `mattpocock-cli`",
+        "A detour: ",
+        "slimfit --help\nmattpocock-cli help upstream\n",
+    ] {
+        assert!(body.contains(said), "{said}: {body}");
+    }
+    assert_eq!(key_lines(body), [format!("friction-key: {MISSED_KEY}")]);
+    assert!(!body.contains("USER-SAID-THIS"), "{body}");
+    assert!(!body.contains("重构"), "{body}");
+    // A later session that misses it is a comment on the open report.
+    let at = format!("{}T11:00:00.000Z", date(1));
+    let desk = world.outside().join("desk");
+    let lines = [
+        json!({ "type": "user", "cwd": desk, "sessionId": "s-later", "timestamp": at,
+                "origin": { "kind": "human" },
+                "message": { "role": "user", "content": "USER-SAID-LATER try mattpocock-cli" } }),
+        json!({ "type": "assistant", "cwd": desk, "sessionId": "s-later", "timestamp": at,
+                "message": { "role": "assistant", "content": [
+                    { "type": "tool_use", "id": "t1", "name": "Bash", "input": {
+                        "command": "mattpocock-cli --help" } } ] } }),
+    ];
+    let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    world.write_record("s-later.jsonl", &text);
+    let answer = next(&world, &[]);
+    assert_eq!(
+        (&answer["filed"], &answer["commented"][0]["keys"]),
+        (&json!([]), &json!([MISSED_KEY])),
+        "{answer}"
+    );
+    let comments = world.issues("mattpocock-cli")[0]["comments"].to_string();
+    assert!(comments.contains("Session s-later"), "{comments}");
+    assert!(!comments.contains("USER-SAID-LATER"), "{comments}");
 }

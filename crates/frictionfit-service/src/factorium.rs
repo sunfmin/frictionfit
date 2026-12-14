@@ -281,12 +281,13 @@ pub fn reports(tool: &str) -> Result<Vec<Report>, String> {
         }
         let shown = run(&["issue", "show", tool, &number.to_string()], None)?;
         let body = shown.get("body").and_then(Value::as_str).unwrap_or("");
-        if !of_tool(tool, title, body) {
+        let Some(kind) = of_tool(tool, title, body) else {
             continue;
-        }
+        };
         reports.push(Report {
             number,
             open: shown.get("status").and_then(Value::as_str) != Some("closed"),
+            kind,
         });
     }
     Ok(reports)

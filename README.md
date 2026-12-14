@@ -1,6 +1,8 @@
 # frictionfit
 
-`frictionfit` finds where AI agents read a tool's source to learn what the tool's help should have said. It reads this host's Claude Code (`~/.claude/projects`) and `agy` (`~/.gemini/antigravity-cli/brain`) session records after the fact, never refuses anything, and answers each tool's frictions by key (`<tool>:<file>`), so the tool's help can grow to hold what was missing. A tool is a checkout of this host's factorium; the words are [GLOSSARY.md](GLOSSARY.md)'s, the design [docs/adr/](docs/adr/).
+`frictionfit` finds where AI agents read a tool's source to learn what the tool's help should have said. It reads this host's Claude Code (`~/.claude/projects`) and `agy` (`~/.gemini/antigravity-cli/brain`) session records after the fact, never refuses anything, and answers each tool's frictions by key (`<tool>:<file>`), so the tool's help can grow to hold what was missing.
+
+It also finds missed tools, sessions that should have chosen a tool and did not, so the tool's when-to-use sentence (its skill's `description`) can say what people ask. A tool is a checkout of this host's factorium; the words are [GLOSSARY.md](GLOSSARY.md)'s, the design [docs/adr/](docs/adr/).
 
 ## Install
 

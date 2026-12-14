@@ -8,7 +8,7 @@ use agent_cli_runtime::db::Store;
 
 use frictionfit_core::kept::Reported;
 use frictionfit_core::record::Friction;
-use frictionfit_core::report::{self, Act, Report};
+use frictionfit_core::report::{self, Act, Kind, Report};
 use frictionfit_core::{Answer, BINARY, Commented, Filed, Finding, Read, STEPS};
 
 use crate::counts::{Kept, Which, by_tool, counted};
@@ -87,21 +87,35 @@ impl Plan<'_> {
                     continue;
                 }
             };
-            self.tool(tool, news, &reports)?;
+            for kind in [Kind::Read, Kind::Missed] {
+                let news: Vec<&Kept> = (news.iter())
+                    .filter(|new| Kind::of(&new.friction) == kind)
+                    .collect();
+                if !news.is_empty() {
+                    self.tool(tool, kind, &news, &reports)?;
+                }
+            }
         }
         Ok(())
     }
 
-    /// Files or comments one tool's new frictions, `news`, whatever files
-    /// they read, and keeps them as reported in the issue that holds them.
-    fn tool(&mut self, tool: &str, news: &[Kept], reports: &[Report]) -> Result<(), Refusal> {
+    /// Files or comments one tool's new frictions of `kind`, `news`,
+    /// whatever files they read, and keeps them as reported in the issue
+    /// that holds them.
+    fn tool(
+        &mut self,
+        tool: &str,
+        kind: Kind,
+        news: &[&Kept],
+        reports: &[Report],
+    ) -> Result<(), Refusal> {
         let frictions: Vec<&Friction> = news.iter().map(|new| &new.friction).collect();
         let files = report::files(&frictions);
         let keys: Vec<String> = files.iter().map(|file| report::key(tool, file)).collect();
         let count = frictions.len() as u64;
         let dry = self.dry_run;
         // The issue that now holds them: none in a dry run.
-        let held = match report::act(reports) {
+        let held = match report::act(reports, kind) {
             Act::Comment { issue } => {
                 let done = dry
                     || factorium::comment(tool, issue, &report::comment(tool, &frictions))
@@ -123,7 +137,7 @@ impl Plan<'_> {
                     None
                 } else {
                     let body = report::body(tool, &frictions, before);
-                    match factorium::file(tool, &report::title(tool, files.len()), &body) {
+                    match factorium::file(tool, &report::title(tool, &frictions), &body) {
                         Ok(number) => Some(number),
                         Err(why) => {
                             self.findings.push(factorium::finding(why));
