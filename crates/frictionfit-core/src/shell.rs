@@ -56,8 +56,9 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
         };
         let name = basename(first);
         if name == "for" {
-            if let [variable, _, values @ ..] = args {
-                loops.push((variable.clone(), values.to_vec()));
+            if let Some(variable) = args.first() {
+                // Past the variable and `in`.
+                loops.push((variable.clone(), args.iter().skip(2).cloned().collect()));
             }
             continue;
         }
