@@ -2,7 +2,7 @@
 //! `next --all` files. A scan keeps every read of a tool's source; whether
 //! the session was hunting for help is decided here, each time, by what
 //! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010,
-//! ADR 0012).
+//! ADR 0012, ADR 0013).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -14,13 +14,13 @@ use agent_cli_runtime::db::Store;
 use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
-use frictionfit_core::record::Friction;
+use frictionfit_core::record::{Friction, shown_paths};
 use frictionfit_core::survey::{beside, factorium_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
-use crate::failed;
 use crate::keep::friction;
 use crate::places::{ignored, is_dir, tracked};
+use crate::{failed, home};
 
 /// A friction, and the record line it is kept by.
 pub(crate) struct Kept {
@@ -84,6 +84,8 @@ pub(crate) fn counted(
             Err(held) => findings.push(held),
         }
     }
+    let home = home().unwrap_or_default();
+    let home = home.to_string_lossy();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|kept| {
         let Kept {
@@ -107,6 +109,15 @@ pub(crate) fn counted(
             names.iter().any(|name| !host.clones.contains_key(name))
         };
         if *front && friction.evidence.calls.iter().any(studied) {
+            return false;
+        }
+        // A look at work that had not landed, of which no help speaks (ADR
+        // 0013).
+        let unlanded = |shown: &String| {
+            let paths = shown_paths(shown, &home);
+            (paths.iter()).any(|path| host.unlanded(path, tool, file, &friction.at))
+        };
+        if friction.evidence.calls.iter().any(unlanded) {
             return false;
         }
         // The watch repairs every checkout, and uses only factorium.
