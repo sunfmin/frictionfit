@@ -11,8 +11,7 @@ use frictionfit_core::survey::{Commands, factorium_commands, runs, steps};
 pub(crate) fn factorium_run(clone: &Path) -> Vec<String> {
     let Commands { mut gate, cut } = commands(clone);
     gate.extend(cut);
-    let scripts = scripts(clone, &gate).into_iter();
-    scripts.map(|(script, _)| script).collect()
+    scripts(clone, &gate, |_| {})
 }
 
 /// The steps of the gate of the checkout at `clone`, each a program and its
@@ -20,12 +19,9 @@ pub(crate) fn factorium_run(clone: &Path) -> Vec<String> {
 /// script of the checkout they run, as `factorium_run` follows them.
 pub(crate) fn gate_steps(clone: &Path) -> Vec<(String, String)> {
     let Commands { gate, .. } = commands(clone);
-    let scripts = scripts(clone, &gate).into_iter();
-    let texts = scripts.filter_map(|(_, text)| text);
-    gate.into_iter()
-        .chain(texts)
-        .flat_map(|text| steps(&text))
-        .collect()
+    let mut found: Vec<_> = gate.iter().flat_map(|command| steps(command)).collect();
+    scripts(clone, &gate, |text| found.extend(steps(text)));
+    found
 }
 
 /// The commands the factorium.toml at `clone` holds.
@@ -34,21 +30,20 @@ fn commands(clone: &Path) -> Commands {
     text.as_deref().map(factorium_commands).unwrap_or_default()
 }
 
-/// The scripts `commands` run in `clone`, each with its text (none for one
-/// that does not read), and each file of the checkout one of them runs.
-fn scripts(clone: &Path, commands: &[String]) -> Vec<(String, Option<String>)> {
-    let read = |script: String| {
-        let text = std::fs::read_to_string(clone.join(&script)).ok();
-        (script, text)
-    };
-    let named = commands.iter().flat_map(|command| runs(command));
-    let mut scripts: Vec<_> = named.map(read).collect();
+/// The scripts `commands` run in `clone`, and each file of the checkout one
+/// of them runs, and so on; `visit` is given the text of each that reads.
+fn scripts(clone: &Path, commands: &[String], mut visit: impl FnMut(&str)) -> Vec<String> {
+    let mut scripts: Vec<String> = commands.iter().flat_map(|command| runs(command)).collect();
     let mut next = 0;
-    while let Some((_, text)) = scripts.get(next) {
+    while let Some(script) = scripts.get(next) {
         next += 1;
-        for run in text.as_deref().map(runs).unwrap_or_default() {
-            if clone.join(&run).is_file() && !scripts.iter().any(|(script, _)| *script == run) {
-                scripts.push(read(run));
+        let Ok(text) = std::fs::read_to_string(clone.join(script)) else {
+            continue;
+        };
+        visit(&text);
+        for run in runs(&text) {
+            if clone.join(&run).is_file() && !scripts.contains(&run) {
+                scripts.push(run);
             }
         }
     }
