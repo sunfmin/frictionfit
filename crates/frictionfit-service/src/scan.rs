@@ -12,7 +12,7 @@ use agent_cli_runtime::db::Store;
 use rusqlite::{OpenFlags, OptionalExtension};
 
 // Apart from the imports above, so its place does not hang on the name.
-use frictionfit_core::kept::{Found, Ran, Surveyed, Working};
+use frictionfit_core::kept::{Found, Ran, Surveyed, Used, Working};
 use frictionfit_core::record::{
     Checkout, Session, agy_entry, entry, not_installed, workspace_uris,
 };
@@ -125,11 +125,11 @@ struct Scan<'a> {
 /// Scans one session record: its lines past those already read (every
 /// line, with `rescan`) give frictions, each found from the start on; the
 /// lines before them only tell the session's help commands and text, where
-/// it ran and what it read, which a later read's survey pairs with (ADR
-/// 0006); a record read by an older release is read again, once, for where
-/// it ran. Every missed tool the whole record shows is known then, so one
+/// it ran, the tools it ran and what it read, which a later read's survey
+/// pairs with (ADR 0006); a record read by an older release is read again,
+/// once, for where it ran and the tools it ran. Every missed tool the whole record shows is known then, so one
 /// kept that it no longer shows is dropped, one it shows otherwise
-/// rewritten (ADR 0009). What it keeps, and how far it read, is one transaction a
+/// rewritten (ADR 0010). What it keeps, and how far it read, is one transaction a
 /// record; how far it read appends no change.
 fn scan_record(
     store: &mut Store,
@@ -188,7 +188,7 @@ fn scan_record(
     let absent = said.filter(|line| line.contains("command not found"));
     let mut session = Session::new(absent.flat_map(not_installed).collect());
     let mut missed = BTreeMap::new();
-    let mut ran = BTreeSet::new();
+    let (mut ran, mut used) = (BTreeSet::new(), BTreeSet::new());
     for (index, line) in whole.split(|byte| *byte == b'\n').enumerate() {
         let index = index as i64;
         if index >= from && !line.is_empty() {
@@ -219,6 +219,9 @@ fn scan_record(
         let taken = session.take(index, &entry, &places.of(&entry.paths()), scan.checkouts);
         for friction in taken.frictions.iter().filter(|one| one.missed()) {
             missed.insert((index, friction.tool.clone()), friction.clone());
+        }
+        for tool in &taken.used {
+            used.insert((entry.session.clone(), tool.clone()));
         }
         if index < from {
             continue;
@@ -257,6 +260,9 @@ fn scan_record(
     for (session, cwd) in ran {
         let dir = places.real(&cwd);
         keeping.ran(&Ran { session, dir })?;
+    }
+    for (session, tool) in used {
+        keeping.used(&Used { session, tool })?;
     }
     keeping
         .transaction

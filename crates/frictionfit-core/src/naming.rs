@@ -1,5 +1,5 @@
 //! Whether a text names a tool: a person's message, or a worker's issue
-//! (ADR 0009).
+//! (ADR 0010).
 
 /// How the messages factorium types into a worker's terminal begin, beside
 /// `factorium (<what>): `: one telling of its landing, and the prompt it

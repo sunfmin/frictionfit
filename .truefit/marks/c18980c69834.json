@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**The other program only run, not asked for its help**: `git status` beside a look at a tool named git-something studies nothing.",
+  "source": "docs/adr/0009-a-glance-at-a-namesake-is-no-friction.md:13"
+}

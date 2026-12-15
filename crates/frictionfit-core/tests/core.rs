@@ -142,6 +142,25 @@ fn a_cd_moves_where_later_paths_are_read_and_patterns_are_not_paths() {
 }
 
 #[test]
+fn a_cd_back_returns_where_the_last_cd_left() {
+    let local = |line| reads(line, "/w", "/h").local;
+    let line = "cd ~/Developments/agent-cli && git fetch -q origin 2>&1 | tail -2; git diff --stat 882f7a6 ee30b3a; \
+        cd - >/dev/null; cat agent-cli.toml; grep -n 'agent-cli' verify.sh gate.sh | head -20";
+    let own = ["/w/agent-cli.toml", "/w/verify.sh", "/w/gate.sh"];
+    assert_eq!(local(line), own);
+    let line =
+        "cd ~/Developments/agent-cli 2>/dev/null && git fetch -q origin; cd -; cat agent-cli.toml";
+    assert_eq!(local(line), ["/w/agent-cli.toml"]);
+    // Back from the last of two, and back again.
+    let line = "cd ~/a; cd ~/b; cd -; cat x; cd -; cat y";
+    assert_eq!(local(line), ["/h/a/x", "/h/b/y"]);
+    // Back from a directory only the shell knows.
+    assert_eq!(local("cd ~/a; cd $D; cd -; cat x"), ["/h/a/x"]);
+    // With no cd before it in the call, where it goes is not known.
+    assert_eq!(local("cd -; cat x"), ["/w/x"]);
+}
+
+#[test]
 fn a_command_substitution_is_read_and_a_here_document_is_not() {
     let line = "d=$(find ~/r -name '*.swift'); cat > /tmp/b.md <<'EOF'\ncat src/secret.rs\nEOF\nls";
     assert_eq!(reads(line, "/w", "/h").local, ["/h/r", "/w"]);
@@ -465,7 +484,7 @@ fn a_missed_tool_s_evidence_says_named_only_when_the_person_named_it() {
 
 #[test]
 fn a_kept_thing_s_id_is_its_table_s_key() {
-    use frictionfit_core::kept::{Ran, Reported, Surveyed, Working};
+    use frictionfit_core::kept::{Ran, Reported, Surveyed, Used, Working};
     let working = Working {
         session: String::from("s1"),
         tool: String::from("slimfit"),
@@ -476,6 +495,11 @@ fn a_kept_thing_s_id_is_its_table_s_key() {
         dir: String::from("/w"),
     };
     assert_eq!(ran.id(), "s1:/w");
+    let used = Used {
+        session: String::from("s1"),
+        tool: String::from("slimfit"),
+    };
+    assert_eq!(used.id(), "s1:slimfit");
     let reported = Reported {
         record: String::from("s1.jsonl"),
         line: 3,
@@ -490,6 +514,22 @@ fn a_kept_thing_s_id_is_its_table_s_key() {
         checkout: String::from("opcore"),
     };
     assert_eq!(surveyed.id(), "s1.jsonl:3:opcore");
+}
+
+#[test]
+fn an_issue_names_a_tool_s_file_by_the_whole_components_its_path_ends_in() {
+    let body = "agent-cli#236 changes the common rule every generator follows (agent-cli's \
+        `common/alignment.md`, which tide-cli copies at `.agent-cli-rev`)";
+    let names = |body: &str, file| {
+        let (title, body) = (String::from("The header"), body.to_owned());
+        Issue { title, body }.names("agent-cli", file)
+    };
+    let file = "crates/agent-cli-rules/src/help/common/alignment.md";
+    assert!(names(body, file));
+    // Part of a component, a name alone, and another tool's path.
+    assert!(!names(body, "src/uncommon/alignment.md"));
+    assert!(!names("agent-cli's `alignment.md`", file));
+    assert!(!names("tide-cli's `common/alignment.md`", file));
 }
 
 #[test]

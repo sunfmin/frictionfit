@@ -622,7 +622,7 @@ fn protocol(run: &Run) -> bool {
 
 /// What one entry gives: its frictions, missed tools (ADR 0008) among them; the tools whose own repository it
 /// ran in or that it filed an issue on, whose source the session reads,
-/// before and after, as their own; the checkouts its
+/// before and after, as their own; the tools its calls ran; the checkouts its
 /// calls read, tools or not, those it works on among them: reading several,
 /// it is a survey; and the session's reads of its own tools a survey pairs
 /// with the same file of another tool's (ADR 0006), by the record line each
@@ -631,6 +631,7 @@ fn protocol(run: &Run) -> bool {
 pub struct Taken {
     pub frictions: Vec<Friction>,
     pub working: Vec<String>,
+    pub used: Vec<String>,
     pub read: Vec<String>,
     pub own: Vec<(i64, Friction)>,
 }
@@ -792,6 +793,7 @@ impl Session {
             }
         }
         for run in &tools {
+            push_unique(&mut taken.used, &run.name);
             if self.ran.insert(run.name.clone())
                 && !self.working.contains(&run.name)
                 && !self.absent(call, &run.name)
@@ -843,7 +845,7 @@ impl Session {
 
     /// The detour that ends in `run`, by `call`: the tool whose help alone
     /// was read before it, and those calls. None when something sent the
-    /// session to either tool (ADR 0009): the call runs the other too, the
+    /// session to either tool (ADR 0010): the call runs the other too, the
     /// person spoke of the other, `run` is a worker's protocol, or the
     /// session's instructions name the command run.
     fn detour(&self, run: &Run, call: &Call) -> Option<(&str, &[String])> {

@@ -9,7 +9,7 @@ So a **missed tool** is a second kind of friction, found in the same session rec
 - **the person named it**: their message in the session's current request (Claude Code marks one `origin.kind: human`; agy's `USER_INPUT`) holds the tool's name, which the session had not run, and the agent then runs it; or
 - **a detour**: every tool run in the request before it was another one tool's help.
 
-ADR 0009 says which of these the session was sent to, so are none.
+ADR 0010 says which of these the session was sent to, so are none.
 
 A detour asks for help only, not the other tool's commands: a command that ran may be a step of a task that needs both tools, and a scan cannot tell it from a wrong pick. One request runs from a person's message to their next; a session with none (a worker's, a headless one) is one request.
 
