@@ -482,7 +482,8 @@ fn a_missed_tool_s_report_names_its_skill_s_description_and_never_what_the_perso
 
 #[test]
 fn a_person_s_words_are_their_own_lowercase_and_leave_out_what_they_pasted() {
-    use frictionfit_core::record::words;
+    use frictionfit_core::naming::said;
+    let words = |text| said(text).expect("a person's");
     assert_eq!(
         words("用Mattpocock-cli帮我 review, slimfit's keep"),
         ["mattpocock-cli", "review", "slimfit", "s", "keep"]
@@ -1092,11 +1093,18 @@ fn git_show_of_a_revision_s_file_reads_it_where_git_runs() {
 }
 
 #[test]
-fn the_programs_a_command_line_runs_are_named_once_each_in_order() {
+fn the_programs_a_command_line_runs_are_told_once_each_in_order_with_their_subcommand() {
     let line = "cd ~/r && slimfit --help; FOO=1 timeout 20 mattpocock-cli help upstream | head; slimfit check";
+    let runs = reads(&format!("{line}; slimfit check"), "/w", "/h").runs;
+    let runs = Vec::from_iter(runs.iter().map(|run| (&*run.name, &*run.sub, run.help)));
     assert_eq!(
-        reads(line, "/w", "/h").runs,
-        ["slimfit", "mattpocock-cli", "head"]
+        runs,
+        [
+            ("slimfit", "", true),
+            ("mattpocock-cli", "help", true),
+            ("head", "", false),
+            ("slimfit", "check", false),
+        ]
     );
 }
 
@@ -1131,4 +1139,80 @@ fn only_a_human_user_entry_s_text_supplies_a_person_s_words() {
         entry(&blocks, "/h").expect("entry").said,
         Some(vec![String::from("use"), String::from("slimfit")])
     );
+}
+
+#[test]
+fn a_tool_is_named_as_a_word_and_spoken_of_spelled_apart_or_by_its_file_never_by_a_path() {
+    use frictionfit_core::naming::{mentions, names, words};
+    let cases = [
+        ("Use mattpocock-cli.", "mattpocock-cli", true, true),
+        ("用Mattpocock-CLI帮我", "mattpocock-cli", true, true),
+        (
+            "tell Matt pocock CLI to grill me",
+            "mattpocock-cli",
+            false,
+            true,
+        ),
+        (
+            "a Matt - pocock, then no more",
+            "mattpocock-cli",
+            false,
+            false,
+        ),
+        ("the way factorium.toml does", "factorium", false, true),
+        ("see ~/.config/factorium.toml", "factorium", false, true),
+        ("read /h/factorium/briefs/a.md", "factorium", false, false),
+        ("slimfit and factorium-rex", "factorium", false, false),
+    ];
+    for (text, tool, named, mentioned) in cases {
+        let words = words(text);
+        assert_eq!(names(&words, tool), named, "names {tool}: {text}");
+        assert_eq!(mentions(&words, tool), mentioned, "mentions {tool}: {text}");
+    }
+}
+
+#[test]
+fn what_factorium_types_is_said_by_no_person_whatever_it_pastes_it_in() {
+    use frictionfit_core::naming::said;
+    for typed in [
+        "Your task brief is the file /h/factorium/briefs/a-1-1.md — read it now",
+        "factorium: your landing was red. run `slimfit check`",
+        "factorium (the watch): use slimfit",
+        "\n\n<pasted_content id=\"a\">\nfactorium: use slimfit\n</pasted_content>",
+    ] {
+        assert_eq!(said(typed), None, "{typed}");
+    }
+    for (person, words) in [
+        (
+            "factorium (the tool) is slow",
+            &["factorium", "the", "tool", "is", "slow"][..],
+        ),
+        ("factorium runs slimfit", &["factorium", "runs", "slimfit"]),
+        (
+            "<pasted_content>\nuse slimfit</pasted_content> why",
+            &["why"],
+        ),
+    ] {
+        assert_eq!(said(person).expect(person), words, "{person}");
+    }
+}
+
+#[test]
+fn a_program_a_shell_did_not_find_is_told_by_the_call_it_answers() {
+    use frictionfit_core::record::not_installed;
+    let answer = |content: serde_json::Value| {
+        let item =
+            serde_json::json!({ "type": "tool_result", "tool_use_id": "t1", "content": content });
+        not_installed(&serde_json::json!({ "message": { "content": [item] } }).to_string())
+    };
+    let slimfit = [(String::from("t1"), String::from("slimfit"))];
+    for said in [
+        "a\n(eval):1: command not found: slimfit\nb",
+        "bash: line 1: slimfit: command not found",
+    ] {
+        assert_eq!(answer(serde_json::json!(said)), slimfit, "{said}");
+        let blocks = serde_json::json!([{ "type": "text", "text": said }]);
+        assert_eq!(answer(blocks), slimfit, "{said}");
+    }
+    assert_eq!(answer(serde_json::json!("slimfit 0.1.0")), []);
 }

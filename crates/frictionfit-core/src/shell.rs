@@ -27,8 +27,7 @@ pub struct Help {
 /// comments on (`factorium issue comment`), each as its words after the
 /// subcommand that are no option, its checkout among them, one for each
 /// word of a `for` loop whose variable is one of them, the checkouts it
-/// registers (`factorium checkout add`), and the programs it runs, by
-/// name, each once in the order first run.
+/// registers (`factorium checkout add`), and the programs it runs, each `Run` once in the order first run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reads {
     pub helps: Vec<Help>,
@@ -36,7 +35,17 @@ pub struct Reads {
     pub remote: Vec<(String, String)>,
     pub filings: Vec<Vec<String>>,
     pub registrations: Vec<String>,
-    pub runs: Vec<String>,
+    pub runs: Vec<Run>,
+}
+
+/// A program a command line runs: its name, its subcommand (its first word,
+/// empty when that is an option or it has none), and whether it was asked
+/// for its help.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Run {
+    pub name: String,
+    pub sub: String,
+    pub help: bool,
 }
 
 /// What the command line `line` reads, run in `cwd` by a user whose home
@@ -70,8 +79,13 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             before = std::mem::replace(&mut dir, to);
             continue;
         }
-        if !reads.runs.iter().any(|run| run == name) {
-            reads.runs.push(name.to_owned());
+        let run = Run {
+            name: name.to_owned(),
+            sub: subcommand(args),
+            help: asks_help(args),
+        };
+        if !reads.runs.contains(&run) {
+            reads.runs.push(run);
         }
         if name == "factorium" {
             if let Some(filing) = filing(args) {
@@ -208,6 +222,14 @@ fn basename(text: &str) -> &str {
     match text.rsplit_once('/') {
         Some((_, name)) => name,
         None => text,
+    }
+}
+
+/// The subcommand `args` begin with: empty when they begin with an option.
+fn subcommand(args: &[String]) -> String {
+    match args.first() {
+        Some(first) if !first.starts_with('-') => first.clone(),
+        _ => String::new(),
     }
 }
 
