@@ -9,6 +9,7 @@ The first missed-tool reports (ADR 0008) were nearly all wrong: 880 sessions mis
 - the help run first was of `factorium worker …`, or the tool run is: the worker's protocol;
 - one call ran both tools: neither was picked before the other;
 - the request spoke of the other tool, by name, spelled apart (`Matt pocock CLI`) or by its file (`factorium.toml`), or a worker's issue, in its title or body, of either;
+- a subagent's prompt spoke of either tool, or its session's main record ran or spoke of the tool before: a subagent has a record of its own, but the session that sent it knew the tool;
 - the session's loaded instructions name the command run (`rolesmith doctor`). Help does not count: those instructions also list each tool's when-to-use sentence, which often names its help;
 - other work came between: a call that ran no help of the other tool, or an edit. What was read was used, and the tool is for a later step.
 

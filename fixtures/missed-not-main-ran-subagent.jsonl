@@ -1,0 +1,3 @@
+{"type":"user","isSidechain":true,"agentId":"a1","cwd":"/private/tmp/desk","sessionId":"s-main","timestamp":"2026-12-05T10:02:01.000Z","message":{"role":"user","content":"Read and follow /private/tmp/desk/INSTRUCTIONS.md exactly."}}
+{"type":"assistant","isSidechain":true,"agentId":"a1","cwd":"/private/tmp/desk","sessionId":"s-main","timestamp":"2026-12-05T10:02:10.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"u1","name":"Bash","input":{"command":"docfit --help"}}]}}
+{"type":"assistant","isSidechain":true,"agentId":"a1","cwd":"/private/tmp/desk","sessionId":"s-main","timestamp":"2026-12-05T10:02:20.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"u2","name":"Bash","input":{"command":"truefit check"}}]}}

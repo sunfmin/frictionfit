@@ -11,9 +11,9 @@ Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fiel
 - `survey-gate-script.jsonl`: a real session of factorium's watch (bdecf7c0, 2026-12-09), its line 2045: it reads factorium's models/margin.sh, which factorium's gate.sh and slow.sh run. Expected: no friction.
 - `named-path-alone.jsonl`: one of slimfit (9ac6cdd8), line 406, its issue naming the path alone. Expected: no friction.
 - `survey-beside.jsonl`: one of tide-cli (cf95a447), lines 90 and 324. Expected: no friction.
-- `missed-named.jsonl`: synthetic. The person names `mattpocock-cli` in their message, and the agent's next call runs `mattpocock-cli help upstream`. Expected: one missed-tool friction of it; none when it ran in the control center. Its message holds `USER-SAID-THIS`, which no report may quote.
+- `missed-named.jsonl`: synthetic. The person names `mattpocock-cli`, and the agent's next call runs `mattpocock-cli help upstream`. Expected: one missed-tool friction of it; none when it ran in the control center. Its message holds `USER-SAID-THIS`, which no report may quote.
 - `missed-detour.jsonl`: synthetic. For one request the agent runs `slimfit --help`, then `mattpocock-cli help upstream`. Expected: one missed-tool friction of the second, none of `slimfit`.
-- `missed-not-<shape>.jsonl`: synthetic, the shapes of real sessions wrongly counted. Expected: no missed tool. The `issue-names-…` ran in the worktrees of hoist's workers 1 to 3.
+- `missed-not-<shape>.jsonl`: synthetic, real shapes wrongly counted. Expected: no missed tool. The `issue-names-…` ran in hoist's workers' worktrees, 1 to 3. `main-ran-subagent` is of `main-ran`'s subagent.
 - `agy-slimfit-source.jsonl`: synthetic `agy` transcript (`PLANNER_RESPONSE` with JSON-encoded string `args`, `USER_INPUT`, `GENERIC`). After `slimfit keep --help`, it reads slimfit's src/keep.rs via `read_file` and lists slimfit via `run_command`. Expected: frictions for tool `slimfit`, carrying `slimfit keep --help` and agent `content`, with user input, thinking, tool output and tokens excluded. Its input names slimfit: missed too.
 
 The real ones were dated 2026-12-05 here, as the tests replace that date.
