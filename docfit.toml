@@ -15,6 +15,7 @@
 "docs/adr/0009-a-glance-at-a-namesake-is-no-friction.md" = "adr"
 "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md" = "adr"
 "docs/adr/0011-a-session-another-started-counts-as-its-starter-s.md" = "adr"
+"docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md" = "adr"
 "docs/agents/domain.md" = "agent"
 "docs/agents/issue-tracker.md" = "agent"
 "fixtures/README.md" = "readme"
