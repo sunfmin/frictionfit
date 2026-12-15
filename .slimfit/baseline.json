@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3938,
-      "test_lines": 3851,
-      "tests": 103,
+      "prod_lines": 4360,
+      "test_lines": 4205,
+      "tests": 115,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2669,
+      "covered_lines": 2984,
       "uncovered_lines": 33
     }
   },
@@ -161,18 +161,6 @@
     },
     {
       "suite": "rust",
-      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
-      "hash": "7915358d067b4803",
-      "reason": "Checks db export schema, init dry-run and idempotency, changes --since for started/friction/ran/reported with text redaction, and bad_cursor refusal; next_all checks report bodies and doctor counts, and folding both would hide which failed"
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan",
-      "hash": "550f4a0e5195e360",
-      "reason": "Downgrades store.db to user_version 2 to check one-time migration populating ran without rescanning lines; the guarded-folder test is macOS-only and checks git skipping ~/Downloads, with zero shared assertions"
-    },
-    {
-      "suite": "rust",
       "test": "frictionfit::binary::a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does",
       "hash": "d4837f7e0f033622",
       "reason": "Checks the .gitignore rule (ignored file excluded, force-tracked file and symlinked source counted); the guarded-folder test is macOS-only and checks git skipping ~/Downloads"
@@ -200,12 +188,6 @@
       "test": "frictionfit-core::core::a_comment_reads_nothing_up_to_its_line_s_end_and_a_hash_in_a_word_begins_none",
       "hash": "7f3bcc444c6e3866",
       "reason": "Pure 2ms unit test asserting # ignores up to newline and # inside a word (d#e.rs) begins no comment; the binary test checks gate-script configuration and never asserts mid-word # handling"
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit-core::core::a_kept_thing_s_id_is_its_table_s_key",
-      "hash": "f60063bac2bd6f62",
-      "reason": "Pure 2ms unit test asserting the exact change-ID format of Working, Ran, Reported, and Surveyed; the binary survey test never inspects change IDs at all"
     },
     {
       "suite": "rust",
@@ -248,6 +230,12 @@
       "test": "frictionfit-core::core::a_report_holds_every_file_s_key_line_and_its_evidence_by_session",
       "hash": "8e1f1cc77949603d",
       "reason": "Pure 2ms unit test in frictionfit-core asserting exact multi-session body summary header, chronological session grouping (s1 before s2 with multiple calls combined in order), per-session deduplication of helps and quoted text, singular vs plural title wording (1 file vs 2 files), and exact comment body header and trailing friction-key lines; next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence is a 770ms binary test with one session per tool that checks keys as an unordered BTreeSet and asserts none of multi-session grouping, dedup, singular title, or comment body text."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_another_s_does",
+      "hash": "9850fec17496cad1",
+      "reason": "It checks whose worktree a removed directory was: the tool's own worker below it and where factorium started it, and a directory whose name only begins as it does; the other checks the rule of a file the worker's issue names and asserts none of these. Each rule must fail by its own name, as the other's own verdict says"
     }
   ],
   "kept_files": [
@@ -388,8 +376,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 77,
-      "test_seconds": 18.437
+      "uncovered_lines": 82,
+      "test_seconds": 23.271
     }
   }
 }
