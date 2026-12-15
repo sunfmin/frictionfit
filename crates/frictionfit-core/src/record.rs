@@ -7,13 +7,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::mask::masked;
-use crate::shell::{Help, path_of, reads};
+use crate::naming::{mentions, names, said};
+use crate::shell::{Help, Run, path_of, reads};
 use crate::{AgentText, Excerpt};
 
 /// One line of a session record, as far as a scan reads it: an assistant
 /// entry's text, tool calls, and edited file paths, never a tool's output;
-/// of a person's message, only its words (`said`), each lowercase, which a
-/// scan matches against the tools' names and never keeps.
+/// of a person's message, only its words (`naming::said`), which a scan
+/// matches against the tools' names and never keeps; of the instructions the
+/// harness loaded, the commands they name (`instructed`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub session: String,
@@ -22,6 +24,7 @@ pub struct Entry {
     pub at: String,
     pub parts: Vec<Part>,
     pub said: Option<Vec<String>>,
+    pub instructed: Vec<(String, String)>,
 }
 
 /// What an assistant entry holds, in order.
@@ -33,20 +36,22 @@ pub enum Part {
     Call(Call),
 }
 
-/// A tool call, read: what evidence shows of it (secrets masked), the help
+/// A tool call, read: its id, by which a later line answers it (none in an
+/// `agy` transcript, which has none), what evidence shows of it (secrets masked), the help
 /// commands it ran, the local paths it read, the repositories it fetched
 /// (origin, file), the issues it filed (`shell::Reads::filings`), the
 /// checkouts it registered (`shell::Reads::registrations`), and the
 /// programs it ran (`shell::Reads::runs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
+    pub id: Option<String>,
     pub shown: String,
     pub helps: Vec<Help>,
     pub local: Vec<String>,
     pub remote: Vec<(String, String)>,
     pub filings: Vec<Vec<String>>,
     pub registrations: Vec<String>,
-    pub runs: Vec<String>,
+    pub runs: Vec<Run>,
 }
 
 /// The entry `line` holds, read for a user whose home is `home`: none for a
@@ -72,7 +77,8 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
                     if let (Some(name), Some(input)) = (text(item, "name"), item.get("input")) {
                         if let Some(path) = edit_target(&name, input, &cwd, home) {
                             push_unique(&mut edits, &path);
-                        } else if let Some(call) = call(&name, input, &cwd, home) {
+                        } else if let Some(mut call) = call(&name, input, &cwd, home) {
+                            call.id = text(item, "id");
                             parts.push(Part::Call(call));
                         }
                     }
@@ -93,13 +99,74 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
         at,
         parts,
         said: person_said(&value),
+        instructed: instructed(&value),
     })
+}
+
+/// The commands the instructions an entry loaded into the session name
+/// (`CLAUDE.md`, its `instructions` attachment): the program and the
+/// subcommand each code span begins with.
+fn instructed(value: &Value) -> Vec<(String, String)> {
+    let mut commands = Vec::new();
+    if value.pointer("/attachment/type").and_then(Value::as_str) != Some("instructions") {
+        return commands;
+    }
+    let files = value.pointer("/attachment/files").and_then(Value::as_array);
+    for file in files.into_iter().flatten() {
+        for line in text(file, "content").unwrap_or_default().lines() {
+            let mut code = false;
+            for span in line.split('`') {
+                let mut words = span.split_whitespace();
+                if code && let (Some(program), Some(sub)) = (words.next(), words.next()) {
+                    commands.push((program.to_owned(), sub.to_owned()));
+                }
+                code = !code;
+            }
+        }
+    }
+    commands
+}
+
+/// The programs the answers on `line` say are not installed, each by the id
+/// of the call it answers: what a shell says of one (`zsh: command not
+/// found: x`, `bash: x: command not found`). Nothing else of a tool's
+/// output is read.
+pub fn not_installed(line: &str) -> Vec<(String, String)> {
+    let mut absent = Vec::new();
+    let Ok(value) = serde_json::from_str::<Value>(line) else {
+        return absent;
+    };
+    let items = value.pointer("/message/content").and_then(Value::as_array);
+    for item in items.into_iter().flatten() {
+        let (Some(call), Some(content)) = (text(item, "tool_use_id"), item.get("content")) else {
+            continue;
+        };
+        let mut output = content.as_str().unwrap_or_default().to_owned();
+        for block in content.as_array().into_iter().flatten() {
+            output.push_str(&text(block, "text").unwrap_or_default());
+            output.push('\n');
+        }
+        for said in output.lines() {
+            if let Some((before, after)) = said.split_once("command not found") {
+                let program = match after.strip_prefix(": ") {
+                    Some(program) => program,
+                    None => before
+                        .trim_end_matches(": ")
+                        .rsplit(": ")
+                        .next()
+                        .unwrap_or(""),
+                };
+                absent.push((call.clone(), program.trim().to_owned()));
+            }
+        }
+    }
+    absent
 }
 
 /// The words of a person's message in a Claude Code record: a `user` entry
 /// Claude Code marks as typed by a human (`origin.kind`), not a subagent's
 /// prompt; none for any other line (a tool's output, a harness's
-/// notification, a program's prompt).
+/// notification, a program's prompt, what factorium typed).
 fn person_said(value: &Value) -> Option<Vec<String>> {
     if value.get("type").and_then(Value::as_str) != Some("user")
         || value.pointer("/origin/kind").and_then(Value::as_str) != Some("human")
@@ -108,51 +175,20 @@ fn person_said(value: &Value) -> Option<Vec<String>> {
         return None;
     }
     let content = value.pointer("/message/content")?;
-    let mut said = String::new();
+    let mut message = String::new();
     if let Some(text) = content.as_str() {
-        said.push_str(text);
+        message.push_str(text);
     } else {
         for item in content.as_array()? {
             if item.get("type").and_then(Value::as_str) == Some("text")
                 && let Some(text) = item.get("text").and_then(Value::as_str)
             {
-                said.push_str(text);
-                said.push('\n');
+                message.push_str(text);
+                message.push('\n');
             }
         }
     }
-    Some(words(&said))
-}
-
-/// The words of what a person said, lowercase, each a run of ASCII letters,
-/// digits, `-` and `_` (a tool's name is one): what they pasted and what the
-/// harness added (`<pasted_content …>…</pasted_content>`,
-/// `<system-reminder>…</system-reminder>`) left out, as not their own.
-pub fn words(said: &str) -> Vec<String> {
-    let own = without(said, "<pasted_content", "</pasted_content>");
-    let own = without(&own, "<system-reminder>", "</system-reminder>");
-    let mut words = Vec::new();
-    let apart = |c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    for word in own.split(apart) {
-        push_unique(&mut words, &word.to_ascii_lowercase());
-    }
-    words
-}
-
-/// `text` without each block from `open` to `close`; one never closed runs
-/// to its end.
-fn without(text: &str, open: &str, close: &str) -> String {
-    let mut kept = String::new();
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once(open) {
-        kept.push_str(before);
-        rest = match after.split_once(close) {
-            Some((_, after)) => after,
-            None => "",
-        };
-    }
-    kept.push_str(rest);
-    kept
+    said(&message)
 }
 
 /// One line of an `agy` (Antigravity CLI) transcript (`transcript.jsonl`),
@@ -172,7 +208,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
     let mut parts = Vec::new();
     let mut edits = Vec::new();
     let said = match value.get("type").and_then(Value::as_str) {
-        Some("USER_INPUT") => Some(words(&text(&value, "content").unwrap_or_default())),
+        Some("USER_INPUT") => said(&text(&value, "content").unwrap_or_default()),
         _ => None,
     };
     if value.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE") {
@@ -210,6 +246,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
         at,
         parts,
         said,
+        instructed: Vec::new(),
     })
 }
 
@@ -365,6 +402,7 @@ fn agy_call(name: &str, args: &Value, cwd: &str, home: &str) -> Option<Call> {
 fn shell_call(command: &str, cwd: &str, home: &str) -> Call {
     let read = reads(command, cwd, home);
     Call {
+        id: None,
         shown: masked(command),
         helps: read.helps,
         local: read.local,
@@ -386,6 +424,7 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
         local.push(path);
     }
     Call {
+        id: None,
         shown,
         helps: Vec::new(),
         local,
@@ -467,6 +506,16 @@ impl Friction {
     pub fn missed(&self) -> bool {
         self.file == missed_file(&self.tool)
     }
+
+    /// The other tool of a detour, whose help the session ran first: none of
+    /// a friction that is none.
+    pub fn detour(&self) -> Option<&str> {
+        if !self.missed() || self.evidence.named {
+            return None;
+        }
+        let program = self.evidence.helps.first()?.split_whitespace().next()?;
+        program.rsplit('/').next()
+    }
 }
 
 /// What a friction report quotes of a friction: the tool calls (secrets
@@ -493,7 +542,9 @@ fn is_false(value: &bool) -> bool {
 /// What one session's lines read so far tell of the next: the help
 /// commands it ran, what the agent last wrote, the tools it works on (it
 /// ran in their repository, or filed an issue on them), the tools it ran,
-/// the request it is on, and what it read of the tools and of the others.
+/// the request it is on, the commands its instructions name, the programs a
+/// call of it found not installed, and what it read of the tools and of the
+/// others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
     helps: Vec<Help>,
@@ -501,6 +552,9 @@ pub struct Session {
     working: Vec<String>,
     ran: BTreeSet<String>,
     request: Request,
+    instructed: BTreeSet<(String, String)>,
+    /// Each by the id of the call (`not_installed`).
+    absent: BTreeSet<(String, String)>,
     /// The files it read of a tool it does not work on.
     others: BTreeSet<String>,
     /// Its reads of a tool it works on that a survey may yet pair, each by
@@ -509,21 +563,69 @@ pub struct Session {
 }
 
 /// The request a session is on, from a person's message to their next (the
-/// whole session, in one with none): the tools they named in it that the
-/// session had not run, and each tool run in it since, in order.
+/// whole session, in one with none): the words of that message, and the
+/// search for a tool it may be on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Request {
-    named: Vec<String>,
-    runs: Vec<Run>,
+    said: Vec<String>,
+    search: Search,
 }
 
-/// A tool run in a request: its name, whether the run asked for its help,
-/// and the call, as evidence shows it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Run {
-    tool: String,
-    help: bool,
-    shown: String,
+/// A request's search for a tool, which a detour is a wrong turn of.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum Search {
+    /// No tool was run yet.
+    #[default]
+    Before,
+    /// Its latest calls each ran one tool's help, and no other tool: that
+    /// tool, and the calls as evidence shows them.
+    Reading { tool: String, calls: Vec<String> },
+    /// Over: a tool's command, a second tool or other work came after.
+    Over,
+}
+
+impl Search {
+    /// The search after a call, shown as `shown`, that ran `runs` of tools,
+    /// none of them the worker's protocol.
+    fn after(self, runs: &[&Run], shown: &str) -> Search {
+        let Some(first) = runs.first() else {
+            // Work before the first help is no step of the search; after it,
+            // it is what the help was read for.
+            return match self {
+                Search::Before => Search::Before,
+                _ => Search::Over,
+            };
+        };
+        for run in runs {
+            if !run.help || run.name != first.name {
+                return Search::Over;
+            }
+        }
+        let mut read = match self {
+            Search::Before => Vec::new(),
+            Search::Reading { tool, calls } if tool == first.name => calls,
+            _ => return Search::Over,
+        };
+        push_unique(&mut read, shown);
+        Search::Reading {
+            tool: first.name.clone(),
+            calls: read,
+        }
+    }
+}
+
+impl Request {
+    /// Takes a call, shown as `shown`, that ran `runs` of tools, or an edit,
+    /// that ran none.
+    fn searched(&mut self, runs: &[&Run], shown: &str) {
+        self.search = std::mem::take(&mut self.search).after(runs, shown);
+    }
+}
+
+/// Whether `run` is of a worker's protocol (`factorium worker …`), which its
+/// rules tell it to run: no pick of a tool for the task.
+fn protocol(run: &Run) -> bool {
+    run.name == "factorium" && run.sub == "worker"
 }
 
 /// What one entry gives: its frictions, missed tools (ADR 0008) among them; the tools whose own repository it
@@ -542,6 +644,15 @@ pub struct Taken {
 }
 
 impl Session {
+    /// A session none of whose lines is read yet, in whose record `absent`
+    /// was not installed (`not_installed`).
+    pub fn new(absent: BTreeSet<(String, String)>) -> Session {
+        Session {
+            absent,
+            ..Session::default()
+        }
+    }
+
     /// Marks `tool` as worked on by this session in both `taken` and `self`.
     fn mark_working(&mut self, taken: &mut Taken, tool: &str) {
         push_unique(&mut taken.working, tool);
@@ -560,16 +671,16 @@ impl Session {
     ) -> Taken {
         let mut taken = Taken::default();
         if let Some(said) = &entry.said {
-            let mut named = Vec::new();
-            for tool in checkouts {
-                if tool.program && said.contains(&tool.name.to_ascii_lowercase()) {
-                    named.push(tool.name.clone());
-                }
-            }
             self.request = Request {
-                named,
-                runs: Vec::new(),
+                said: said.clone(),
+                search: Search::Before,
             };
+        }
+        for (program, sub) in &entry.instructed {
+            self.instructed.insert((program.clone(), sub.clone()));
+        }
+        if !entry.edits.is_empty() {
+            self.request.searched(&[], "");
         }
         for path in entry.cwds.iter().chain(&entry.edits) {
             if let Some(place) = places.get(path) {
@@ -679,49 +790,53 @@ impl Session {
     }
 
     /// Takes the tools `call` of `entry` runs: one the session runs for the
-    /// first time, and does not work on, is missed (ADR 0008) when the person
-    /// named it in this request, or when every tool run in the request before
-    /// it was another one tool's help: a detour.
+    /// first time, does not work on and has installed is missed (ADR 0008)
+    /// when the person named it in this request, or by a detour.
     fn runs(&mut self, entry: &Entry, call: &Call, checkouts: &[Checkout], taken: &mut Taken) {
-        for name in &call.runs {
-            if !checkouts.iter().any(|c| c.program && &c.name == name) {
-                continue;
+        let mut tools: Vec<&Run> = Vec::new();
+        for run in &call.runs {
+            if checkouts.iter().any(|c| c.program && c.name == run.name) {
+                tools.push(run);
             }
-            if self.ran.insert(name.clone())
-                && !self.working.contains(name)
-                && let Some(missed) = self.missed(name, entry, call)
+        }
+        for run in &tools {
+            if self.ran.insert(run.name.clone())
+                && !self.working.contains(&run.name)
+                && !self.absent(call, &run.name)
+                && let Some(missed) = self.missed(run, entry, call)
             {
                 taken.frictions.push(missed);
             }
-            self.request.runs.push(Run {
-                tool: name.clone(),
-                help: call.helps.iter().any(|help| &help.name == name),
-                shown: call.shown.clone(),
-            });
+        }
+        // A worker's read of its protocol's help is no step of a search.
+        tools.retain(|run| !(protocol(run) && run.help));
+        self.request.searched(&tools, &call.shown);
+    }
+
+    /// Whether `call` found `tool` not installed.
+    fn absent(&self, call: &Call, tool: &str) -> bool {
+        match &call.id {
+            Some(id) => self.absent.contains(&(id.clone(), tool.to_owned())),
+            None => false,
         }
     }
 
-    /// `tool`'s missed-tool friction, run first by `call` of `entry`: none
-    /// when neither signal shows it. Its evidence, of a detour, is the other
-    /// tool's calls and help before it.
-    fn missed(&self, tool: &str, entry: &Entry, call: &Call) -> Option<Friction> {
-        let named = self.request.named.iter().any(|name| name == tool);
+    /// The missed-tool friction of the tool `run`, run first by `call` of
+    /// `entry`: none when neither signal shows it. Its evidence, of a detour,
+    /// is the other tool's calls and help before it.
+    fn missed(&self, run: &Run, entry: &Entry, call: &Call) -> Option<Friction> {
+        let tool = &run.name;
+        let named = names(&self.request.said, tool);
         let mut calls = Vec::new();
         let mut helps = Vec::new();
         if !named {
-            let other = &self.request.runs.first()?.tool;
-            let runs = &self.request.runs;
-            if other == tool || !runs.iter().all(|run| &run.tool == other && run.help) {
-                return None;
-            }
-            for run in runs {
-                push_unique(&mut calls, &run.shown);
-            }
+            let (other, read) = self.detour(run, call)?;
+            calls = read.to_vec();
             helps = self.helps_of(other);
         }
         push_unique(&mut calls, &call.shown);
         Some(Friction {
-            tool: tool.to_owned(),
+            tool: tool.clone(),
             file: missed_file(tool),
             session: entry.session.clone(),
             at: entry.at.clone(),
@@ -732,6 +847,27 @@ impl Session {
                 named,
             },
         })
+    }
+
+    /// The detour that ends in `run`, by `call`: the tool whose help alone
+    /// was read before it, and those calls. None when something sent the
+    /// session to either tool (ADR 0009): the call runs the other too, the
+    /// person spoke of the other, `run` is a worker's protocol, or the
+    /// session's instructions name the command run.
+    fn detour(&self, run: &Run, call: &Call) -> Option<(&str, &[String])> {
+        let Search::Reading { tool, calls } = &self.request.search else {
+            return None;
+        };
+        let told = call.runs.iter().any(|ran| {
+            ran.name == run.name
+                && !ran.help
+                && (self.instructed).contains(&(ran.name.clone(), ran.sub.clone()))
+        });
+        let sent = told
+            || protocol(run)
+            || call.runs.iter().any(|ran| &ran.name == tool)
+            || mentions(&self.request.said, tool);
+        if sent { None } else { Some((tool, calls)) }
     }
 
     /// Takes a read of a tool the session works on, on line `line`: kept

@@ -2,15 +2,33 @@
 //! thing not kept before is added and its change appended in the same
 //! transaction; one kept already changes nothing and appends nothing.
 
+use std::collections::BTreeMap;
+
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::{Edit, Log};
 use agent_cli_runtime::db::Store;
 use rusqlite::TransactionBehavior::Immediate;
-use rusqlite::{Params, Transaction, params};
+use rusqlite::{Params, Row, Transaction, params};
 
 use frictionfit_core::kept::{Found, Ran, Reported, Surveyed, Working};
+use frictionfit_core::record::{Checkout, Friction};
 
 use crate::failed;
+
+/// The friction whose columns `tool, file, session, at, evidence` begin at
+/// `from` in `row`.
+pub(crate) fn friction(row: &Row, from: usize) -> rusqlite::Result<Friction> {
+    let evidence: String = row.get(from + 4)?;
+    let evidence = serde_json::from_str(&evidence)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+    Ok(Friction {
+        tool: row.get(from)?,
+        file: row.get(from + 1)?,
+        session: row.get(from + 2)?,
+        at: row.get(from + 3)?,
+        evidence,
+    })
+}
 
 /// One transaction's things, kept once `commit` answers.
 pub(crate) struct Keeping<'a> {
@@ -30,7 +48,7 @@ impl Keeping<'_> {
     }
 
     pub fn working(&mut self, working: &Working) -> Result<(), Refusal> {
-        self.add(
+        self.write(
             "INSERT OR IGNORE INTO working (session, tool) VALUES (?1, ?2)",
             [&working.session, &working.tool],
             || Edit::of(Working::KIND, working.id(), None, Some(working)),
@@ -38,7 +56,7 @@ impl Keeping<'_> {
     }
 
     pub fn ran(&mut self, ran: &Ran) -> Result<(), Refusal> {
-        self.add(
+        self.write(
             "INSERT OR IGNORE INTO ran (session, dir) VALUES (?1, ?2)",
             [&ran.session, &ran.dir],
             || Edit::of(Ran::KIND, ran.id(), None, Some(ran)),
@@ -50,7 +68,7 @@ impl Keeping<'_> {
         let evidence =
             serde_json::to_string(&friction.evidence).expect("Evidence serializes as JSON");
         let (tool, file) = (&friction.tool, &friction.file);
-        self.add(
+        self.write(
             "INSERT OR IGNORE INTO friction (record, line, tool, file, session, at, evidence) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
@@ -66,8 +84,59 @@ impl Keeping<'_> {
         )
     }
 
+    /// Makes the missed tools kept of `record` those of `missed`, every one
+    /// the record shows now by its line and tool, of each tool among `tools`
+    /// (ADR 0009): one it no longer shows is dropped, and one it shows
+    /// otherwise rewritten; of one that is no tool now, nothing is known.
+    pub fn missed(
+        &mut self,
+        record: &str,
+        missed: &BTreeMap<(i64, String), Friction>,
+        tools: &[Checkout],
+    ) -> Result<(), Refusal> {
+        let kept = {
+            let sql = "SELECT line, tool, file, session, at, evidence FROM friction \
+                       WHERE record = ?1";
+            let mut statement = self.transaction.prepare(sql).map_err(failed)?;
+            let rows = statement.query_map([record], |row| {
+                Ok(Found {
+                    record: record.to_owned(),
+                    line: row.get(0)?,
+                    friction: friction(row, 1)?,
+                })
+            });
+            let rows = rows.map_err(failed)?.collect::<Result<Vec<_>, _>>();
+            rows.map_err(failed)?
+        };
+        for found in kept {
+            let (line, tool, file) = (found.line, &found.friction.tool, &found.friction.file);
+            if !found.friction.missed() || !tools.iter().any(|one| one.program && one.name == *tool)
+            {
+                continue;
+            }
+            let now = missed.get(&(line, tool.clone()));
+            if now == Some(&found.friction) {
+                continue;
+            }
+            self.write(
+                "DELETE FROM friction \
+                 WHERE record = ?1 AND line = ?2 AND tool = ?3 AND file = ?4",
+                params![record, line, tool, file],
+                || Edit::of(Found::KIND, found.id(), Some(&found), None),
+            )?;
+            if let Some(friction) = now {
+                self.found(&Found {
+                    record: record.to_owned(),
+                    line,
+                    friction: friction.clone(),
+                })?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn surveyed(&mut self, surveyed: &Surveyed) -> Result<(), Refusal> {
-        self.add(
+        self.write(
             "INSERT OR IGNORE INTO surveyed (record, line, checkout) VALUES (?1, ?2, ?3)",
             params![surveyed.record, surveyed.line, surveyed.checkout],
             || Edit::of(Surveyed::KIND, surveyed.id(), None, Some(surveyed)),
@@ -76,7 +145,7 @@ impl Keeping<'_> {
 
     pub fn reported(&mut self, reported: &Reported) -> Result<(), Refusal> {
         let (record, line, issue) = (&reported.record, reported.line, reported.issue as i64);
-        self.add(
+        self.write(
             "INSERT OR IGNORE INTO reported (record, line, tool, file, issue) \
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![record, line, reported.tool, reported.file, issue],
@@ -84,15 +153,15 @@ impl Keeping<'_> {
         )
     }
 
-    /// Runs `insert`, which adds one row or, kept already, none: `edit` is
-    /// the change of the one it added.
-    fn add(
+    /// Runs `write`, which adds or drops one row or, nothing to change,
+    /// none: `edit` is the change of the one it wrote.
+    fn write(
         &mut self,
-        insert: &str,
+        write: &str,
         row: impl Params,
         edit: impl FnOnce() -> Result<Edit, Refusal>,
     ) -> Result<(), Refusal> {
-        if self.transaction.execute(insert, row).map_err(failed)? > 0 {
+        if self.transaction.execute(write, row).map_err(failed)? > 0 {
             self.edits.push(edit()?);
         }
         Ok(())

@@ -11,6 +11,7 @@ extern crate flux_core;
 pub mod issue;
 pub mod kept;
 pub mod mask;
+pub mod naming;
 pub mod origin;
 pub mod record;
 pub mod report;
@@ -77,6 +78,9 @@ pub const STEPS: &[&str] = &[
      INSERT INTO surveyed SELECT DISTINCT f.record, f.line, f.tool FROM friction f \
        WHERE EXISTS (SELECT 1 FROM friction g WHERE g.record = f.record \
          AND g.line = f.line AND g.tool <> f.tool)",
+    // Each record is read again, once: a missed tool kept in it that the
+    // rules no longer find is dropped (ADR 0009).
+    "UPDATE scanned SET placed = 0",
 ];
 
 /// How many days back `doctor` counts frictions.

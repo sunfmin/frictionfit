@@ -1,5 +1,7 @@
 //! What the issue a worker is on says of a tool: whether it sent the worker
-//! to the tool's source (ADR 0005).
+//! to the tool's source (ADR 0005), or to the tool (ADR 0009).
+
+use crate::naming;
 
 /// An issue of factorium's, as far as it says what its worker was to read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,6 +15,12 @@ impl Issue {
     /// files such an issue with.
     pub fn bumps(&self, tool: &str) -> bool {
         self.title.starts_with(&format!("Bump {tool} to "))
+    }
+
+    /// Whether it speaks of `tool` (`naming::mentions`).
+    pub fn mentions(&self, tool: &str) -> bool {
+        let mentioned = |text: &str| naming::mentions(&naming::words(text), tool);
+        mentioned(&self.title) || mentioned(&self.body)
     }
 
     /// Whether a line of it names `file` as `tool`'s: below the tool's name

@@ -985,7 +985,7 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(5), "{export}");
+    assert_eq!(export["version"], json!(6), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed",
     ] {
@@ -2567,4 +2567,125 @@ fn next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_descr
     let comments = world.issues("mattpocock-cli")[0]["comments"].to_string();
     assert!(comments.contains("Session s-later"), "{comments}");
     assert!(!comments.contains("USER-SAID-LATER"), "{comments}");
+}
+
+/// Asserts the store of `world` keeps or counts no missed tool, naming the
+/// sessions that miss one.
+fn misses_none(world: &World) {
+    let answer = world.doctor(&[]);
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    let rows = world.frictions();
+    let missed = |row: &Value| format!("{} misses {}", row["session"], row["tool"]);
+    let kept = Vec::from_iter(rows.iter().map(missed));
+    assert_eq!(answer["tools"], json!([]), "{kept:#?}");
+}
+
+/// Puts each of `tools` on factorium's list beside `missing`'s; factorium's
+/// own program is the stand-in, on the PATH already.
+fn listed(world: &World, tools: &[&str]) {
+    for tool in tools {
+        let origin = format!("https://github.com/sunfmin/{tool}");
+        let checkout = world.repo(&format!("checkouts/{tool}"), &origin);
+        if *tool == "factorium" {
+            world.factorium(&["checkout", "add", tool, checkout.to_str().unwrap()]);
+        } else {
+            world.checkouts(&[(tool, &checkout)]);
+        }
+    }
+}
+
+#[test]
+fn a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none() {
+    let fixtures = [
+        "missed-not-person-names-other.jsonl",
+        "missed-not-worker-protocol.jsonl",
+        "missed-not-one-call.jsonl",
+        "missed-not-prescribed.jsonl",
+        "missed-not-later-step.jsonl",
+        "missed-not-factorium-typed.jsonl",
+        "missed-not-starting-prompt.jsonl",
+        "missed-not-path.jsonl",
+        "missed-not-not-installed.jsonl",
+    ];
+    let world = missing("missed-not", &fixtures);
+    listed(
+        &world,
+        &[
+            "agent-cli",
+            "dockhand",
+            "factorium",
+            "factorium-rex",
+            "lightbox",
+            "rolesmith",
+            "truefit",
+        ],
+    );
+    misses_none(&world);
+}
+
+#[test]
+fn a_worker_whose_issue_names_either_tool_of_a_detour_misses_none() {
+    let world = missing("missed-issue", &[]);
+    let tools = [
+        "factorium",
+        "factorium-rex",
+        "hoist",
+        "rolesmith",
+        "tide-cli",
+        "truefit",
+    ];
+    listed(&world, &tools);
+    for (title, body) in [
+        ("Run rolesmith sync --global after each cut", "Do it."),
+        ("Split the package", "Keep `truefit check` green."),
+        (
+            "Name the needs",
+            "Declare them the way factorium.toml does.",
+        ),
+    ] {
+        world.worker("hoist", title, body);
+    }
+    // One whose issue names neither.
+    world.worker("hoist", "Hoist more", "Hoist it.");
+    for name in ["tool", "other", "file"] {
+        world.record(&format!("missed-not-issue-names-{name}.jsonl"), &date(1));
+    }
+    misses_none(&world);
+    let detour = world.fixture("missed-not-issue-names-other.jsonl", &date(1));
+    let detour = detour
+        .replace("hoist-2-1", "hoist-4-1")
+        .replace("s-issue", "s-none");
+    world.write_record("none.jsonl", &detour);
+    let key = "factorium-rex:skills/factorium-rex/SKILL.md#description";
+    assert_eq!(counted_keys(&world), [key]);
+}
+
+#[test]
+fn a_record_read_again_drops_or_rewrites_the_misses_it_shows_otherwise_each_a_change() {
+    let world = missing("missed-dropped", &["missed-detour.jsonl"]);
+    let fixture = world.fixture("missed-not-not-installed.jsonl", &date(1));
+    listed(&world, &["dockhand"]);
+    let lines = Vec::from_iter(fixture.split_inclusive('\n'));
+    // The call is kept before its answer is written.
+    world.write_record("dockhand.jsonl", &lines[..2].concat());
+    let dockhand = "dockhand:skills/dockhand/SKILL.md#description";
+    assert_eq!(counted_keys(&world), [dockhand, MISSED_KEY]);
+    let cursor = world.doctor(&[])["cursor"].as_str().unwrap().to_owned();
+    world.write_record("dockhand.jsonl", &fixture);
+    assert_eq!(counted_keys(&world), [MISSED_KEY]);
+    let (changes, _) = changes(&world, &cursor);
+    let [dropped] = &of_kind(&changes, "friction")[..] else {
+        panic!("not one change: {changes:?}");
+    };
+    assert_eq!(dropped["from"]["tool"], "dockhand", "{dropped}");
+    assert_eq!(dropped["to"], Value::Null, "{dropped}");
+    // One an older release kept as named, its record yet to be read again.
+    let kept = world.frictions();
+    let sql = "UPDATE friction SET evidence = '{\"calls\":[],\"helps\":[],\"named\":true}'; \
+               UPDATE scanned SET placed = 0";
+    let store = world.0.join("store.db");
+    let status = Command::new("sqlite3").arg(store).arg(sql).status();
+    assert!(status.unwrap().success());
+    assert_eq!(counted_keys(&world), [MISSED_KEY]);
+    assert_eq!(world.frictions(), kept);
 }
