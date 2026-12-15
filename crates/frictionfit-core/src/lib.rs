@@ -12,6 +12,7 @@ pub mod glance;
 pub mod issue;
 pub mod kept;
 pub mod mask;
+pub mod naming;
 pub mod origin;
 pub mod record;
 pub mod report;
@@ -84,6 +85,9 @@ pub const STEPS: &[&str] = &[
     "CREATE TABLE used (session TEXT NOT NULL, tool TEXT NOT NULL, \
        PRIMARY KEY (session, tool)); \
      UPDATE scanned SET placed = 0",
+    // Each record is read again, once: a missed tool kept in it that the
+    // rules no longer find is dropped (ADR 0010).
+    "UPDATE scanned SET placed = 0",
 ];
 
 /// How many days back `doctor` counts frictions.

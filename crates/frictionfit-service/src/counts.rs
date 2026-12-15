@@ -1,7 +1,7 @@
 //! Which of the frictions the store keeps count: those `doctor` counts and
 //! `next --all` files. A scan keeps every read of a tool's source; whether
 //! the session was hunting for help is decided here, each time, by what
-//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009).
+//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -18,6 +18,7 @@ use frictionfit_core::survey::{factorium_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
+use crate::keep::friction;
 use crate::places::{ignored, is_dir};
 
 /// A friction, and the record line it is kept by.
@@ -123,6 +124,10 @@ pub(crate) fn counted(
                 issue.map_err(|why| findings.push(finding(why))).ok()
             });
             issue.as_ref().is_some_and(|issue| {
+                // It sent the worker to one of a detour's tools (ADR 0010).
+                if let Some(other) = friction.detour() {
+                    return !issue.mentions(tool) && !issue.mentions(other);
+                }
                 let looks = || issue.bumps(tool) && is_dir(&host.clones[tool].join(file));
                 !issue.names(tool, file) && !looks()
             })
@@ -213,19 +218,10 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
     };
     let rows = statement
         .query_map((&host.control_center, from), |row| {
-            let evidence: String = row.get(6)?;
-            let evidence = serde_json::from_str(&evidence)
-                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
             Ok(Kept {
                 record: row.get(0)?,
                 line: row.get(1)?,
-                friction: Friction {
-                    tool: row.get(2)?,
-                    file: row.get(3)?,
-                    session: row.get(4)?,
-                    at: row.get(5)?,
-                    evidence,
-                },
+                friction: friction(row, 2)?,
                 front: row.get(7)?,
             })
         })
