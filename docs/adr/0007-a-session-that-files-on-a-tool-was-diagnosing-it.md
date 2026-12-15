@@ -4,6 +4,8 @@ An agent that finds a tool doing other than its help says reads the tool's sourc
 
 So, as with ADR 0005's rules, a session that files an issue on a tool's checkout makes no frictions of that tool: the scan keeps it in `working` beside the sessions that ran in the tool's repository, and the counts leave out all of its reads of the tool, those before the filing among them. Asking a filing command's `--help` files nothing. The checkout filed on is the first word of the command, past its options, that names a checkout.
 
+A comment on an issue of the tool's checkout (`factorium issue comment <tool> …`) counts as a filing does: either marks a session working on the tool, and a session that asks for a file of the tool to be changed reads that file first. A filing whose word is the variable of a `for` loop (`for r in a b; do factorium issue add $r …; done`) is one on each of the loop's literal words. A filing made inside a script of another language is not seen: the scan reads the command, not the program it runs.
+
 A session that files nothing on the tool, or files on another checkout only, still makes its frictions.
 
 ## Considered Options

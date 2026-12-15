@@ -8,7 +8,7 @@ The words frictionfit uses, each once.
 
   Reading a tool's source from a session whose working directory is inside that tool's own repository or worktree, or that edits or writes a file in it, is not a friction: that session is working on the tool, as is a worker of the tool's checkout whose worktree is gone. A session another started (a process of its own, a fork) counts as its starter's, as a subagent does.
 
-  Nor is any read of a session that files an issue on the tool's checkout or registers it (`factorium checkout add`), before or after: it was diagnosing or onboarding the tool. Nor is any read from a session in the control center, of a file the tool's repository ignores, of a directory of the tool by a worker whose issue bumps it, of a file the worker's own issue names as the tool's (or by its path alone, where no other checkout it mentions, nor its own, holds it), or of any tool but factorium by factorium's watch, which repairs the checkouts.
+  Nor is any read of a session that files an issue on the tool's checkout, comments on one there or registers it (`factorium checkout add`), before or after: it was diagnosing or onboarding the tool. Nor is any read from a session in the control center, of a file the tool's repository ignores, of a directory of the tool by a worker whose issue bumps it, of a file the worker's own issue names as the tool's (or by its path alone, where no other checkout it mentions, nor its own, holds it), or of any tool but factorium by factorium's watch, which repairs the checkouts.
 
   Nor is a glance: a session that never runs the tool reads only its root or README, in the call that asks the help of another program, no tool here, whose name is a part of the tool's (`rex`, of factorium-rex).
 

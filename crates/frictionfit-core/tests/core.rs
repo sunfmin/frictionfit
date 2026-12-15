@@ -127,6 +127,34 @@ fn an_issue_filed_is_its_words_that_are_no_option_and_a_help_or_another_command_
 }
 
 #[test]
+fn a_comment_files_as_an_issue_does_and_its_help_files_none() {
+    let line = "factorium issue comment hoist 8 'Addition'; factorium issue comment --help; \
+        factorium worker comment --text hoist";
+    assert_eq!(
+        reads(line, "/w", "/h").filings,
+        [["hoist", "8", "Addition"]]
+    );
+}
+
+#[test]
+fn a_filing_on_a_for_loop_s_variable_is_one_on_each_of_its_literal_words() {
+    let filed = |line: &str| reads(line, "/w", "/h").filings;
+    let line = "for r in a b; do factorium issue add $r T; done";
+    assert_eq!(filed(line), [["a", "T"], ["b", "T"]]);
+    let line = "for r in a b\ndo\n factorium issue comment \"${r}\" 8 \"$r: T\"\ndone";
+    assert_eq!(filed(line), [["a", "8", "$r: T"], ["b", "8", "$r: T"]]);
+    // Of two loops, each its own; a name looped over again, its last words.
+    let line = "for r in a b; do for t in x y; do factorium issue add $r $t; done; done";
+    let each = [["a", "x"], ["b", "x"], ["a", "y"], ["b", "y"]];
+    assert_eq!(filed(line), each);
+    let line = "for r in a; do ls; done; for r in b; do factorium issue add $r T; done";
+    assert_eq!(filed(line), [["b", "T"]]);
+    // What the shell expands stays as written, and names no checkout.
+    let line = "for r in $x; do factorium issue add $r T; done; factorium issue add $q T";
+    assert_eq!(filed(line), [["$x", "T"], ["$q", "T"]]);
+}
+
+#[test]
 fn a_checkout_registered_names_its_checkout_and_help_or_other_commands_register_none() {
     let line = "factorium checkout add wxread /h/Developments/wxread; \
         ~/bin/factorium checkout add --base main --proving proving --role /r --db /d slimfit /h/s >/dev/null; \
