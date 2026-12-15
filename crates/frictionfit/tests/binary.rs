@@ -1309,6 +1309,33 @@ fn with_the_control_center_unknown_nothing_is_counted_nor_filed() {
     }
 }
 
+/// In a factorium worker's session factorium refuses the control center's
+/// read: the fix is one a worker can do, and the topic it names says how.
+#[test]
+fn a_read_factorium_guards_from_a_worker_names_the_check_a_worker_can_do() {
+    let world = desks("worker-session");
+    let refusal = r#"{"error": {"code": "guarded", "message": "a worker runs only its own"}}"#;
+    let fix_when = |script: &str| {
+        world.settings(script);
+        let answer = world.doctor(&[]);
+        assert_eq!(answer["tools"], json!([]), "{answer}");
+        let (refused, code) = world.run(&["next", "--all"]);
+        assert_eq!(code, 3, "{refused}");
+        let fix = answer["findings"][0]["fix"].as_str().unwrap().to_owned();
+        assert_eq!(refused["faults"][0]["fix"], fix.as_str(), "{refused}");
+        fix
+    };
+    let guarded = fix_when(&format!("echo '{refusal}'; exit 1"));
+    assert!(guarded.contains("`frictionfit help report`"), "{guarded}");
+    assert!(guarded.contains("no key"), "{guarded}");
+    // Any other refusal is the host's to fix.
+    let other = fix_when(&format!(
+        "echo '{}'; exit 1",
+        refusal.replace("guarded", "store")
+    ));
+    assert!(other.contains("factorium on its PATH"), "{other}");
+}
+
 #[test]
 fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan() {
     let world = desks("before");

@@ -24,12 +24,26 @@ use crate::places::{git, real};
 /// The program's name, on the PATH.
 pub const PROGRAM: &str = "factorium";
 
-/// What fixes factorium not answering.
-const FIX: &str = "run frictionfit on the host factorium runs, factorium on its PATH";
+/// A call that failed: why, as a sentence, and what fixes it.
+pub struct Failed {
+    why: String,
+    fix: &'static str,
+}
 
-/// What `factorium args` answered, read as JSON, `stdin` given it: why not,
-/// as a sentence, when it does not run, refuses or answers no JSON.
-fn run(args: &[&str], stdin: Option<&str>) -> Result<Value, String> {
+/// Factorium not answering, or answering what it should not.
+impl From<String> for Failed {
+    fn from(why: String) -> Failed {
+        let fix = "run frictionfit on the host factorium runs, factorium on its PATH";
+        Failed { why, fix }
+    }
+}
+
+/// What fixes a call factorium refuses a worker's session (`guarded`).
+const GUARDED: &str = "this is a factorium worker's session, which factorium refuses this call: no key was counted or dropped here; check a key by hand as `frictionfit help report` says (When doctor counts nothing), and leave `next --all` to factorium's `[idle]`";
+
+/// What `factorium args` answered, read as JSON, `stdin` given it: why not
+/// when it does not run, refuses or answers no JSON.
+fn run(args: &[&str], stdin: Option<&str>) -> Result<Value, Failed> {
     // Its first two words: never a title or a comment's text.
     let shown = format!("{PROGRAM} {}", args[..args.len().min(2)].join(" "));
     let mut child = Command::new(PROGRAM)
@@ -54,26 +68,31 @@ fn run(args: &[&str], stdin: Option<&str>) -> Result<Value, String> {
         // What it said, on whichever stream it said it.
         let said = [&output.stderr, &output.stdout].map(|said| String::from_utf8_lossy(said));
         let said = format!("{} {}", said[0].trim(), said[1].trim());
-        return Err(format!("{shown} failed: {}", said.trim()));
+        let mut failed = Failed::from(format!("{shown} failed: {}", said.trim()));
+        let refusal: Option<Value> = serde_json::from_slice(&output.stdout).ok();
+        if refusal.is_some_and(|said| said["error"]["code"] == "guarded") {
+            failed.fix = GUARDED;
+        }
+        return Err(failed);
     }
     serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("{shown} answered no JSON: {error}"))
+        .map_err(|error| format!("{shown} answered no JSON: {error}").into())
 }
 
 /// A failed call, as a finding.
-pub fn finding(why: String) -> Finding {
+pub fn finding(failed: Failed) -> Finding {
     Finding {
-        finding: why,
-        fix: FIX.to_owned(),
+        finding: failed.why,
+        fix: failed.fix.to_owned(),
     }
 }
 
 /// A failed call that leaves the command nothing to do, as its refusal.
-pub fn refused(why: String) -> Answer {
+pub fn refused(failed: Failed) -> Answer {
     Answer::refused(vec![Fault {
         code: Refusal::Factorium,
-        message: why,
-        fix: FIX.to_owned(),
+        message: failed.why,
+        fix: failed.fix.to_owned(),
     }])
 }
 
@@ -102,7 +121,7 @@ pub struct Worker {
 
 impl Worker {
     /// The issue it works, as it is now.
-    pub fn issue(&self) -> Result<Issue, String> {
+    pub fn issue(&self) -> Result<Issue, Failed> {
         let number = self.number.to_string();
         let shown = run(&["issue", "show", &self.checkout, &number], None)?;
         let text = |key| shown.get(key).and_then(Value::as_str).unwrap_or("");
@@ -140,7 +159,7 @@ impl Host {
 /// What factorium says of this host; why not, when it does not say all of
 /// it: an unknown control center is never read as none, nor are unknown
 /// workers or an unknown watch.
-pub fn host(findings: &mut Vec<Finding>) -> Result<Host, String> {
+pub fn host(findings: &mut Vec<Finding>) -> Result<Host, Failed> {
     let (checkouts, clones) = checkouts(findings)?;
     let (workers, watch) = workers()?;
     Ok(Host {
@@ -154,7 +173,7 @@ pub fn host(findings: &mut Vec<Finding>) -> Result<Host, String> {
 
 /// The workers `factorium workers --all` answers, and the watch's directory,
 /// which it answers whether or not a watch is running.
-fn workers() -> Result<(HashMap<PathBuf, Worker>, PathBuf), String> {
+fn workers() -> Result<(HashMap<PathBuf, Worker>, PathBuf), Failed> {
     let answer = run(&["workers", "--all"], None)?;
     let rows = answer.get("workers").and_then(Value::as_array);
     let rows =
@@ -185,7 +204,7 @@ fn workers() -> Result<(HashMap<PathBuf, Worker>, PathBuf), String> {
 }
 
 /// The directory `factorium settings owner_chat_dir` answers as its `value`.
-fn control_center() -> Result<Option<String>, String> {
+fn control_center() -> Result<Option<String>, Failed> {
     let setting = run(&["settings", "owner_chat_dir"], None)?;
     match setting.get("value") {
         Some(Value::Null) => Ok(None),
@@ -195,9 +214,9 @@ fn control_center() -> Result<Option<String>, String> {
             let dir = dir.to_string_lossy();
             Ok(Some(format!("{}/", dir.trim_end_matches('/'))))
         }
-        _ => Err(String::from(
+        _ => Err(Failed::from(String::from(
             "factorium settings owner_chat_dir answered no directory",
-        )),
+        ))),
     }
 }
 
@@ -219,7 +238,7 @@ fn has_program(name: &str, clone: &Path) -> Result<bool, Finding> {
 /// one checkout being known is a finding.
 fn checkouts(
     findings: &mut Vec<Finding>,
-) -> Result<(Vec<Checkout>, BTreeMap<String, PathBuf>), String> {
+) -> Result<(Vec<Checkout>, BTreeMap<String, PathBuf>), Failed> {
     let listed = run(&["checkout", "list"], None)?;
     let rows = listed
         .as_array()
@@ -263,7 +282,7 @@ fn checkouts(
 /// issue whose title begins `friction report <tool>` and whose body names a
 /// friction key of `tool` (`report::of_tool`), reports filed per key before
 /// among them.
-pub fn reports(tool: &str) -> Result<Vec<Report>, String> {
+pub fn reports(tool: &str) -> Result<Vec<Report>, Failed> {
     let listed = run(&["issue", "list", tool, "--closed"], None)?;
     let rows = listed
         .as_array()
@@ -294,7 +313,7 @@ pub fn reports(tool: &str) -> Result<Vec<Report>, String> {
 }
 
 /// Files a report on `tool`'s checkout: its number.
-pub fn file(tool: &str, title: &str, body: &str) -> Result<u64, String> {
+pub fn file(tool: &str, title: &str, body: &str) -> Result<u64, Failed> {
     let filed = run(
         &["issue", "add", tool, title, "--body-file", "-"],
         Some(body),
@@ -302,10 +321,10 @@ pub fn file(tool: &str, title: &str, body: &str) -> Result<u64, String> {
     filed
         .get("number")
         .and_then(Value::as_u64)
-        .ok_or_else(|| format!("factorium issue add {tool} answered no number"))
+        .ok_or_else(|| format!("factorium issue add {tool} answered no number").into())
 }
 
 /// Adds `text` as a comment on issue `number` of `tool`'s checkout.
-pub fn comment(tool: &str, number: u64, text: &str) -> Result<(), String> {
+pub fn comment(tool: &str, number: u64, text: &str) -> Result<(), Failed> {
     run(&["issue", "comment", tool, &number.to_string(), text], None).map(drop)
 }

@@ -18,7 +18,8 @@ impl Issue {
     /// Whether a line of it names `file` as `tool`'s: below the tool's name
     /// (`~/Developments/<tool>/<file>`), or right after it
     /// (`<tool>'s <file>:77`), where a word with no `/` or `.` is a command's,
-    /// not a file.
+    /// not a file, and one with a `/` may be only the end of the file's path
+    /// (`common/alignment.md`).
     pub fn names(&self, tool: &str, file: &str) -> bool {
         let below = format!("{tool}/{file}");
         let path = file.contains('/') || file.contains('.');
@@ -29,7 +30,9 @@ impl Issue {
                 if word.is_empty() || word == "s" {
                     continue;
                 }
-                if ends(word, &below) || (after && path && word == file) {
+                if ends(word, &below)
+                    || (after && path && (word == file || (word.contains('/') && ends(file, word))))
+                {
                     return true;
                 }
                 after = ends(word, tool);
