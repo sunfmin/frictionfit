@@ -1,0 +1,22 @@
+{
+  "tree": "8e7e33417c5cbecee3600099d8b8430b03c0ab5a+58ebf91887082276",
+  "picker": "codex:01a27756-0c14-7691-a309-1ba8b5d1621b:default",
+  "author": "claude-code:5f91b465-dca1-5e5c-b87e-58278c7d8a43:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/places.rs:28:30: replace > with >= in bound",
+        "why": "The tests set a positive override, so accepting zero instead of falling back to five seconds could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:211:32: replace + with - in answered",
+        "why": "The hung-git test can still report a timeout through the stdout wait, so the expired exit deadline may only surface when git closes stdout before it exits.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 13
+}
