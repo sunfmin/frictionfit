@@ -176,7 +176,7 @@ check = ["test a_worker_reading_another_tool_s_file_beside_its_own_is_surveying_
 [[promise]]
 name = "filing-elsewhere-still-counts"
 says = "A session that files nothing on the tool, or files on another checkout only, still makes its frictions."
-source = "docs/adr/0007-a-session-that-files-on-a-tool-was-diagnosing-it.md:7"
+source = "docs/adr/0007-a-session-that-files-on-a-tool-was-diagnosing-it.md:9"
 check = ["test a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhere_was_not"]
 
 # ADR 0008's.
