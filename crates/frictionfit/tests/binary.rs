@@ -252,6 +252,7 @@ impl World {
 
     fn write_record(&self, name: &str, text: &str) {
         let path = self.home().join(".claude/projects/-work").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
 
@@ -985,7 +986,7 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(8), "{export}");
+    assert_eq!(export["version"], json!(9), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
         "derived",
@@ -2863,6 +2864,50 @@ fn a_worker_whose_issue_names_either_tool_of_a_detour_misses_none() {
     world.write_record("none.jsonl", &detour);
     let key = "factorium-rex:skills/factorium-rex/SKILL.md#description";
     assert_eq!(counted_keys(&world), [key]);
+}
+
+#[test]
+fn a_subagent_misses_no_tool_its_main_record_or_its_prompt_ran_or_named_before() {
+    let world = missing("missed-subagent", &[]);
+    listed(&world, &["docfit", "truefit"]);
+    let main = world.fixture("missed-not-main-ran.jsonl", &date(1));
+    let sub = world.fixture("missed-not-main-ran-subagent.jsonl", &date(1));
+    // Each session of its own: its main record, and its subagent's.
+    let write = |id: &str, main: &str, sub: &str| {
+        let own = |text: &str| text.replace("s-main", id);
+        world.write_record(&format!("{id}.jsonl"), &own(main));
+        world.write_record(&format!("{id}/subagents/agent-a1.jsonl"), &own(sub));
+    };
+    let unrun = main.replace("truefit --help | head -80", "ls");
+    let told = |says: &str| sub.replace("exactly.", says);
+    write("s-main", &main, &sub);
+    let asks = unrun.replace(
+        "{\"type\":\"tool_use\",\"id\":\"t1\"",
+        "{\"type\":\"text\",\"text\":\"Keep truefit green.\"},{\"type\":\"tool_use\",\"id\":\"t1\"",
+    );
+    assert_ne!(asks, unrun);
+    write("s-wrote", &asks, &sub);
+    write("s-told", &unrun, &told("and keep `truefit check` green."));
+    write("s-other", &unrun, &told("and cut to docfit's budgets."));
+    misses_none(&world);
+    // A main record that ran it only after its subagent did sent it nowhere.
+    write("s-after", &main.replace("T10:00:00", "T10:05:00"), &sub);
+    write("s-unrun", &unrun, &sub);
+    let key = "truefit:skills/truefit/SKILL.md#description";
+    assert_eq!(counted_keys(&world), [key]);
+    let rows = world.frictions();
+    let sessions = Vec::from_iter(rows.iter().map(|row| row["session"].as_str().unwrap()));
+    assert_eq!(sessions, ["s-after", "s-unrun"]);
+    // One the version before kept is dropped, its record read again, once.
+    world.write_record("s-after.jsonl", &main.replace("s-main", "s-after"));
+    let store = world.0.join("store.db");
+    let back = "PRAGMA user_version = 8";
+    let status = Command::new("sqlite3").arg(store).arg(back).status();
+    assert!(status.unwrap().success());
+    assert_eq!(counted_keys(&world), [key]);
+    let rows = world.frictions();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["session"], "s-unrun");
 }
 
 #[test]

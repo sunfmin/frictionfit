@@ -14,7 +14,7 @@ use rusqlite::{OpenFlags, OptionalExtension};
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::kept::{Found, Ran, Surveyed, Used, Working};
 use frictionfit_core::record::{
-    Checkout, Session, agy_entry, derived, entry, not_installed, workspace_uris,
+    Checkout, Session, agy_entry, derived, entry, knew, not_installed, workspace_uris,
 };
 use frictionfit_core::{BINARY, Finding, Read};
 
@@ -221,7 +221,11 @@ fn scan_record(
         // Placed, read before or not: what the session read of the tools it
         // works on and of others decides which of its later reads a survey
         // pairs.
-        let taken = session.take(index, &entry, &places.of(&entry.paths()), scan.checkouts);
+        let mut taken = session.take(index, &entry, &places.of(&entry.paths()), scan.checkouts);
+        taken.frictions.retain(|friction| {
+            let main = friction.missed().then(|| main_record(&file.path)).flatten();
+            !main.is_some_and(|main| knew(&main, &friction.tool, &friction.at, scan.home))
+        });
         for friction in taken.frictions.iter().filter(|one| one.missed()) {
             missed.insert((index, friction.tool.clone()), friction.clone());
         }
@@ -282,6 +286,17 @@ fn scan_record(
         )
         .map_err(failed)?;
     keeping.commit()
+}
+
+/// What the main record of the session of the subagent whose record is `path`
+/// (`<session>/subagents/…`, beside `<session>.jsonl`) holds: none for a
+/// record of no subagent, or one whose main record cannot be read. Read only
+/// for a missed tool, which few subagents show.
+fn main_record(path: &Path) -> Option<String> {
+    let subagents = path.ancestors().find(|dir| dir.ends_with("subagents"))?;
+    let main = subagents.parent()?.with_extension("jsonl");
+    let content = std::fs::read(main).ok()?;
+    Some(String::from_utf8_lossy(&content).into_owned())
 }
 
 /// Discovers Claude Code (`~/.claude/projects/**/*.jsonl`) and `agy`
