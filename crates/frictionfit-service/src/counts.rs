@@ -4,7 +4,6 @@
 //! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;
@@ -14,10 +13,11 @@ use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::Friction;
-use frictionfit_core::survey::{factorium_scripts, is_config, runs};
+use frictionfit_core::survey::is_config;
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
+use crate::gate::factorium_run;
 use crate::keep::friction;
 use crate::places::{ignored, is_dir};
 
@@ -134,27 +134,6 @@ pub(crate) fn counted(
         })
     });
     Ok((kept, cursor))
-}
-
-/// The scripts the gate and the cut of the checkout at `clone` run: those
-/// its factorium.toml names, and each file of the checkout one of those
-/// scripts runs, and so on; none when it has no factorium.toml.
-fn factorium_run(clone: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(clone.join("factorium.toml"));
-    let mut scripts = text.as_deref().map(factorium_scripts).unwrap_or_default();
-    let mut next = 0;
-    while let Some(script) = scripts.get(next) {
-        next += 1;
-        let Ok(text) = std::fs::read_to_string(clone.join(script)) else {
-            continue;
-        };
-        for run in runs(&text) {
-            if clone.join(&run).is_file() && !scripts.contains(&run) {
-                scripts.push(run);
-            }
-        }
-    }
-    scripts
 }
 
 /// Each tool and its frictions, of `kept` as `counted` orders them.

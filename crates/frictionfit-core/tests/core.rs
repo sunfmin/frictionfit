@@ -854,6 +854,7 @@ fn agy_truncated_run_command_extracts_filing_helps_and_reads_and_marks_session_w
         name: String::from("frictionfit"),
         origin: String::from("github.com/sunfmin/frictionfit"),
         program: true,
+        gate: Vec::new(),
     }];
     let mut places = BTreeMap::new();
     places.insert(
@@ -1014,11 +1015,13 @@ fn registering_a_checkout_that_is_no_program_marks_no_tool_worked_on() {
             name: String::from("slimfit"),
             origin: String::from("github.com/sunfmin/slimfit"),
             program: true,
+            gate: Vec::new(),
         },
         Checkout {
             name: String::from("wxread"),
             origin: String::from("github.com/sunfmin/wxread"),
             program: false,
+            gate: Vec::new(),
         },
     ];
     let entry = agy_entry(

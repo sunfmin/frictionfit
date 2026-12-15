@@ -88,6 +88,8 @@ pub const STEPS: &[&str] = &[
     // Each record is read again, once: a missed tool kept in it that the
     // rules no longer find is dropped (ADR 0010).
     "UPDATE scanned SET placed = 0",
+    // Once more: a tool first run as a step of the gate is missed no longer.
+    "UPDATE scanned SET placed = 0",
 ];
 
 /// How many days back `doctor` counts frictions.

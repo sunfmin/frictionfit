@@ -19,6 +19,7 @@ use frictionfit_core::record::Checkout;
 use frictionfit_core::report::{Report, of_tool, titled};
 use frictionfit_core::{Answer, Fault, Finding, Refusal};
 
+use crate::gate::gate_steps;
 use crate::places::{git, real};
 
 /// The program's name, on the PATH.
@@ -262,6 +263,7 @@ fn checkouts(
                     name: name.to_owned(),
                     origin,
                     program,
+                    gate: gate_steps(clone),
                 });
                 if program {
                     clones.insert(name.to_owned(), clone.to_owned());

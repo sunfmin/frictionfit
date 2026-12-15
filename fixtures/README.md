@@ -11,9 +11,7 @@ Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fiel
 - `survey-gate-script.jsonl`: a real session of factorium's watch (bdecf7c0, 2026-12-09), its line 2045: it reads factorium's models/margin.sh, which factorium's gate.sh and slow.sh run. Expected: no friction.
 - `missed-named.jsonl`: synthetic. The person names `mattpocock-cli` in their message, and the agent's next call runs `mattpocock-cli help upstream`, the session's first run of it. Expected: one missed-tool friction of `mattpocock-cli`; none when it ran in the control center. Its message holds `USER-SAID-THIS`, which no report may quote.
 - `missed-detour.jsonl`: synthetic, the case measured by two fresh agents asked for a refactoring review. For one request the agent runs `slimfit --help`, then `mattpocock-cli help upstream`. Expected: one missed-tool friction of `mattpocock-cli`, none of `slimfit`.
-- `missed-not-<shape>.jsonl`: synthetic, the shapes of real sessions wrongly counted. Expected: no missed tool. The `issue-names-…` ran in the worktrees of hoist's workers 1 to 3.
+- `missed-not-<shape>.jsonl`: synthetic, of real sessions wrongly counted. Expected: none missed. The `issue-names-…` ran in the worktrees of hoist's workers 1 to 3, `gate-step` in worker 1's.
 - `agy-slimfit-source.jsonl`: synthetic `agy` transcript (`PLANNER_RESPONSE` with JSON-encoded string `args`, `USER_INPUT`, `GENERIC`). After `slimfit keep --help`, it reads slimfit's src/keep.rs via `read_file` and lists slimfit via `run_command`. Expected: frictions for tool `slimfit`, carrying `slimfit keep --help` and agent `content`, with user input, thinking, tool output and tokens excluded. Its input names slimfit: missed too.
 
-The real ones were dated 2026-12-05 here, as the tests replace that date.
-
-The real ones ran on a host whose home is `/Users/sunfmin`; the tool's checkouts list maps a repo by its origin URL (`github.com/sunfmin/<tool>`), never by a home path.
+The real ones, dated 2026-12-05 as the tests replace that date, ran on a host whose home is `/Users/sunfmin`; the tool's checkouts list maps a repo by its origin URL (`github.com/sunfmin/<tool>`), never by a home path.

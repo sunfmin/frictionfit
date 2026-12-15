@@ -427,10 +427,24 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
     }
 }
 
+impl Call {
+    /// Each run of a tool of `checkouts`, in the order run.
+    fn tools(&self, checkouts: &[Checkout]) -> Vec<&Run> {
+        let mut tools = Vec::new();
+        for run in &self.runs {
+            if checkouts.iter().any(|c| c.program && c.name == run.name) {
+                tools.push(run);
+            }
+        }
+        tools
+    }
+}
+
 impl Entry {
     /// The local paths the scan needs to know the repository of: where
-    /// the entry ran, each file it edited, and each path its calls read.
-    pub fn paths(&self) -> Vec<String> {
+    /// the entry ran, each file it edited, each path its calls read, and
+    /// where they ran a tool of `checkouts`.
+    pub fn paths(&self, checkouts: &[Checkout]) -> Vec<String> {
         let mut paths = Vec::new();
         for path in self.cwds.iter().chain(&self.edits) {
             push_unique(&mut paths, path);
@@ -440,6 +454,9 @@ impl Entry {
                 for path in &call.local {
                     push_unique(&mut paths, path);
                 }
+                for run in call.tools(checkouts) {
+                    push_unique(&mut paths, &run.dir);
+                }
             }
         }
         paths
@@ -447,13 +464,15 @@ impl Entry {
 }
 
 /// A checkout of factorium: its name, its repository's origin in
-/// `origin::origin`'s form, and whether it has a program, so is a tool
-/// (`GLOSSARY.md`).
+/// `origin::origin`'s form, whether it has a program, so is a tool
+/// (`GLOSSARY.md`), and the steps its gate runs, each a program and its
+/// subcommand (`survey::steps`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checkout {
     pub name: String,
     pub origin: String,
     pub program: bool,
+    pub gate: Vec<(String, String)>,
 }
 
 /// Where a local path is: its repository's origin, and the path in the
@@ -620,6 +639,17 @@ fn protocol(run: &Run) -> bool {
     run.name == "factorium" && run.sub == "worker"
 }
 
+/// Whether `run` is a step of the gate of the checkout it ran in, by
+/// `places`: the gate picked the tool, not the agent (ADR 0010).
+fn gate_step(run: &Run, places: &BTreeMap<String, Place>, checkouts: &[Checkout]) -> bool {
+    let Some(place) = places.get(&run.dir) else {
+        return false;
+    };
+    let step = (run.name.clone(), run.sub.clone());
+    let mut here = checkouts.iter().filter(|c| c.origin == place.origin);
+    !run.help && here.any(|checkout| checkout.gate.contains(&step))
+}
+
 /// What one entry gives: its frictions, missed tools (ADR 0008) among them; the tools whose own repository it
 /// ran in or that it filed an issue on, whose source the session reads,
 /// before and after, as their own; the tools its calls ran; the checkouts its
@@ -724,7 +754,7 @@ impl Session {
                 self.mark_working(taken, name);
             }
         }
-        self.runs(entry, call, checkouts, taken);
+        self.runs(entry, call, places, checkouts, taken);
         // What it read, local or fetched: each repository's origin and file.
         let mut read: Vec<(&str, &str)> = Vec::new();
         for path in &call.local {
@@ -784,20 +814,24 @@ impl Session {
 
     /// Takes the tools `call` of `entry` runs: one the session runs for the
     /// first time, does not work on and has installed is missed (ADR 0008)
-    /// when the person named it in this request, or by a detour.
-    fn runs(&mut self, entry: &Entry, call: &Call, checkouts: &[Checkout], taken: &mut Taken) {
-        let mut tools: Vec<&Run> = Vec::new();
-        for run in &call.runs {
-            if checkouts.iter().any(|c| c.program && c.name == run.name) {
-                tools.push(run);
-            }
-        }
+    /// when the person named it in this request, or by a detour, unless that
+    /// run was a step of the gate.
+    fn runs(
+        &mut self,
+        entry: &Entry,
+        call: &Call,
+        places: &BTreeMap<String, Place>,
+        checkouts: &[Checkout],
+        taken: &mut Taken,
+    ) {
+        let mut tools = call.tools(checkouts);
         for run in &tools {
             push_unique(&mut taken.used, &run.name);
             if self.ran.insert(run.name.clone())
                 && !self.working.contains(&run.name)
                 && !self.absent(call, &run.name)
                 && let Some(missed) = self.missed(run, entry, call)
+                && (missed.evidence.named || !gate_step(run, places, checkouts))
             {
                 taken.frictions.push(missed);
             }

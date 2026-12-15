@@ -216,7 +216,8 @@ fn scan_record(
         // Placed, read before or not: what the session read of the tools it
         // works on and of others decides which of its later reads a survey
         // pairs.
-        let taken = session.take(index, &entry, &places.of(&entry.paths()), scan.checkouts);
+        let at = places.of(&entry.paths(scan.checkouts));
+        let taken = session.take(index, &entry, &at, scan.checkouts);
         for friction in taken.frictions.iter().filter(|one| one.missed()) {
             missed.insert((index, friction.tool.clone()), friction.clone());
         }

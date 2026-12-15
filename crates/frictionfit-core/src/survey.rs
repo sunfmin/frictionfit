@@ -2,7 +2,7 @@
 //! configuration as data. No help of the tool read could spare it, so it is
 //! no friction (ADR 0006).
 
-use crate::shell::simple_commands;
+use crate::shell::{reads, simple_commands};
 
 /// The files and directories of a checkout other tools keep about it, read
 /// as data, never to learn the tool: how factorium and its fits run it and
@@ -34,12 +34,17 @@ pub fn is_config(file: &str, scripts: &[String]) -> bool {
     CONFIG.iter().any(within) || scripts.iter().any(|script| script == file)
 }
 
-/// The scripts factorium runs to gate and to cut a checkout whose
-/// `factorium.toml` is `text`: those the commands of `[gate]` and the
-/// `steps` of `[cut]` run, as `runs` reads each command, a script run twice
-/// named twice.
-pub fn factorium_scripts(text: &str) -> Vec<String> {
-    let mut scripts = Vec::new();
+/// The shell commands factorium runs to gate and to cut a checkout.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Commands {
+    pub gate: Vec<String>,
+    pub cut: Vec<String>,
+}
+
+/// The commands of a checkout whose `factorium.toml` is `text`: those of
+/// `[gate]`, and the `steps` of `[cut]`.
+pub fn factorium_commands(text: &str) -> Commands {
+    let mut found = Commands::default();
     let mut table = "";
     // Whether the line before left `steps`, an array, open.
     let mut open = false;
@@ -68,9 +73,26 @@ pub fn factorium_scripts(text: &str) -> Vec<String> {
         }
         let (commands, closed) = strings(value);
         open &= !closed;
-        scripts.extend(commands.iter().flat_map(|command| runs(command)));
+        let of = match table {
+            "[gate]" => &mut found.gate,
+            _ => &mut found.cut,
+        };
+        of.extend(commands);
     }
-    scripts
+    found
+}
+
+/// The steps the shell commands `text` (a command line, or a whole script)
+/// run, each a program and its subcommand: a program run without one, or
+/// asked for its help, is no step that tells the tool's work.
+pub fn steps(text: &str) -> Vec<(String, String)> {
+    let mut steps = Vec::new();
+    for run in reads(text, "", "").runs {
+        if !run.help && !run.sub.is_empty() {
+            steps.push((run.name, run.sub));
+        }
+    }
+    steps
 }
 
 /// The scripts of the repository the shell commands `text` (a command
@@ -134,24 +156,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn factorium_s_scripts_are_the_paths_gate_s_commands_and_cut_s_steps_run() {
+    fn factorium_s_commands_are_gate_s_and_cut_s_steps() {
         let text = "[gate]\nfast = \"./gate.sh\"\nslow = 'FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh'\nfast_limit = 600\nregenerated = [\"docs/made.md\"]\n[cut]\nformula = \"me/tap/web\"\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\", 'cut/next.sh']\n[idle]\nsteps = [\"./soak.sh\"]\n";
         assert_eq!(
-            factorium_scripts(text),
-            [
-                "gate.sh",
-                "scripts/slow.sh",
-                "ci/run.sh",
-                "packaging/release.sh",
-                "cut/next.sh"
-            ]
+            factorium_commands(text),
+            Commands {
+                gate: vec![
+                    "./gate.sh".into(),
+                    "FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh".into()
+                ],
+                cut: vec![
+                    "packaging/release.sh cut $FACTORIUM_VERSION".into(),
+                    "cut/next.sh".into()
+                ],
+            }
         );
     }
 
     #[test]
     fn cut_s_steps_are_read_over_several_lines() {
         let text = "[cut]\nsteps = [ # in order\n  \"git commit -am \\\"Release [$V]\\\" && ./tag.sh\",\n  # \"./old.sh\",\n  'cut/install'\n]\nformula = \"me/tap/web\"\n[idle]\ntasks = \"./idle.sh\"\n";
-        assert_eq!(factorium_scripts(text), ["tag.sh", "cut/install"]);
+        let cut = ["git commit -am \"Release [$V]\" && ./tag.sh", "cut/install"];
+        assert_eq!(factorium_commands(text).cut, cut);
     }
 
     #[test]
