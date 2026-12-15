@@ -24,14 +24,27 @@ pub const CONFIG: [&str; 12] = [
     ".agents/skills",
 ];
 
-/// Whether `file`, of a checkout whose gate and cut run `scripts`, is its
-/// configuration: one of `CONFIG` or below it, or one of those scripts.
-pub fn is_config(file: &str, scripts: &[String]) -> bool {
-    let within = |kept: &&str| {
-        let below = file.strip_prefix(*kept);
-        below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
+/// Whether `file`, of a checkout that tracks `tracked` and whose gate
+/// and cut run `scripts`, is its configuration: one of `CONFIG` or below it,
+/// one of those scripts, or a directory with tracked files below it, each of
+/// them its configuration.
+pub fn is_config(file: &str, scripts: &[String], tracked: &[String]) -> bool {
+    let kept = |file: &str| {
+        CONFIG
+            .iter()
+            .any(|kept| file == *kept || is_below(file, kept))
+            || scripts.iter().any(|script| script == file)
     };
-    CONFIG.iter().any(within) || scripts.iter().any(|script| script == file)
+    let below = |one: &str| is_below(one, file);
+    kept(file)
+        || (tracked.iter().any(|one| below(one))
+            && !tracked.iter().any(|one| below(one) && !kept(one)))
+}
+
+/// Whether the path `file` is below the directory `dir`.
+fn is_below(file: &str, dir: &str) -> bool {
+    file.strip_prefix(dir)
+        .is_some_and(|below| below.starts_with('/'))
 }
 
 /// The scripts factorium runs to gate and to cut a checkout whose
@@ -190,7 +203,7 @@ mod tests {
             ".truefit",
             ".docfit/baseline.json",
         ] {
-            assert!(is_config(file, &scripts), "{file}");
+            assert!(is_config(file, &scripts, &[]), "{file}");
         }
         for file in [
             "src/gate.sh",
@@ -200,7 +213,7 @@ mod tests {
             ".claude/skills-old/SKILL.md",
             ".claude/settings.json",
         ] {
-            assert!(!is_config(file, &scripts), "{file}");
+            assert!(!is_config(file, &scripts, &[]), "{file}");
         }
     }
 }

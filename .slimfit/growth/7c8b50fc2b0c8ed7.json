@@ -1,0 +1,10 @@
+{
+  "tree": "ecd7b0ec8406fad5242ab5133293b0a87b814719+d1fba762150c532c",
+  "lines": 267,
+  "serves": "frictionfit#154",
+  "considered": "record::words and without were moved to naming, not copied; the request's list of runs was replaced by Search; counts' row reader is now shared as keep::friction; Issue::names matches a file after a tool's name, so it could not tell a tool spoken of alone",
+  "reviewer": "codex:01a27b6c-30a7-7071-ab43-74a78f9ca1b8:default",
+  "author": "claude-code:e8158a96-62b1-50ab-abc2-8682e7c5086c:opus",
+  "cut": "In crates/frictionfit-core/src/naming.rs, track unmatched suffixes of the tool name with strip_prefix instead of building and comparing candidate strings. In crates/frictionfit-core/src/record.rs, share string-or-block transcript extraction between person_said and not_installed while preserving their block filters, and use skip(1).step_by(2) to select instruction code spans instead of toggling a flag.",
+  "answer": "Made all three; the shared extraction reads text blocks only in both, as an answer's text is in text blocks. Down from 280 to 267 net lines."
+}

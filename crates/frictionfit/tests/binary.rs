@@ -998,9 +998,10 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(6), "{export}");
+    assert_eq!(export["version"], json!(8), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
+        "derived",
     ] {
         assert!(export["tables"][table].is_array(), "{export}");
     }
@@ -1354,7 +1355,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     let world = desks("before");
     assert_eq!(counted(&world).len(), 3);
     // The store as the version before kept it.
-    let back = "DROP TABLE used; DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let back = "DROP TABLE derived; DROP TABLE used; DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)
@@ -1419,6 +1420,72 @@ fn a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_anoth
     let answer = next(&world, &[]);
     let keys = ["slimfit:other.rs", "slimfit:beside.rs"];
     assert_eq!(filed_keys(&answer), keys, "{answer}");
+}
+
+/// Writes into `session`'s record that `starter` started it, as Claude Code
+/// does: a line before its entries, with no time or directory.
+fn started_by(world: &World, session: &str, starter: &str) {
+    let name = format!("{session}.jsonl");
+    let path = world.home().join(".claude/projects/-work").join(&name);
+    let line = json!({ "type": "derived-from", "v": 1, "sessionId": session, "sessions": [
+        { "type": "claude_code_session", "id": starter, "via": "subprocess", "started": session } ] });
+    let entries = std::fs::read_to_string(path).unwrap();
+    world.write_record(&name, &format!("{line}\n{entries}"));
+}
+
+#[test]
+fn a_session_another_started_counts_as_that_one_s_and_at_any_depth() {
+    let world = hoisted("started");
+    let worktree = world.worker("hoist", "Keep less", "As slimfit's src/review.rs does.");
+    let desk = world.dir("desk");
+    world.control_center(desk.to_str().unwrap());
+    let hoist = world.home().join("checkouts/hoist/src/keep.rs");
+    let hoist = hoist.to_str().unwrap();
+    // The starters: one in slimfit's repository, a worker of hoist whose
+    // issue names a file of slimfit, one in the control center, one on no
+    // tool.
+    let clone = world.home().join("Developments/slimfit");
+    reads_in(&world, "own.jsonl", "own", &clone, 8, &["own.rs"]);
+    reads_in(
+        &world,
+        "worker.jsonl",
+        "worker",
+        &worktree,
+        8,
+        &["src/review.rs"],
+    );
+    reads_in(&world, "desk.jsonl", "desk", &desk, 8, &["desk.rs"]);
+    reads(&world, "user", 8, &["user.rs"]);
+    // Each started one ran in no repository; records are read by name, so
+    // `a-blind` is read before its starter.
+    for (session, starter, files) in [
+        ("a-blind", "own", &["blind.rs", hoist][..]),
+        ("deeper", "a-blind", &["deeper.rs"]),
+        ("reviewer", "worker", &["src/review.rs"]),
+        ("aide", "desk", &["aide.rs"]),
+        ("helper", "user", &["helper.rs"]),
+    ] {
+        reads(&world, session, 9, files);
+        started_by(&world, session, starter);
+    }
+    // One compacted names itself: no starter, and no end to look for.
+    started_by(&world, "user", "user");
+    let left = ["helper.rs", "hoist:src/keep.rs", "user.rs"];
+    assert_eq!(counted(&world), left);
+
+    // The store as the version before kept it: the records of frictions that
+    // may count are read again, once, for who started their sessions.
+    let back = "DROP TABLE derived; PRAGMA user_version = 7";
+    let status = Command::new("sqlite3")
+        .arg(world.0.join("store.db"))
+        .arg(back)
+        .status();
+    assert!(status.unwrap().success());
+    let answer = world.doctor(&[]);
+    let read = json!({ "records": 8, "lines": 0 });
+    assert_eq!(answer["read"], read, "{answer}");
+    assert_eq!(counted(&world), left);
+    assert_eq!(world.doctor(&[])["read"]["records"], 0);
 }
 
 #[test]
@@ -2058,6 +2125,37 @@ fn a_script_the_gate_s_script_runs_is_configuration_and_one_no_gate_runs_counts(
     );
     let keys = ["factorium:checks.sh", "factorium:models/heavy.sh"];
     assert_eq!(counted_keys(&world), keys);
+}
+
+#[test]
+fn a_directory_is_configuration_when_every_file_tracked_below_it_is() {
+    let world = surveyed("gate-directory");
+    let origin = "git@github.com:sunfmin/truefit.git";
+    let checkout = world.repo("checkouts/truefit", origin);
+    world.repo("Developments/truefit", origin);
+    world.factorium(&["checkout", "add", "truefit", checkout.to_str().unwrap()]);
+    world.program("truefit", "#!/bin/sh\n");
+    std::fs::create_dir_all(checkout.join("packaging")).unwrap();
+    let gate = "DIST=out packaging/release.sh dry\nsh packaging/release-test.sh\n";
+    let track = |file: &str, text: &str| {
+        std::fs::write(checkout.join(file), text).unwrap();
+        let mut git = world.git();
+        git.arg("-C").arg(&checkout).args(["add", file]);
+        assert!(git.status().unwrap().success());
+    };
+    track("factorium.toml", "[gate]\nfast = \"./gate.sh\"\n");
+    track("gate.sh", gate);
+    track("packaging/release.sh", "");
+    track("packaging/release-test.sh", "");
+    // A worker modelling its own repo's cut on truefit's.
+    let call = "cd ~/Developments/truefit; grep -n cut -A4 factorium.toml; wc -l packaging/*; cat packaging/release.sh";
+    runs(&world, "cut", &[call]);
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // A file no gate runs, not tracked and then tracked.
+    std::fs::write(checkout.join("packaging/notes.md"), "").unwrap();
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    track("packaging/notes.md", "");
+    assert_eq!(counted_keys(&world), ["truefit:packaging"]);
 }
 
 #[test]
@@ -2748,4 +2846,125 @@ fn next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_descr
     let comments = world.issues("mattpocock-cli")[0]["comments"].to_string();
     assert!(comments.contains("Session s-later"), "{comments}");
     assert!(!comments.contains("USER-SAID-LATER"), "{comments}");
+}
+
+/// Asserts the store of `world` keeps or counts no missed tool, naming the
+/// sessions that miss one.
+fn misses_none(world: &World) {
+    let answer = world.doctor(&[]);
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    let rows = world.frictions();
+    let missed = |row: &Value| format!("{} misses {}", row["session"], row["tool"]);
+    let kept = Vec::from_iter(rows.iter().map(missed));
+    assert_eq!(answer["tools"], json!([]), "{kept:#?}");
+}
+
+/// Puts each of `tools` on factorium's list beside `missing`'s; factorium's
+/// own program is the stand-in, on the PATH already.
+fn listed(world: &World, tools: &[&str]) {
+    for tool in tools {
+        let origin = format!("https://github.com/sunfmin/{tool}");
+        let checkout = world.repo(&format!("checkouts/{tool}"), &origin);
+        if *tool == "factorium" {
+            world.factorium(&["checkout", "add", tool, checkout.to_str().unwrap()]);
+        } else {
+            world.checkouts(&[(tool, &checkout)]);
+        }
+    }
+}
+
+#[test]
+fn a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none() {
+    let fixtures = [
+        "missed-not-person-names-other.jsonl",
+        "missed-not-worker-protocol.jsonl",
+        "missed-not-one-call.jsonl",
+        "missed-not-prescribed.jsonl",
+        "missed-not-later-step.jsonl",
+        "missed-not-factorium-typed.jsonl",
+        "missed-not-starting-prompt.jsonl",
+        "missed-not-path.jsonl",
+        "missed-not-not-installed.jsonl",
+    ];
+    let world = missing("missed-not", &fixtures);
+    listed(
+        &world,
+        &[
+            "agent-cli",
+            "dockhand",
+            "factorium",
+            "factorium-rex",
+            "lightbox",
+            "rolesmith",
+            "truefit",
+        ],
+    );
+    misses_none(&world);
+}
+
+#[test]
+fn a_worker_whose_issue_names_either_tool_of_a_detour_misses_none() {
+    let world = missing("missed-issue", &[]);
+    let tools = [
+        "factorium",
+        "factorium-rex",
+        "hoist",
+        "rolesmith",
+        "tide-cli",
+        "truefit",
+    ];
+    listed(&world, &tools);
+    for (title, body) in [
+        ("Run rolesmith sync --global after each cut", "Do it."),
+        ("Split the package", "Keep `truefit check` green."),
+        (
+            "Name the needs",
+            "Declare them the way factorium.toml does.",
+        ),
+    ] {
+        world.worker("hoist", title, body);
+    }
+    // One whose issue names neither.
+    world.worker("hoist", "Hoist more", "Hoist it.");
+    for name in ["tool", "other", "file"] {
+        world.record(&format!("missed-not-issue-names-{name}.jsonl"), &date(1));
+    }
+    misses_none(&world);
+    let detour = world.fixture("missed-not-issue-names-other.jsonl", &date(1));
+    let detour = detour
+        .replace("hoist-2-1", "hoist-4-1")
+        .replace("s-issue", "s-none");
+    world.write_record("none.jsonl", &detour);
+    let key = "factorium-rex:skills/factorium-rex/SKILL.md#description";
+    assert_eq!(counted_keys(&world), [key]);
+}
+
+#[test]
+fn a_record_read_again_drops_or_rewrites_the_misses_it_shows_otherwise_each_a_change() {
+    let world = missing("missed-dropped", &["missed-detour.jsonl"]);
+    let fixture = world.fixture("missed-not-not-installed.jsonl", &date(1));
+    listed(&world, &["dockhand"]);
+    let lines = Vec::from_iter(fixture.split_inclusive('\n'));
+    // The call is kept before its answer is written.
+    world.write_record("dockhand.jsonl", &lines[..2].concat());
+    let dockhand = "dockhand:skills/dockhand/SKILL.md#description";
+    assert_eq!(counted_keys(&world), [dockhand, MISSED_KEY]);
+    let cursor = world.doctor(&[])["cursor"].as_str().unwrap().to_owned();
+    world.write_record("dockhand.jsonl", &fixture);
+    assert_eq!(counted_keys(&world), [MISSED_KEY]);
+    let (changes, _) = changes(&world, &cursor);
+    let [dropped] = &of_kind(&changes, "friction")[..] else {
+        panic!("not one change: {changes:?}");
+    };
+    assert_eq!(dropped["from"]["tool"], "dockhand", "{dropped}");
+    assert_eq!(dropped["to"], Value::Null, "{dropped}");
+    // One an older release kept as named, its record yet to be read again.
+    let kept = world.frictions();
+    let sql = "UPDATE friction SET evidence = '{\"calls\":[],\"helps\":[],\"named\":true}'; \
+               UPDATE scanned SET placed = 0";
+    let store = world.0.join("store.db");
+    let status = Command::new("sqlite3").arg(store).arg(sql).status();
+    assert!(status.unwrap().success());
+    assert_eq!(counted_keys(&world), [MISSED_KEY]);
+    assert_eq!(world.frictions(), kept);
 }

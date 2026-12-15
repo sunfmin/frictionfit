@@ -3,7 +3,7 @@
 //! far each record was read. `scan` is its one entry; `doctor` and
 //! `next --all` each begin with it.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -13,7 +13,9 @@ use rusqlite::{OpenFlags, OptionalExtension};
 
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::kept::{Found, Ran, Surveyed, Used, Working};
-use frictionfit_core::record::{Checkout, Session, agy_entry, entry, workspace_uris};
+use frictionfit_core::record::{
+    Checkout, Session, agy_entry, derived, entry, not_installed, workspace_uris,
+};
 use frictionfit_core::{BINARY, Finding, Read};
 
 use crate::factorium::Host;
@@ -124,9 +126,12 @@ struct Scan<'a> {
 /// line, with `rescan`) give frictions, each found from the start on; the
 /// lines before them only tell the session's help commands and text, where
 /// it ran, the tools it ran and what it read, which a later read's survey
-/// pairs with (ADR 0006); for where it ran and the tools it ran alone a
-/// record read before those were kept is read again, once. What it keeps, and how far it read, is one transaction a
-/// record; how far it read appends no change.
+/// pairs with (ADR 0006); a record read by an older release is read again,
+/// once, for where it ran, the tools it ran and who started it. Every missed
+/// tool the whole record shows is known then, so one kept that it no longer
+/// shows is dropped, one it shows otherwise rewritten (ADR 0010). What it
+/// keeps, and how far it read, is one transaction a record; how far it read
+/// appends no change.
 fn scan_record(
     store: &mut Store,
     file: &RecordFile,
@@ -178,7 +183,12 @@ fn scan_record(
         lines
     };
     read.records += 1;
-    let mut session = Session::default();
+    // What a call found not installed is said on a line after it.
+    let lines_of = whole.split(|byte| *byte == b'\n');
+    let said = lines_of.filter_map(|line| std::str::from_utf8(line).ok());
+    let absent = said.filter(|line| line.contains("command not found"));
+    let mut session = Session::new(absent.flat_map(not_installed).collect());
+    let mut missed = BTreeMap::new();
     let (mut ran, mut used) = (BTreeSet::new(), BTreeSet::new());
     for (index, line) in whole.split(|byte| *byte == b'\n').enumerate() {
         let index = index as i64;
@@ -199,6 +209,10 @@ fn scan_record(
             } => agy_entry(line, session, workspaces, scan.home),
         };
         let Some(entry) = parsed else {
+            // Read before or not: who started a session is kept once.
+            for derived in derived(line).into_iter().flatten() {
+                keeping.derived(&derived)?;
+            }
             continue;
         };
         for cwd in &entry.cwds {
@@ -208,6 +222,9 @@ fn scan_record(
         // works on and of others decides which of its later reads a survey
         // pairs.
         let taken = session.take(index, &entry, &places.of(&entry.paths()), scan.checkouts);
+        for friction in taken.frictions.iter().filter(|one| one.missed()) {
+            missed.insert((index, friction.tool.clone()), friction.clone());
+        }
         for tool in &taken.used {
             used.insert((entry.session.clone(), tool.clone()));
         }
@@ -244,6 +261,7 @@ fn scan_record(
             })?;
         }
     }
+    keeping.missed(&record, &missed, scan.checkouts)?;
     for (session, cwd) in ran {
         let dir = places.real(&cwd);
         keeping.ran(&Ran { session, dir })?;

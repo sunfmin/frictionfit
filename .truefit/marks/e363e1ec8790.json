@@ -1,5 +1,5 @@
 {
   "mark": "not",
   "sentence": "**Every read in a worker's worktree**: one read after its work landed is of what the help should say.",
-  "source": "docs/adr/0010-a-look-at-unlanded-work-is-no-friction.md:11"
+  "source": "docs/adr/0012-a-look-at-unlanded-work-is-no-friction.md:11"
 }
