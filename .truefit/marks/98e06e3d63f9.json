@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**Any root or README read by a session that never runs the tool**: a README read in place of the help, the tool then left alone, is a friction.",
+  "source": "docs/adr/0009-a-glance-at-a-namesake-is-no-friction.md:11"
+}

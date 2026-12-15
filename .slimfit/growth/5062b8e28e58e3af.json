@@ -1,0 +1,9 @@
+{
+  "tree": "74b5f867da2f7ad32db5ae3ec63d80ad223d61f9+d1fba762150c532c",
+  "lines": 60,
+  "serves": "frictionfit#150",
+  "considered": "the tables working and ran (neither holds a tool merely run), Evidence.helps (only help before the read, so a later run is unseen), and shell::reads, reused",
+  "reviewer": "grok:01a27b30-bd86-7f40-8400-20ad92505075:grok-4.7-build",
+  "author": "claude-code:1cf892ba-d778-5510-a9e6-d3110b90bd1f:opus",
+  "as_is": "Counting a glance needs a new used row of each tool a session ran, filled on scan the same way as ran, so a later run puts an earlier root and README back into the count; working records a session editing or filing on the tool and ran records directories, namesakes reuses reads for a help whose name is a hyphen-part of the tool and absent from this host, and the glossary line, ADR 0009, the help bullet, and the truefit promise are the homes this repository already keeps for a counting rule."
+}
