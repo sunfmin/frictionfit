@@ -2221,6 +2221,37 @@ fn a_script_the_gate_s_script_runs_is_configuration_and_one_no_gate_runs_counts(
 }
 
 #[test]
+fn a_directory_is_configuration_when_every_file_tracked_below_it_is() {
+    let world = surveyed("gate-directory");
+    let origin = "git@github.com:sunfmin/truefit.git";
+    let checkout = world.repo("checkouts/truefit", origin);
+    world.repo("Developments/truefit", origin);
+    world.factorium(&["checkout", "add", "truefit", checkout.to_str().unwrap()]);
+    world.program("truefit", "#!/bin/sh\n");
+    std::fs::create_dir_all(checkout.join("packaging")).unwrap();
+    let gate = "DIST=out packaging/release.sh dry\nsh packaging/release-test.sh\n";
+    let track = |file: &str, text: &str| {
+        std::fs::write(checkout.join(file), text).unwrap();
+        let mut git = world.git();
+        git.arg("-C").arg(&checkout).args(["add", file]);
+        assert!(git.status().unwrap().success());
+    };
+    track("factorium.toml", "[gate]\nfast = \"./gate.sh\"\n");
+    track("gate.sh", gate);
+    track("packaging/release.sh", "");
+    track("packaging/release-test.sh", "");
+    // A worker modelling its own repo's cut on truefit's.
+    let call = "cd ~/Developments/truefit; grep -n cut -A4 factorium.toml; wc -l packaging/*; cat packaging/release.sh";
+    runs(&world, "cut", &[call]);
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // A file no gate runs, not tracked and then tracked.
+    std::fs::write(checkout.join("packaging/notes.md"), "").unwrap();
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    track("packaging/notes.md", "");
+    assert_eq!(counted_keys(&world), ["truefit:packaging"]);
+}
+
+#[test]
 fn a_worker_reading_another_tool_s_file_beside_its_own_is_surveying_not_learning_it() {
     // A worker of agent-xcode, its worktree removed since, reads slimfit's
     // code as a pattern for its own, as a stablehand worker read slimfit's

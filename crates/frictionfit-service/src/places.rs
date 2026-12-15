@@ -199,12 +199,13 @@ pub(crate) fn ignored(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, 
     }
 }
 
-/// Whether the repository at `clone` tracks the file `file`; the finding,
-/// when git is held.
-pub(crate) fn tracks(clone: &Path, file: &str) -> Result<bool, Finding> {
-    let listed = git(clone, &["ls-files", "--", file])?;
-    // Of a directory, git lists the files below it.
-    Ok(listed.is_some_and(|listed| listed == file))
+/// The files the repository at `clone` tracks among `files` and below those
+/// that are directories; the finding, when git is held.
+pub(crate) fn tracked(clone: &Path, files: &[&str]) -> Result<Vec<String>, Finding> {
+    let asked = ["--literal-pathspecs", "ls-files", "-z", "--"];
+    let files = git(clone, &[&asked, files].concat())?.unwrap_or_default();
+    let files = files.split('\0').filter(|file| !file.is_empty());
+    Ok(files.map(str::to_owned).collect())
 }
 
 /// Whether `path` is a directory: not one when its file system is held.
