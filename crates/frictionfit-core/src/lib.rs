@@ -8,6 +8,7 @@
 extern crate flux_alloc;
 extern crate flux_core;
 
+pub mod glance;
 pub mod issue;
 pub mod kept;
 pub mod mask;
@@ -47,13 +48,16 @@ agent_help::binary!(BINARY);
 ///   is read from the reports themselves, never from here.
 /// - `ran`: each directory a session ran in, by its real path, so a session
 ///   of the control center is known whichever directory factorium says that
-///   is, a worker's by its worktree, and the watch's by its directory. `scanned.placed` is 0 for a record read before this table was: the
-///   next scan reads where its lines ran, and nothing else of them again.
+///   is, a worker's by its worktree, and the watch's by its directory. `scanned.placed` is 0 for a record read before this table or
+///   `used` was: the next scan reads where its lines ran and which tools
+///   they ran, and nothing else of them again.
 /// - `friction_survey`: each session's frictions by file, which a survey's
 ///   count looks up (ADR 0006).
 /// - `surveyed`: each checkout a record line of frictions read, of a line
 ///   that read several, tools or libraries: a survey (ADR 0006). The lines
 ///   kept before it are those of several tools' frictions.
+/// - `used`: each tool a session ran, whose reads of that tool are no
+///   glance (ADR 0009).
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
        at TEXT NOT NULL); \
@@ -77,6 +81,9 @@ pub const STEPS: &[&str] = &[
      INSERT INTO surveyed SELECT DISTINCT f.record, f.line, f.tool FROM friction f \
        WHERE EXISTS (SELECT 1 FROM friction g WHERE g.record = f.record \
          AND g.line = f.line AND g.tool <> f.tool)",
+    "CREATE TABLE used (session TEXT NOT NULL, tool TEXT NOT NULL, \
+       PRIMARY KEY (session, tool)); \
+     UPDATE scanned SET placed = 0",
 ];
 
 /// How many days back `doctor` counts frictions.
@@ -237,7 +244,7 @@ pub struct Fault {
 pub enum Refusal {
     /// The arguments do not parse: the message names what is wrong, and the command's `--help` says what it takes.
     Usage,
-    /// `next --all` could not read the tools, the control center, the workers or the watch's directory (`factorium checkout list`, `factorium settings owner_chat_dir` or `factorium workers --all` failed, factorium not on the PATH, refusing or not answering them), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH. `doctor` answers the same as a finding.
+    /// `next --all` could not read the tools, the control center, the workers or the watch's directory (`factorium checkout list`, `factorium settings owner_chat_dir` or `factorium workers --all` failed, factorium not on the PATH, refusing or not answering them), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH, and not in a worker's session where factorium refuses it one of these (`guarded`). `doctor` answers the same as a finding.
     Factorium,
 }
 
