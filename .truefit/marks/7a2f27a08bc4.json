@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A host too loaded for a healthy git to answer in 5 seconds (one at a load of 800 did not) sets `FRICTIONFIT_BOUND` to more seconds; the tests set it long, so only a directory that never answers reaches it.",
+  "source": "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md:5"
+}
