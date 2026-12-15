@@ -8,15 +8,16 @@ use serde_json::Value;
 
 use crate::kept::Derived;
 use crate::mask::masked;
-use crate::naming::{mentions, names, said};
+use crate::naming::{mentions, names, said, words};
 use crate::shell::{Help, Run, path_of, reads};
 use crate::{AgentText, Excerpt};
 
 /// One line of a session record, as far as a scan reads it: an assistant
 /// entry's text, tool calls, and edited file paths, never a tool's output;
 /// of a person's message, only its words (`naming::said`), which a scan
-/// matches against the tools' names and never keeps; of the instructions the
-/// harness loaded, the commands they name (`instructed`).
+/// matches against the tools' names and never keeps, as of a subagent's
+/// prompt (`told`); of the instructions the harness loaded, the commands they
+/// name (`instructed`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub session: String,
@@ -25,6 +26,7 @@ pub struct Entry {
     pub at: String,
     pub parts: Vec<Part>,
     pub said: Option<Vec<String>>,
+    pub told: Vec<String>,
     pub instructed: Vec<(String, String)>,
 }
 
@@ -101,6 +103,7 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
         at,
         parts,
         said: person_said(&value),
+        told: told(&value),
         instructed: instructed(&value),
     })
 }
@@ -193,6 +196,39 @@ fn person_said(value: &Value) -> Option<Vec<String>> {
     said(&written(value.pointer("/message/content")?))
 }
 
+/// The words of what a subagent was told in a Claude Code record: its prompt,
+/// and any message sent it later; none for any other line.
+fn told(value: &Value) -> Vec<String> {
+    let flag = |key: &str| value.get(key).and_then(Value::as_bool) == Some(true);
+    if value.get("type").and_then(Value::as_str) != Some("user")
+        || !flag("isSidechain")
+        || flag("isMeta")
+    {
+        return Vec::new();
+    }
+    let content = value.pointer("/message/content").map(written);
+    said(&content.unwrap_or_default()).unwrap_or_default()
+}
+
+/// Whether the session whose Claude Code record is `main` ran or named `tool`
+/// before the time `at`: a call ran it, or the person or the agent wrote its
+/// name. A subagent of it that runs the tool then misses none (ADR 0010).
+pub fn knew(main: &str, tool: &str, at: &str, home: &str) -> bool {
+    let knows = |part: &Part| match part {
+        Part::Text(text) => mentions(&words(text), tool),
+        Part::Call(call) => call.runs.iter().any(|run| run.name == tool),
+    };
+    for line in main.lines() {
+        if let Some(entry) = entry(line, home)
+            && entry.at.as_str() < at
+            && (mentions(&entry.said.unwrap_or_default(), tool) || entry.parts.iter().any(knows))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// The text of a message's or an answer's `content`: itself, or that of its
 /// text blocks, a line each.
 fn written(content: &Value) -> String {
@@ -261,6 +297,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
         at,
         parts,
         said,
+        told: Vec::new(),
         instructed: Vec::new(),
     })
 }
@@ -603,9 +640,9 @@ fn is_false(value: &bool) -> bool {
 /// What one session's lines read so far tell of the next: the help
 /// commands it ran, what the agent last wrote, the tools it works on (it
 /// ran in their repository, or filed or commented on an issue of theirs), the
-/// tools it ran, the request it is on, the commands its instructions name, the programs a
-/// call of it found not installed, and what it read of the tools and of the
-/// others.
+/// tools it ran, the request it is on, what it was told as a subagent, the
+/// commands its instructions name, the programs a call of it found not
+/// installed, and what it read of the tools and of the others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
     helps: Vec<Help>,
@@ -613,6 +650,7 @@ pub struct Session {
     working: Vec<String>,
     ran: BTreeSet<String>,
     request: Request,
+    told: Vec<String>,
     instructed: BTreeSet<(String, String)>,
     /// Each by the id of the call (`not_installed`).
     absent: BTreeSet<(String, String)>,
@@ -756,6 +794,7 @@ impl Session {
                 search: Search::Before,
             };
         }
+        self.told.extend(entry.told.iter().cloned());
         for (program, sub) in &entry.instructed {
             self.instructed.insert((program.clone(), sub.clone()));
         }
@@ -937,8 +976,8 @@ impl Session {
     /// The detour that ends in `run`, by `call`: the tool whose help alone
     /// was read before it, and those calls. None when something sent the
     /// session to either tool (ADR 0010): the call runs the other too, the
-    /// person spoke of the other, `run` is a worker's protocol, or the
-    /// session's instructions name the command run.
+    /// person spoke of the other, a subagent's prompt of either, `run` is a
+    /// worker's protocol, or the session's instructions name the command run.
     fn detour(&self, run: &Run, call: &Call) -> Option<(&str, &[String])> {
         let Search::Reading { tool, calls } = &self.request.search else {
             return None;
@@ -951,7 +990,9 @@ impl Session {
         let sent = told
             || protocol(run)
             || call.runs.iter().any(|ran| &ran.name == tool)
-            || mentions(&self.request.said, tool);
+            || mentions(&self.request.said, tool)
+            || mentions(&self.told, tool)
+            || mentions(&self.told, &run.name);
         if sent { None } else { Some((tool, calls)) }
     }
 

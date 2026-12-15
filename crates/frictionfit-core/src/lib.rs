@@ -96,6 +96,10 @@ pub const STEPS: &[&str] = &[
      UPDATE scanned SET placed = 0 WHERE record IN (SELECT f.record FROM friction f \
        WHERE NOT EXISTS (SELECT 1 FROM working w \
          WHERE w.session = f.session AND w.tool = f.tool))",
+    // Each record a missed tool is kept of is read again, once: a subagent's
+    // is dropped when its main record or its prompt sent it there (ADR 0010).
+    "UPDATE scanned SET placed = 0 WHERE record IN \
+       (SELECT record FROM friction WHERE file LIKE '%#description')",
     // Those with a missed tool, once more: one first run as a step of the
     // gate is dropped (ADR 0010).
     "UPDATE scanned SET placed = 0 WHERE record IN (SELECT record FROM friction \
