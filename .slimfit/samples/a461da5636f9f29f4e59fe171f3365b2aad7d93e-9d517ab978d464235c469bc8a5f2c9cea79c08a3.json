@@ -1,0 +1,39 @@
+{
+  "tip": "a461da5636f9f29f4e59fe171f3365b2aad7d93e",
+  "from": "9d517ab978d464235c469bc8a5f2c9cea79c08a3",
+  "pool": 107,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:993:13: replace || with && in Session::detour",
+        "outcome": "killed",
+        "at": "13:13"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:930:46: delete ! in Session::runs",
+        "outcome": "killed",
+        "at": "16:46"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:992:13: replace || with && in Session::detour",
+        "outcome": "survived",
+        "at": "12:13"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:57:5: replace counted -> Result<(Vec<Kept>, String), Refusal> with Ok((vec![Default::default()], String::new()))",
+        "outcome": "unviable",
+        "at": "7:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:99:14: replace &= with |= in factorium_commands",
+        "outcome": "killed",
+        "at": "30:14"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:739:30: replace && with || in gate_step",
+        "outcome": "killed",
+        "at": "8:30"
+      }
+    ]
+  }
+}
