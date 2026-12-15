@@ -111,6 +111,26 @@ impl Used {
     }
 }
 
+/// A session started from another, its `starter`, as its record names it
+/// (`record::derived`), a row of the table `derived`: it counts as its
+/// starter's, as a subagent does (ADR 0011).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Derived {
+    pub session: String,
+    pub starter: String,
+}
+
+impl Derived {
+    /// The kind of thing a started session is, as its changes name it.
+    pub const KIND: &'static str = "derived";
+
+    /// Its id: `<session>:<starter>`, the table's key.
+    pub fn id(&self) -> String {
+        format!("{}:{}", self.session, self.starter)
+    }
+}
+
 /// A checkout a record line of frictions read, a row of the table
 /// `surveyed`: a line that read several is a survey, so doctor counts none
 /// of its frictions (ADR 0006). Only lines that kept a friction and read

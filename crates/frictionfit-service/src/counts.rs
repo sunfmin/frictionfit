@@ -1,7 +1,8 @@
 //! Which of the frictions the store keeps count: those `doctor` counts and
 //! `next --all` files. A scan keeps every read of a tool's source; whether
 //! the session was hunting for help is decided here, each time, by what
-//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010).
+//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010,
+//! ADR 0012).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -18,6 +19,7 @@ use frictionfit_core::survey::{beside, factorium_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
+use crate::keep::friction;
 use crate::places::{ignored, is_dir, tracks};
 
 /// A friction, and the record line it is kept by.
@@ -104,7 +106,7 @@ pub(crate) fn counted(
         if is_config(file, scripts) {
             return false;
         }
-        // Beside a surveyed file, in its directory and its call (ADR 0010).
+        // Beside a surveyed file, in its directory and its call (ADR 0012).
         if (others.iter()).any(|(other, surveyed)| *surveyed && beside(file, other)) {
             return false;
         }
@@ -135,6 +137,10 @@ pub(crate) fn counted(
             let Some(issue) = issue else {
                 return false;
             };
+            // It sent the worker to one of a detour's tools (ADR 0010).
+            if let Some(other) = friction.detour() {
+                return !issue.mentions(tool) && !issue.mentions(other);
+            }
             if issue.bumps(tool) && is_dir(&host.clones[tool].join(file)) {
                 return false;
             }
@@ -155,7 +161,7 @@ pub(crate) fn counted(
 
 /// Whether `worker`'s `issue` names `tool`'s `file`: as the tool's, or by
 /// its path alone, where of the checkouts the issue mentions, and the
-/// worker's own, only `tool`, mentioned, tracks it (ADR 0010). The finding,
+/// worker's own, only `tool`, mentioned, tracks it (ADR 0012). The finding,
 /// when git is held in one.
 fn sent(
     host: &Host,
@@ -208,24 +214,34 @@ pub(crate) fn by_tool(kept: &[Kept]) -> impl Iterator<Item = (&str, &[Kept])> {
 
 /// What the store holds that `counted` decides by, read in one transaction.
 struct Stored {
-    /// The frictions asked for, but those of a session that ran in the
-    /// tool's own repository or in the control center, and those of a survey
-    /// of several checkouts: the same file of another tool in its session,
-    /// read or reported, or another checkout in its call (ADR 0006).
+    /// The frictions asked for, but those of a session that, itself or one it
+    /// was started from (ADR 0011), ran in the tool's own repository or in
+    /// the control center, and those of a survey of several checkouts: the
+    /// same file of another tool in its session, read or reported, or another
+    /// checkout in its call (ADR 0006).
     kept: Vec<Kept>,
-    /// Each session and a directory it ran in.
+    /// Each session and a directory it, or one it was started from, ran in.
     ran: Vec<(String, String)>,
     /// The cursor of the store's changes, read first: `changes --since` it
     /// answers every write after what was read, once.
     cursor: String,
 }
 
+/// Each session that ran or read, beside itself and every session it was
+/// started from, at any depth (ADR 0011): what those ran in and worked on
+/// is its own. `UNION` keeps each pair once, so a loop of starters ends.
+const LINEAGE: &str = "WITH RECURSIVE lineage (session, whose) AS ( \
+       SELECT session, session FROM ran UNION SELECT session, session FROM friction \
+       UNION SELECT l.session, d.starter FROM lineage l JOIN derived d ON d.session = l.whose)";
+
 /// Reads what `which` asks for.
 fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusal> {
     let mut connection = store.connection().transaction().map_err(failed)?;
     let cursor = connection.cursor()?;
     let mut statement = connection
-        .prepare("SELECT session, dir FROM ran")
+        .prepare(&format!(
+            "{LINEAGE} SELECT DISTINCT l.session, r.dir FROM lineage l JOIN ran r ON r.session = l.whose"
+        ))
         .map_err(failed)?;
     let ran = statement
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
@@ -233,8 +249,8 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
         .collect::<Result<_, _>>()
         .map_err(failed)?;
     let mut statement = connection
-        .prepare(
-            "SELECT record, line, tool, file, session, at, evidence, \
+        .prepare(&format!(
+            "{LINEAGE} SELECT record, line, tool, file, session, at, evidence, \
                NOT EXISTS (SELECT 1 FROM used u \
                  WHERE u.session = f.session AND u.tool = f.tool) \
                AND NOT EXISTS (SELECT 1 FROM friction g \
@@ -246,19 +262,19 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
                  FROM friction o WHERE o.record = f.record AND o.line = f.line \
                  AND o.tool = f.tool AND o.file <> f.file) \
              FROM friction f \
-             WHERE NOT EXISTS (SELECT 1 FROM working w \
-               WHERE w.session = f.session AND w.tool = f.tool) \
+             WHERE NOT EXISTS (SELECT 1 FROM lineage l JOIN working w ON w.session = l.whose \
+               WHERE l.session = f.session AND w.tool = f.tool) \
              AND NOT EXISTS (SELECT 1 FROM friction g WHERE g.tool <> f.tool \
                AND g.session = f.session AND g.file = f.file) \
              AND NOT EXISTS (SELECT 1 FROM surveyed s \
                WHERE s.record = f.record AND s.line = f.line AND s.checkout <> f.tool) \
-             AND NOT EXISTS (SELECT 1 FROM ran r \
-               WHERE r.session = f.session AND substr(r.dir || '/', 1, length(?1)) = ?1) \
+             AND NOT EXISTS (SELECT 1 FROM lineage l JOIN ran r ON r.session = l.whose \
+               WHERE l.session = f.session AND substr(r.dir || '/', 1, length(?1)) = ?1) \
              AND CASE WHEN ?2 IS NOT NULL THEN at >= ?2 \
                ELSE NOT EXISTS (SELECT 1 FROM reported r WHERE r.record = f.record \
                  AND r.line = f.line AND r.tool = f.tool AND r.file = f.file) END \
-             ORDER BY tool, at, record, line, file",
-        )
+             ORDER BY tool, at, record, line, file"
+        ))
         .map_err(failed)?;
     let from = match which {
         Which::From(from) => Some(from),
@@ -266,21 +282,13 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
     };
     let rows = statement
         .query_map((&host.control_center, from), |row| {
-            let unread =
-                |error: serde_json::Error| rusqlite::Error::ToSqlConversionFailure(error.into());
-            let (evidence, others): (String, String) = (row.get(6)?, row.get(8)?);
-            let evidence = serde_json::from_str(&evidence).map_err(unread)?;
-            let others = serde_json::from_str(&others).map_err(unread)?;
+            let others: String = row.get(8)?;
+            let others = serde_json::from_str(&others)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
             Ok(Kept {
                 record: row.get(0)?,
                 line: row.get(1)?,
-                friction: Friction {
-                    tool: row.get(2)?,
-                    file: row.get(3)?,
-                    session: row.get(4)?,
-                    at: row.get(5)?,
-                    evidence,
-                },
+                friction: friction(row, 2)?,
                 front: row.get(7)?,
                 others,
             })

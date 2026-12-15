@@ -1,5 +1,7 @@
 //! What the issue a worker is on says of a tool: whether it sent the worker
-//! to the tool's source (ADR 0005).
+//! to the tool's source (ADR 0005), or to the tool (ADR 0010).
+
+use crate::naming;
 
 /// An issue of factorium's, as far as it says what its worker was to read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,6 +15,12 @@ impl Issue {
     /// files such an issue with.
     pub fn bumps(&self, tool: &str) -> bool {
         self.title.starts_with(&format!("Bump {tool} to "))
+    }
+
+    /// Whether it speaks of `tool` (`naming::mentions`).
+    pub fn mentions(&self, tool: &str) -> bool {
+        let mentioned = |text: &str| naming::mentions(&naming::words(text), tool);
+        mentioned(&self.title) || mentioned(&self.body)
     }
 
     /// Whether a line of it names `file` as `tool`'s: below the tool's name
@@ -44,18 +52,8 @@ impl Issue {
     /// Whether it writes the path `file` whole, whoever's it is: one below a
     /// directory, as a name at the root is every repository's.
     pub fn writes(&self, file: &str) -> bool {
-        file.contains('/') && self.words().any(|word| word == file)
-    }
-
-    /// Whether it holds the name `checkout`, or a path that ends in it.
-    pub fn mentions(&self, checkout: &str) -> bool {
-        self.words().any(|word| ends(word, checkout))
-    }
-
-    /// Its words, as `apart` parts them, with no `/` or `.` at their end.
-    fn words(&self) -> impl Iterator<Item = &str> {
-        let words = self.title.split(apart).chain(self.body.split(apart));
-        words.map(|word| word.trim_end_matches(['/', '.']))
+        let mut words = self.title.split(apart).chain(self.body.split(apart));
+        file.contains('/') && words.any(|word| word.trim_end_matches(['/', '.']) == file)
     }
 }
 
