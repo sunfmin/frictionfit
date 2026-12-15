@@ -54,6 +54,9 @@ agent_help::binary!(BINARY);
 /// - `surveyed`: each checkout a record line of frictions read, of a line
 ///   that read several, tools or libraries: a survey (ADR 0006). The lines
 ///   kept before it are those of several tools' frictions.
+/// - `derived`: each session another started, and that one, its `starter`,
+///   as whose it counts (ADR 0009). The next scan reads again, once, the
+///   records read before it whose frictions may count: `placed` is 0.
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
        at TEXT NOT NULL); \
@@ -77,6 +80,11 @@ pub const STEPS: &[&str] = &[
      INSERT INTO surveyed SELECT DISTINCT f.record, f.line, f.tool FROM friction f \
        WHERE EXISTS (SELECT 1 FROM friction g WHERE g.record = f.record \
          AND g.line = f.line AND g.tool <> f.tool)",
+    "CREATE TABLE derived (session TEXT NOT NULL, starter TEXT NOT NULL, \
+       PRIMARY KEY (session, starter)); \
+     UPDATE scanned SET placed = 0 WHERE record IN (SELECT f.record FROM friction f \
+       WHERE NOT EXISTS (SELECT 1 FROM working w \
+         WHERE w.session = f.session AND w.tool = f.tool))",
 ];
 
 /// How many days back `doctor` counts frictions.

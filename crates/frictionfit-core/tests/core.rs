@@ -483,7 +483,7 @@ fn a_missed_tool_s_evidence_says_named_only_when_the_person_named_it() {
 
 #[test]
 fn a_kept_thing_s_id_is_its_table_s_key() {
-    use frictionfit_core::kept::{Ran, Reported, Surveyed, Working};
+    use frictionfit_core::kept::{Derived, Ran, Reported, Surveyed, Working};
     let working = Working {
         session: String::from("s1"),
         tool: String::from("slimfit"),
@@ -508,6 +508,11 @@ fn a_kept_thing_s_id_is_its_table_s_key() {
         checkout: String::from("opcore"),
     };
     assert_eq!(surveyed.id(), "s1.jsonl:3:opcore");
+    let derived = Derived {
+        session: String::from("s2"),
+        starter: String::from("s1"),
+    };
+    assert_eq!(derived.id(), "s2:s1");
 }
 
 #[test]

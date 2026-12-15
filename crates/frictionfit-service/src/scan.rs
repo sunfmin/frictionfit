@@ -13,7 +13,7 @@ use rusqlite::{OpenFlags, OptionalExtension};
 
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::kept::{Found, Ran, Surveyed, Working};
-use frictionfit_core::record::{Checkout, Session, agy_entry, entry, workspace_uris};
+use frictionfit_core::record::{Checkout, Session, agy_entry, derived, entry, workspace_uris};
 use frictionfit_core::{BINARY, Finding, Read};
 
 use crate::factorium::Host;
@@ -124,9 +124,9 @@ struct Scan<'a> {
 /// line, with `rescan`) give frictions, each found from the start on; the
 /// lines before them only tell the session's help commands and text, where
 /// it ran and what it read, which a later read's survey pairs with (ADR
-/// 0006); for where it ran alone a record read before that was kept is read
-/// again, once. What it keeps, and how far it read, is one transaction a
-/// record; how far it read appends no change.
+/// 0006); for where it ran and who started it alone a record read before that
+/// was kept is read again, once. What it keeps, and how far it read, is one
+/// transaction a record; how far it read appends no change.
 fn scan_record(
     store: &mut Store,
     file: &RecordFile,
@@ -199,6 +199,10 @@ fn scan_record(
             } => agy_entry(line, session, workspaces, scan.home),
         };
         let Some(entry) = parsed else {
+            // Read before or not: who started a session is kept once.
+            for derived in derived(line) {
+                keeping.derived(&derived)?;
+            }
             continue;
         };
         for cwd in &entry.cwds {

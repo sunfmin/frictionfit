@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Its record names the session that started it, in a line `{\"type\": \"derived-from\", \"sessions\": [{\"id\": \"…\", \"via\": \"subprocess\"}]}`. The scan keeps the pair in `derived`, and the counts give a session, beside its own, every directory its starter ran in and every tool its starter worked on, at any depth: a worker's, the control center's and the watch's started sessions are theirs, as their subagents are.",
+  "source": "docs/adr/0009-a-session-another-started-counts-as-its-starter-s.md:5"
+}
