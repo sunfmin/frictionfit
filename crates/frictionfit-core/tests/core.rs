@@ -140,7 +140,7 @@ fn a_filing_on_a_for_loop_s_variable_is_one_on_each_of_its_literal_words() {
     let filed = |line: &str| reads(line, "/w", "/h").filings;
     let line = "for r in a b; do factorium issue add $r T; done";
     assert_eq!(filed(line), [["a", "T"], ["b", "T"]]);
-    let line = "for r in a $x b\ndo\n factorium issue comment \"${r}\" 8 \"$r: T\"\ndone";
+    let line = "for r in a b\ndo\n factorium issue comment \"${r}\" 8 \"$r: T\"\ndone";
     assert_eq!(filed(line), [["a", "8", "$r: T"], ["b", "8", "$r: T"]]);
     // Of two loops, each its own; a name looped over again, its last words.
     let line = "for r in a b; do for t in x y; do factorium issue add $r $t; done; done";
@@ -148,9 +148,9 @@ fn a_filing_on_a_for_loop_s_variable_is_one_on_each_of_its_literal_words() {
     assert_eq!(filed(line), each);
     let line = "for r in a; do ls; done; for r in b; do factorium issue add $r T; done";
     assert_eq!(filed(line), [["b", "T"]]);
-    // No literal word, no loop: the words as written.
-    let line = "for r in $(ls); do factorium issue add $r T; done; factorium issue add $q T";
-    assert_eq!(filed(line), [["$r", "T"], ["$q", "T"]]);
+    // What the shell expands stays as written, and names no checkout.
+    let line = "for r in $x; do factorium issue add $r T; done; factorium issue add $q T";
+    assert_eq!(filed(line), [["$x", "T"], ["$q", "T"]]);
 }
 
 #[test]

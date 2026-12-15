@@ -45,21 +45,22 @@ pub struct Reads {
 pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
     let mut reads = Reads::default();
     let mut dir = cwd.to_owned();
-    let mut loops: Vec<Loop> = Vec::new();
+    let mut loops = Vec::new();
     // Where the last `cd` left: here, until there is one.
     let mut before = cwd.to_owned();
     for simple in simple_commands(line) {
         let discarded = simple.discarded;
-        if let Some(begun) = for_loop(&simple.words) {
-            loops.retain(|earlier| earlier.variable != begun.variable);
-            loops.push(begun);
-            continue;
-        }
         let words = command_words(simple.words);
         let Some((first, args)) = words.split_first() else {
             continue;
         };
         let name = basename(first);
+        if name == "for" {
+            if let [variable, _, values @ ..] = args {
+                loops.push((variable.clone(), values.to_vec()));
+            }
+            continue;
+        }
         if name == "cd" {
             let to = match cd(args, &dir, &before, home) {
                 Some(to) => to,
@@ -225,66 +226,21 @@ fn asks_help(args: &[String]) -> bool {
     false
 }
 
-/// A `for` loop: its variable, and the words it takes that the shell does
-/// not expand.
-struct Loop {
-    variable: String,
-    words: Vec<String>,
-}
-
-/// The `for` loop whose header is `words` (`for r in a b`): none for
-/// another command.
-fn for_loop(words: &[String]) -> Option<Loop> {
-    let mut rest = words.iter();
-    let mut first = rest.next()?;
-    // A loop in a loop or a branch: `do for r in a b`.
-    while matches!(first.as_str(), "do" | "then" | "else" | "{" | "!" | "time") {
-        first = rest.next()?;
-    }
-    if first != "for" {
-        return None;
-    }
-    let variable = rest.next()?.clone();
-    if rest.next()? != "in" {
-        return None;
-    }
-    let mut words = Vec::new();
-    for word in rest {
-        if !expands(word) {
-            words.push(word.clone());
-        }
-    }
-    Some(Loop { variable, words })
-}
-
-/// `filing` once for each word of each of `loops` whose variable is one of
-/// its words, the word in its place; a loop of no literal word leaves the
-/// variable as written.
-fn each_of(filing: Vec<String>, loops: &[Loop]) -> Vec<Vec<String>> {
+/// `filing` once for each value of each of `loops` (a `for` loop's variable
+/// and values) whose variable is one of its words, the last such loop first.
+fn each_of(filing: Vec<String>, loops: &[(String, Vec<String>)]) -> Vec<Vec<String>> {
     let mut filings = vec![filing];
-    for of in loops {
-        if of.words.is_empty() {
-            continue;
-        }
-        let plain = format!("${}", of.variable);
-        let braced = format!("${{{}}}", of.variable);
+    for (variable, values) in loops.iter().rev() {
+        let spelled = [format!("${variable}"), format!("${{{variable}}}")];
         let mut each = Vec::new();
         for filing in filings {
-            if !filing.contains(&plain) && !filing.contains(&braced) {
+            if !filing.iter().any(|word| spelled.contains(word)) {
                 each.push(filing);
                 continue;
             }
-            for value in &of.words {
-                let mut words = Vec::new();
-                for word in &filing {
-                    let variable = word == &plain || word == &braced;
-                    words.push(if variable {
-                        value.clone()
-                    } else {
-                        word.clone()
-                    });
-                }
-                each.push(words);
+            for value in values {
+                let put = |word| if spelled.contains(word) { value } else { word };
+                each.push(filing.iter().map(put).cloned().collect());
             }
         }
         filings = each;
@@ -338,7 +294,7 @@ fn cd(args: &[String], dir: &str, before: &str, home: &str) -> Option<String> {
 
 /// The words of a simple command from the program it runs: assignments,
 /// keywords and programs that run another (`sudo`, `env`, `timeout 20`,
-/// `xargs`) left out. None for a `for` or `case` header.
+/// `xargs`) left out. None for a `case` header.
 fn command_words(words: Vec<String>) -> Vec<String> {
     let mut before: usize = 0;
     // The words a prefix takes before the program it runs.
@@ -350,7 +306,7 @@ fn command_words(words: Vec<String>) -> Vec<String> {
             true
         } else {
             match text {
-                "for" | "case" | "select" | "function" => return Vec::new(),
+                "case" | "select" | "function" => return Vec::new(),
                 "if" | "then" | "else" | "elif" | "fi" | "do" | "done" | "while" | "until"
                 | "!" | "{" | "}" | "time" | "sudo" | "env" | "command" | "nohup" | "exec"
                 | "builtin" | "nice" | "xargs" => true,
