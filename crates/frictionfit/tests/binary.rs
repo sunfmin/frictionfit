@@ -1818,7 +1818,7 @@ fn runs_in(world: &World, session: &str, commands: &[(&str, &str)]) {
 fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
     let world = surveyed("survey");
     let checkout = world.home().join("checkouts/slimfit");
-    let gate = "[gate]\nfast = \"./gate.sh\"\nslow = \"FAST=0 scripts/slow.sh --all && cargo test\"\nfast_limit = 600\n[cut]\nsteps = [\"packaging/release.sh cut\"]\n";
+    let gate = "[gate]\nfast = \"./gate.sh\"\nslow = \"FAST=0 scripts/slow.sh --all && cargo test\"\nfast_limit = 600\n[cut]\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\"]\n";
     std::fs::write(checkout.join("factorium.toml"), gate).unwrap();
     // The same file of two checkouts, a call each.
     runs(
@@ -1835,9 +1835,9 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
         "one",
         &["cd ~/Developments; grep -n keep slimfit/src/a.rs agent-xcode/src/b.rs"],
     );
-    // One checkout's configuration as data, its gate's scripts, its agent
-    // setup and the fits' records among it; its release script, which no gate
-    // names, and the skill it publishes are frictions.
+    // One checkout's configuration as data, its gate's and its cut's
+    // scripts, its agent setup and the fits' records among it; a script
+    // neither runs, and the skill it publishes, are frictions.
     let clone = world.home().join("Developments/slimfit");
     let installed = clone.join(".agents/skills/codebase-design");
     std::fs::create_dir_all(&installed).unwrap();
@@ -1855,7 +1855,9 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
         &[
             "cat ~/Developments/slimfit/factorium.toml ~/Developments/slimfit/gate.sh",
             "sed -n 1,9p ~/Developments/slimfit/scripts/slow.sh ~/Developments/slimfit/truefit.toml",
-            "cat ~/Developments/slimfit/packaging/release.sh",
+            // What a cut pushes, as a worker of factorium asked of wxread's.
+            "cd ~/Developments/slimfit && grep -nE \"tag|push|dispatch|workflow run|gh run|watch\" packaging/release.sh | head -30",
+            "cat ~/Developments/slimfit/scripts/soak.sh",
             "ls ~/Developments/slimfit/.claude/skills/; head -3 ~/Developments/slimfit/.claude/skills/codebase-design/SKILL.md",
             "cat ~/Developments/slimfit/rolesmith.toml",
             // Its own root listed too, as the worker wiring the fits did.
@@ -1879,7 +1881,7 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
     let own = world.worker("slimfit", "Keep less", "Keep less.");
     reads_in(&world, "own.jsonl", "own", &own, 10, &["src/own.rs"]);
     let keys = [
-        "slimfit:packaging/release.sh",
+        "slimfit:scripts/soak.sh",
         "slimfit:skills/slimfit/SKILL.md",
         "slimfit:src/next.rs",
     ];
@@ -1888,7 +1890,7 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
     // Filed in the order they happened.
     let filed = [
         "slimfit:src/next.rs",
-        "slimfit:packaging/release.sh",
+        "slimfit:scripts/soak.sh",
         "slimfit:skills/slimfit/SKILL.md",
     ];
     assert_eq!(filed_keys(&answer), filed, "{answer}");
