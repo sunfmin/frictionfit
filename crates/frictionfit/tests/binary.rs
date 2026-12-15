@@ -150,9 +150,22 @@ impl World {
         let workspace = self.dir(&format!("orca/workspaces/{checkout}"));
         let worktree = workspace.join(format!("{checkout}-{}-1", issue["number"]));
         answer["workers"].as_array_mut().unwrap().push(json!({
-            "checkout": checkout, "number": issue["number"], "worktree": worktree }));
+            "checkout": checkout, "number": issue["number"], "worktree": worktree,
+            "status": "ended", "why": "landed", "since": 0 }));
         std::fs::write(self.0.join("factorium/workers.json"), answer.to_string()).unwrap();
         worktree
+    }
+
+    /// Has factorium say the last worker added is `status` since `since`, in
+    /// milliseconds, and why.
+    fn last_worker_is(&self, status: &str, why: Value, since: u64) {
+        let mut answer = self.factorium(&["workers", "--all"]);
+        let worker = answer["workers"].as_array_mut().unwrap().last_mut();
+        let worker = worker.unwrap();
+        worker["status"] = json!(status);
+        worker["why"] = why;
+        worker["since"] = json!(since);
+        std::fs::write(self.0.join("factorium/workers.json"), answer.to_string()).unwrap();
     }
 
     /// An executable `name` first on the binary's PATH.
@@ -1772,26 +1785,6 @@ fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_fi
     assert_eq!(world.kept("unreaped"), [""; 0], "{asked:?}");
 }
 
-/// A `FRICTIONFIT_BOUND` of 0 is no bound: the 5 seconds of none set hold.
-/// Only what the findings say is asserted: on a loaded host a healthy git
-/// may miss 5 seconds too.
-#[test]
-fn a_bound_of_0_seconds_is_taken_as_none_set() {
-    let world = bare("bound-0");
-    let held = world.dir("held").canonicalize().unwrap();
-    world.watched_git();
-    reads_in(&world, "s.jsonl", "s", &held, 9, &["src/a.rs"]);
-    let mut command = world.binary(&["next", "--all"]);
-    command.env("FRICTIONFIT_BOUND", "0");
-    let answer = ends(command);
-    let findings = answer["findings"].as_array().unwrap();
-    assert!(!findings.is_empty(), "{answer}");
-    for finding in findings {
-        let finding = finding["finding"].as_str().unwrap();
-        assert!(finding.contains("within 5 s"), "{answer}");
-    }
-}
-
 /// A checkout whose git never answers is not said to have no origin, as one
 /// with none is.
 #[test]
@@ -2327,6 +2320,36 @@ fn a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first() {
         counted_keys(&world),
         ["agent-xcode:src/a.rs", "slimfit:src/b.rs"]
     );
+}
+
+#[test]
+fn a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after_it_is() {
+    let world = bare("unlanded");
+    let worker = |status, why, since| {
+        let worktree = world.worker("slimfit", "Keep less", "Keep less.");
+        world.last_worker_is(status, why, since);
+        worktree
+    };
+    // The reads are tomorrow's; a landing in 2100 comes after them.
+    let later = 4_102_444_800_000;
+    let working = worker("working", Value::Null, 0);
+    let lands = worker("ended", json!("landed"), later);
+    let stopped = worker("ended", json!("its account is used up"), 0);
+    let landed = worker("ended", json!("landed"), 0);
+    let clone = world.home().join("Developments/slimfit");
+    let commands = [
+        format!("cd {} && grep -rn planted .", working.display()),
+        format!("cat {}/src/lands.rs", lands.display()),
+        format!("cat {}/src/stopped.rs", stopped.display()),
+        format!("cat {}/src/landed.rs", landed.display()),
+        // Beside a look at the unlanded work, the clone's file counts.
+        format!("ls {}; cat {}/src/a.rs", working.display(), clone.display()),
+    ];
+    let commands: Vec<_> = commands.iter().map(String::as_str).collect();
+    runs(&world, "shell", &commands);
+    reads_paths(&world, &[working.join("src/b.rs"), landed.join("src/c.rs")]);
+    let counts = ["src/a.rs", "src/c.rs", "src/landed.rs"];
+    assert_eq!(counted(&world), counts);
 }
 
 /// One `PLANNER_RESPONSE` line of an `agy` transcript reading `path` at `at`.

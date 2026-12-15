@@ -703,6 +703,53 @@ fn grep_and_glob_read_their_path_and_a_tool_that_reads_no_file_is_no_call() {
 }
 
 #[test]
+fn the_paths_a_shown_call_read_are_those_written_whole() {
+    use frictionfit_core::record::{Part, agy_entry, entry, shown_paths};
+    use serde_json::json;
+    let paths = |shown: &str| shown_paths(shown, "/home/me");
+    let none = Vec::<String>::new();
+    for (shown, path) in [
+        (
+            "cd ~/w/web-1-1 && cat src/a.rs",
+            "/home/me/w/web-1-1/src/a.rs",
+        ),
+        ("Read /w/My Docs/a.rs", "/w/My Docs/a.rs"),
+        ("Grep fn /keep /w/src", "/w/src"),
+    ] {
+        assert_eq!(paths(shown), [path], "{shown}");
+    }
+    assert_eq!(paths("cat src/a.rs; cd ../web-1-1; ls src"), none);
+    // Each engine's calls that read a path, as their evidence shows them.
+    let claude = ["Read", "Grep", "Glob"].map(|name| {
+        let input = json!({ "file_path": "/w/a", "path": "/w/a", "pattern": "p" });
+        entry(
+            &assistant(json!([{ "type": "tool_use", "name": name, "input": input }])),
+            "/home/me",
+        )
+    });
+    let agy = [
+        "read_file",
+        "view_file",
+        "list_dir",
+        "grep_search",
+        "find_by_name",
+    ]
+    .map(|name| {
+        let args = json!({ "Path": "/w/a", "AbsolutePath": "/w/a", "DirectoryPath": "/w/a",
+            "SearchPath": "/w/a", "SearchDirectory": "/w/a", "Query": "p", "Pattern": "p" });
+        let line = json!({ "created_at": "2026-12-01T09:00:00Z", "type": "PLANNER_RESPONSE",
+            "tool_calls": [{ "name": name, "args": args }] });
+        agy_entry(&line.to_string(), "s", &[], "/home/me")
+    });
+    for entry in claude.into_iter().chain(agy) {
+        let Some(Part::Call(call)) = entry.unwrap().parts.pop() else {
+            panic!("no call");
+        };
+        assert_eq!(paths(&call.shown), ["/w/a"], "{}", call.shown);
+    }
+}
+
+#[test]
 fn timeout_runs_the_program_after_its_duration() {
     let line = "timeout 20 cat a.rs";
     assert_eq!(reads(line, "/w", "/h").local, ["/w/a.rs"]);
