@@ -23,10 +23,12 @@ pub struct Help {
 
 /// What a command line reads: its help commands, the local paths it
 /// reads (absolute), the repositories it fetches (origin, file), the
-/// issues it files (`factorium worker file`, `factorium issue add`), each
-/// as its words after the subcommand that are no option, its checkout
-/// among them, the checkouts it registers (`factorium checkout add`), and
-/// the programs it runs, by name, each once in the order first run.
+/// issues it files (`factorium worker file`, `factorium issue add`) or
+/// comments on (`factorium issue comment`), each as its words after the
+/// subcommand that are no option, its checkout among them, one for each
+/// word of a `for` loop whose variable is one of them, the checkouts it
+/// registers (`factorium checkout add`), and the programs it runs, by
+/// name, each once in the order first run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reads {
     pub helps: Vec<Help>,
@@ -42,8 +44,14 @@ pub struct Reads {
 pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
     let mut reads = Reads::default();
     let mut dir = cwd.to_owned();
+    let mut loops: Vec<Loop> = Vec::new();
     for simple in simple_commands(line) {
         let discarded = simple.discarded;
+        if let Some(begun) = for_loop(&simple.words) {
+            loops.retain(|earlier| earlier.variable != begun.variable);
+            loops.push(begun);
+            continue;
+        }
         let words = command_words(simple.words);
         let Some((first, args)) = words.split_first() else {
             continue;
@@ -60,7 +68,7 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
         }
         if name == "factorium" {
             if let Some(filing) = filing(args) {
-                reads.filings.push(filing);
+                reads.filings.extend(each_of(filing, &loops));
             } else if let Some(checkout) = registration(args)
                 && !reads.registrations.contains(&checkout)
             {
@@ -212,13 +220,81 @@ fn asks_help(args: &[String]) -> bool {
     false
 }
 
-/// The words of the issue `factorium args` files that are no option, its
-/// checkout among them: none when it files none, asking for help
-/// included.
+/// A `for` loop: its variable, and the words it takes that the shell does
+/// not expand.
+struct Loop {
+    variable: String,
+    words: Vec<String>,
+}
+
+/// The `for` loop whose header is `words` (`for r in a b`): none for
+/// another command.
+fn for_loop(words: &[String]) -> Option<Loop> {
+    let mut rest = words.iter();
+    let mut first = rest.next()?;
+    // A loop in a loop or a branch: `do for r in a b`.
+    while matches!(first.as_str(), "do" | "then" | "else" | "{" | "!" | "time") {
+        first = rest.next()?;
+    }
+    if first != "for" {
+        return None;
+    }
+    let variable = rest.next()?.clone();
+    if rest.next()? != "in" {
+        return None;
+    }
+    let mut words = Vec::new();
+    for word in rest {
+        if !expands(word) {
+            words.push(word.clone());
+        }
+    }
+    Some(Loop { variable, words })
+}
+
+/// `filing` once for each word of each of `loops` whose variable is one of
+/// its words, the word in its place; a loop of no literal word leaves the
+/// variable as written.
+fn each_of(filing: Vec<String>, loops: &[Loop]) -> Vec<Vec<String>> {
+    let mut filings = vec![filing];
+    for of in loops {
+        if of.words.is_empty() {
+            continue;
+        }
+        let plain = format!("${}", of.variable);
+        let braced = format!("${{{}}}", of.variable);
+        let mut each = Vec::new();
+        for filing in filings {
+            if !filing.contains(&plain) && !filing.contains(&braced) {
+                each.push(filing);
+                continue;
+            }
+            for value in &of.words {
+                let mut words = Vec::new();
+                for word in &filing {
+                    let variable = word == &plain || word == &braced;
+                    words.push(if variable {
+                        value.clone()
+                    } else {
+                        word.clone()
+                    });
+                }
+                each.push(words);
+            }
+        }
+        filings = each;
+    }
+    filings
+}
+
+/// The words of the issue `factorium args` files or comments on that are
+/// no option, its checkout among them: none when it does neither, asking
+/// for help included.
 fn filing(args: &[String]) -> Option<Vec<String>> {
     let (first, rest) = args.split_first()?;
     let (second, rest) = rest.split_first()?;
-    let files = (first == "worker" && second == "file") || (first == "issue" && second == "add");
+    let files = (first == "worker" && second == "file")
+        || (first == "issue" && (second == "add" || second == "comment"));
     if !files || asks_help(rest) {
         return None;
     }
