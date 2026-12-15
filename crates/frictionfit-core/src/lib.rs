@@ -237,7 +237,7 @@ pub struct Fault {
 pub enum Refusal {
     /// The arguments do not parse: the message names what is wrong, and the command's `--help` says what it takes.
     Usage,
-    /// `next --all` could not read the tools, the control center, the workers or the watch's directory (`factorium checkout list`, `factorium settings owner_chat_dir` or `factorium workers --all` failed, factorium not on the PATH, refusing or not answering them), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH. `doctor` answers the same as a finding.
+    /// `next --all` could not read the tools, the control center, the workers or the watch's directory (`factorium checkout list`, `factorium settings owner_chat_dir` or `factorium workers --all` failed, factorium not on the PATH, refusing or not answering them), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH, and not in a worker's session where factorium refuses it one of these (`guarded`). `doctor` answers the same as a finding.
     Factorium,
 }
 
