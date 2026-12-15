@@ -1,4 +1,4 @@
-# agent-cli skeleton 25, cab4cfbd319527dd: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 25, ab68128c8f76c16d: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 [workspace]
 resolver = "3"
 members = ["crates/frictionfit", "crates/frictionfit-core", "crates/frictionfit-service"]
@@ -19,10 +19,10 @@ flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "a7994160c2d4a
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "a7994160c2d4a5bddcce2581b642ca3b779068fa" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "a7994160c2d4a5bddcce2581b642ca3b779068fa" }
 # The help, at the agent-cli commit this skeleton was written from.
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "72490b5f7c8d9b1e0a46a7327ed06b6470d0637c" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "8b27925265b80a435c5d58fb890ab7e7e537a176" }
 # What every tool with a capability would otherwise write again, at the same
 # commit; each crate takes only the features it uses.
-agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "72490b5f7c8d9b1e0a46a7327ed06b6470d0637c" }
+agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "8b27925265b80a435c5d58fb890ab7e7e537a176" }
 clap = { version = "4.5", features = ["derive"] }
 # The JSON Schema of each command, for `help openapi`, and of each thing a
 # change of the store holds, whose personal fields it masks.
