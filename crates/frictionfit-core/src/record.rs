@@ -375,6 +375,33 @@ fn shell_call(command: &str, cwd: &str, home: &str) -> Call {
     }
 }
 
+/// The tools whose call `path_call` reads, Claude Code's and `agy`'s.
+const PATH_CALLS: [&str; 8] = [
+    "Read",
+    "Grep",
+    "Glob",
+    "read_file",
+    "view_file",
+    "list_dir",
+    "grep_search",
+    "find_by_name",
+];
+
+/// The local paths the call evidence shows as `shown` read, by a user whose
+/// home is `home`: those written from `/` or the home, or below such a
+/// directory the call moved to. Where the call ran is not shown, so a path
+/// from there is none of them.
+pub fn shown_paths(shown: &str, home: &str) -> Vec<String> {
+    if let Some((name, _)) = shown.split_once(' ')
+        && PATH_CALLS.contains(&name)
+    {
+        // Its path is written last, after any pattern.
+        let path = shown.rsplit_once(" /").map(|(_, path)| format!("/{path}"));
+        return path.into_iter().collect();
+    }
+    reads(shown, "", home).local
+}
+
 /// A path-reading tool call (`Read`, `Grep`, `Glob`, `read_file`, etc.).
 fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &str) -> Call {
     let shown = match pattern {

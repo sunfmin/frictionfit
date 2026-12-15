@@ -19,6 +19,7 @@ use frictionfit_core::record::Checkout;
 use frictionfit_core::report::{Report, of_tool, titled};
 use frictionfit_core::{Answer, Fault, Finding, Refusal};
 
+use crate::iso;
 use crate::places::{git, real};
 
 /// The program's name, on the PATH.
@@ -107,16 +108,19 @@ pub struct Host {
     /// factorium has none set.
     pub control_center: Option<String>,
     /// Every worker it started, the ended ones too, by its worktree's real
-    /// path, which factorium names after it is removed.
+    /// path and as factorium writes it, which it does after it is removed.
     workers: HashMap<PathBuf, Worker>,
     /// The real path of the directory every session of its watch runs in.
     watch: PathBuf,
 }
 
-/// A worker factorium started: the checkout and the number of its issue.
+/// A worker factorium started: the checkout and the number of its issue, and
+/// when its work landed, as `iso` writes it: none while it has not.
+#[derive(Clone)]
 pub struct Worker {
     pub checkout: String,
     pub number: u64,
+    landed: Option<String>,
 }
 
 impl Worker {
@@ -147,6 +151,19 @@ impl Host {
             let tool = (self.checkouts.iter())
                 .find(|checkout| checkout.program && checkout.name == worker.checkout)?;
             Some((worktree.as_path(), tool.origin.as_str()))
+        })
+    }
+
+    /// Whether `path` is `tool`'s `file` in the worktree of a worker of the
+    /// tool whose work had not landed at the time `at`.
+    pub fn unlanded(&self, path: &str, tool: &str, file: &str, at: &str) -> bool {
+        let path = Path::new(path);
+        path.ancestors().any(|dir| {
+            self.workers.get(dir).is_some_and(|worker| {
+                let landed = worker.landed.as_deref();
+                let unlanded = landed.is_none_or(|landed| at < landed);
+                unlanded && worker.checkout == tool && dir.join(file) == path
+            })
         })
     }
 
@@ -197,8 +214,16 @@ fn workers() -> Result<(HashMap<PathBuf, Worker>, PathBuf), Failed> {
         let parent = parents
             .entry(parent)
             .or_insert_with(|| real(Path::new(parent)));
-        let checkout = checkout.to_owned();
-        workers.insert(parent.join(name), Worker { checkout, number });
+        // An ended worker's `since` is when it ended.
+        let landed = text("status") == Some("ended") && text("why") == Some("landed");
+        let since = row.get("since").and_then(Value::as_u64);
+        let worker = Worker {
+            checkout: checkout.to_owned(),
+            number,
+            landed: landed.then(|| iso(since.unwrap_or(0) / 1000)),
+        };
+        workers.insert(PathBuf::from(worktree), worker.clone());
+        workers.insert(parent.join(name), worker);
     }
     Ok((workers, real(Path::new(watch))))
 }

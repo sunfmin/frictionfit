@@ -162,7 +162,7 @@ check = ["test the_watch_makes_no_friction_but_with_factorium"]
 [[promise]]
 name = "unknown-workers-file-nothing"
 says = "One issue it does not answer is a finding, and its worker's frictions wait for the next run."
-source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:13"
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:14"
 check = ["test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
 
 # ADR 0006's.
@@ -232,3 +232,16 @@ name = "a-glance-at-a-namesake-is-no-friction"
 says = "It is a glance when the session never runs the tool, before or after, reads only its root and README, and the call that reads asks the help of a program, no tool here, whose name is a part of the tool's between its hyphens."
 source = "docs/adr/0009-a-glance-at-a-namesake-is-no-friction.md:5"
 check = ["test a_glance_at_a_checkout_named_after_the_program_studied_is_no_friction", "test a_root_and_readme_read_before_the_tool_is_run_is_a_friction_even_across_scans", "test a_look_that_is_more_than_a_glance_is_a_friction"]
+
+# ADR 0010's.
+[[promise]]
+name = "a-look-at-unlanded-work-is-no-friction"
+says = "a read of a tool is no friction when its path is in the worktree of a worker of the tool, at a time when the worker's work had not landed."
+source = "docs/adr/0010-a-look-at-unlanded-work-is-no-friction.md:5"
+check = ["test a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after_it_is"]
+
+[[promise]]
+name = "a-worker-that-never-landed-leaves-unlanded-work"
+says = "A worker that stopped otherwise never landed."
+source = "docs/adr/0010-a-look-at-unlanded-work-is-no-friction.md:5"
+check = ["test a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after_it_is"]

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`factorium workers --all` says which worktree is whose, after it is removed too, and when each worker's work landed (`why` is `landed`, `since` the time). A worker that stopped otherwise never landed.",
+  "source": "docs/adr/0010-a-look-at-unlanded-work-is-no-friction.md:5"
+}
