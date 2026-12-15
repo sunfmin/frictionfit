@@ -2349,7 +2349,10 @@ fn a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after
     let commands: Vec<_> = commands.iter().map(String::as_str).collect();
     runs(&world, "shell", &commands);
     reads_paths(&world, &[working.join("src/b.rs"), landed.join("src/c.rs")]);
-    let counts = ["src/a.rs", "src/c.rs", "src/landed.rs"];
+    // A read at the very time the work landed is after it.
+    let at_landing = agy_read_line("2100-01-01T00:00:00Z", &lands.join("src/at.rs"));
+    world.write_agy("at-landing", &format!("{at_landing}\n"), &[], None);
+    let counts = ["src/a.rs", "src/at.rs", "src/c.rs", "src/landed.rs"];
     assert_eq!(counted(&world), counts);
 }
 
@@ -3022,6 +3025,12 @@ fn a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none() {
             "truefit",
         ],
     );
+    // After another tool's help, the worker's protocol, and a call that runs
+    // that other tool too.
+    let protocol = ["slimfit --help", "factorium worker done"];
+    runs(&world, "s-protocol", &protocol);
+    let both = ["truefit --help", "truefit model --help; lightbox --help"];
+    runs(&world, "s-both", &both);
     misses_none(&world);
 }
 
@@ -3076,7 +3085,7 @@ fn a_tool_first_run_as_a_step_of_the_gate_of_the_repo_it_ran_in_is_not_missed() 
     write("gate.sh", "#!/bin/sh\n./checks.sh\n");
     write(
         "checks.sh",
-        "#!/bin/sh\nif ! docfit check; then exit 1; fi\ndocfit restates --help\n",
+        "#!/bin/sh\nif ! docfit check; then exit 1; fi\ndocfit restates --help\ndocfit ratchet\n",
     );
     world.record("missed-not-gate-step.jsonl", &date(1));
     misses_none(&world);
@@ -3104,6 +3113,11 @@ fn a_tool_first_run_as_a_step_of_the_gate_of_the_repo_it_ran_in_is_not_missed() 
     runs_in(&world, "into", &[(&desk, "slimfit --help"), (&desk, &into)]);
     let answer = world.doctor(&[]);
     assert_eq!(answer["tools"][0]["sessions"], missed, "{answer}");
+    // Another tool's command of the same name as a step's is none.
+    let other = [(own, "slimfit --help"), (own, "truefit ratchet")];
+    runs_in(&world, "other", &other);
+    let truefit = "truefit:skills/truefit/SKILL.md#description";
+    assert_eq!(counted_keys(&world), [docfit, truefit]);
 }
 
 #[test]
@@ -3130,14 +3144,23 @@ fn a_subagent_misses_no_tool_its_main_record_or_its_prompt_ran_or_named_before()
     write("s-told", &unrun, &told("and keep `truefit check` green."));
     write("s-other", &unrun, &told("and cut to docfit's budgets."));
     misses_none(&world);
-    // A main record that ran it only after its subagent did sent it nowhere.
+    // A main record that ran it only after its subagent did, or as it did,
+    // sent it nowhere; nor did a line the harness wrote the subagent.
     write("s-after", &main.replace("T10:00:00", "T10:05:00"), &sub);
+    write("s-as", &main.replace("T10:00:00", "T10:02:20"), &sub);
+    let prompt = told("and keep `truefit check` green.");
+    let harness = prompt.lines().next().unwrap();
+    let harness = harness.replace("\"isSidechain\"", "\"isMeta\":true,\"isSidechain\"");
+    write("s-meta", &unrun, &format!("{harness}\n{sub}"));
     write("s-unrun", &unrun, &sub);
     let key = "truefit:skills/truefit/SKILL.md#description";
     assert_eq!(counted_keys(&world), [key]);
-    let rows = world.frictions();
-    let sessions = Vec::from_iter(rows.iter().map(|row| row["session"].as_str().unwrap()));
-    assert_eq!(sessions, ["s-after", "s-unrun"]);
+    let sessions = || {
+        let rows = world.frictions();
+        let session = |row: &Value| row["session"].as_str().unwrap().to_owned();
+        Vec::from_iter(rows.iter().map(session))
+    };
+    assert_eq!(sessions(), ["s-after", "s-as", "s-meta", "s-unrun"]);
     // One the version before kept is dropped, its record read again, once.
     world.write_record("s-after.jsonl", &main.replace("s-main", "s-after"));
     let store = world.0.join("store.db");
@@ -3145,9 +3168,7 @@ fn a_subagent_misses_no_tool_its_main_record_or_its_prompt_ran_or_named_before()
     let status = Command::new("sqlite3").arg(store).arg(back).status();
     assert!(status.unwrap().success());
     assert_eq!(counted_keys(&world), [key]);
-    let rows = world.frictions();
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["session"], "s-unrun");
+    assert_eq!(sessions(), ["s-as", "s-meta", "s-unrun"]);
 }
 
 #[test]

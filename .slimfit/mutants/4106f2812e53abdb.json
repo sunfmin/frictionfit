@@ -1,0 +1,46 @@
+{
+  "tree": "a461da5636f9f29f4e59fe171f3365b2aad7d93e+2f0bb20a581ba37a",
+  "picker": "codex:01a27ba6-581f-7762-a052-009691fff01f:default",
+  "author": "claude-code:7ec29abb-13a5-5502-9c7a-5547b030f668:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/places.rs:28:30: replace > with >= in bound",
+        "why": "The deleted test checked that zero selects the five-second fallback, so accepting zero as a literal timeout may now go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:205:9: replace || with && in told",
+        "why": "This lets sidechain metadata messages count as prompts, and the new fixture exercises genuine prompts only.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:223:34: replace < with <= in knew",
+        "why": "The subagent test puts the main record's run before or after the subagent's run, leaving equal timestamps untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:739:39: replace == with != in gate_step",
+        "why": "The fixture's gate runs both docfit check and truefit check, so a wrong-program match can still suppress either miss.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:167:62: replace < with <= in Host::unlanded",
+        "why": "The worktree test uses landings far before or after the reads, leaving reads at the recorded landing time untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/src/survey.rs:161: factorium_s_scripts_are_the_paths_gate_s_commands_and_cut_s_steps_run",
+      "crates/frictionfit/tests/binary.rs:1779: a_bound_of_0_seconds_is_taken_as_none_set"
+    ]
+  },
+  "added_lines": 210
+}
