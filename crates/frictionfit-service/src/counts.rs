@@ -14,7 +14,7 @@ use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::Friction;
-use frictionfit_core::survey::{gate_scripts, is_config, runs};
+use frictionfit_core::survey::{factorium_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
@@ -79,8 +79,8 @@ pub(crate) fn counted(
             Err(held) => findings.push(held),
         }
     }
-    let gates: BTreeMap<&str, Vec<String>> = (host.clones.iter())
-        .map(|(tool, clone)| (tool.as_str(), gate_run(clone)))
+    let scripts: BTreeMap<&str, Vec<String>> = (host.clones.iter())
+        .map(|(tool, clone)| (tool.as_str(), factorium_run(clone)))
         .collect();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|kept| {
@@ -92,11 +92,11 @@ pub(crate) fn counted(
             return false;
         }
         // A checkout's configuration, read as data (ADR 0006).
-        let gates = gates
+        let scripts = scripts
             .get(tool.as_str())
             .map(Vec::as_slice)
             .unwrap_or_default();
-        if is_config(file, gates) {
+        if is_config(file, scripts) {
             return false;
         }
         // A glance at a checkout named after the program studied, one that is
@@ -136,12 +136,12 @@ pub(crate) fn counted(
     Ok((kept, cursor))
 }
 
-/// The scripts the gate of the checkout at `clone` runs: those its
-/// factorium.toml's `[gate]` commands name, and each file of the checkout
-/// one of those scripts runs, and so on; none when it has no factorium.toml.
-fn gate_run(clone: &Path) -> Vec<String> {
+/// The scripts the gate and the cut of the checkout at `clone` run: those
+/// its factorium.toml names, and each file of the checkout one of those
+/// scripts runs, and so on; none when it has no factorium.toml.
+fn factorium_run(clone: &Path) -> Vec<String> {
     let text = std::fs::read_to_string(clone.join("factorium.toml"));
-    let mut scripts = text.as_deref().map(gate_scripts).unwrap_or_default();
+    let mut scripts = text.as_deref().map(factorium_scripts).unwrap_or_default();
     let mut next = 0;
     while let Some(script) = scripts.get(next) {
         next += 1;

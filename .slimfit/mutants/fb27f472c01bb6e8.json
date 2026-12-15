@@ -1,0 +1,45 @@
+{
+  "tree": "865cac708d1f2f97e4bc1e152a2479e373912489+d1fba762150c532c",
+  "picker": "agy:513f7823-c849-48fb-aafb-c887b1819985:gemini-4-neon-high",
+  "author": "claude-code:9fb2a900-38b8-534d-8dd7-40f40760cae6:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:34:79: replace && with || in Issue::names",
+        "why": "Tests the new suffix-with-slash conjunction in Issue::names, ensuring neither a bare filename without `/` nor an unrelated slash-containing word matches after the tool's name.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:258:23: replace match guard word == \"-\" with false in cd",
+        "why": "Disables only the new `cd -` match arm so it falls through to path_of while leaving normal `cd` handling intact.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/survey.rs:32:52: replace || with && in is_config",
+        "why": "Tests the new exact-or-subdirectory prefix decision in is_config where the original unit test was replaced.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:73:61: replace == with != in run",
+        "why": "Inverts the new `guarded` refusal-code check in run that selects the worker-session fix over the default host fix.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:317:5: replace file -> Result<u64, Failed> with Ok(1)",
+        "why": "Bypasses factorium issue add and the updated Failed error conversion in file to check whether tests verify the filing side effect, issue number, or error path.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/src/survey.rs:120: configuration_is_the_fits_files_and_the_gate_s_scripts"
+    ]
+  },
+  "added_lines": 60
+}

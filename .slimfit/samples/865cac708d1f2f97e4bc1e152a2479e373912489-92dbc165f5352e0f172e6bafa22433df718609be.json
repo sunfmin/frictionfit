@@ -1,0 +1,39 @@
+{
+  "tip": "865cac708d1f2f97e4bc1e152a2479e373912489",
+  "from": "92dbc165f5352e0f172e6bafa22433df718609be",
+  "pool": 24,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:208:5: replace control_center -> Result<Option<String>, Failed> with Ok(None)",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:258:23: replace match guard word == \"-\" with true in cd",
+        "outcome": "killed",
+        "at": "4:23"
+      },
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:34:48: replace == with != in Issue::names",
+        "outcome": "killed",
+        "at": "12:48"
+      },
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:24:9: replace Issue::names -> bool with false",
+        "outcome": "killed",
+        "at": "2:9"
+      },
+      {
+        "name": "crates/frictionfit-service/src/factorium.rs:84:5: replace finding -> Finding with Default::default()",
+        "outcome": "unviable",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:44:5: replace reads -> Reads with Default::default()",
+        "outcome": "killed",
+        "at": "2:5"
+      }
+    ]
+  }
+}

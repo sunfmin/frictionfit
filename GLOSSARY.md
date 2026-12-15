@@ -12,7 +12,7 @@ The words frictionfit uses, each once.
 
   Nor is a glance: a session that never runs the tool reads only its root or README, in the call that asks the help of another program, no tool here, whose name is a part of the tool's (`rex`, of factorium-rex).
 
-  Nor is a survey: the same file of several checkouts, several checkouts in one call (a library or the checkout the session works on among them), or a checkout's configuration (`factorium.toml`, the fits' files and records, `agent-cli.toml`, its agent setup, the scripts its gate runs, and those they run).
+  Nor is a survey: the same file of several checkouts, several checkouts in one call (a library or the checkout the session works on among them), or a checkout's configuration (`factorium.toml`, the fits' files and records, `agent-cli.toml`, its agent setup, the scripts its gate and its cut run, and those they run).
 - **Missed tool**: a friction of a tool that should have been chosen and was not: a session ran the tool for the first time after the person named it in their message, or, for one request, after only another tool's help (a detour). Its key is `<tool>:skills/<tool>/SKILL.md#description`, the tool's when-to-use sentence, which its report (`friction report <tool>: missed …`) says to change. _Avoid_: routing miss.
 
   Not one of a session working on the tool, filing on it or in the control center, nor of a tool the session ran before, was sent to (by its request, its issue, its instructions or its worker's protocol), ran for a later step, or found not installed.
