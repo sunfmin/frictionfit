@@ -200,7 +200,7 @@ fn scan_record(
         };
         let Some(entry) = parsed else {
             // Read before or not: who started a session is kept once.
-            for derived in derived(line) {
+            for derived in derived(line).into_iter().flatten() {
                 keeping.derived(&derived)?;
             }
             continue;

@@ -100,25 +100,22 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
 /// The sessions `line` of a Claude Code record says its session was started
 /// from, by a process of theirs or as their fork: none for a line of any
 /// other type. A session compacted or resumed names itself, no starter.
-pub fn derived(line: &str) -> Vec<Derived> {
+pub fn derived(line: &str) -> Option<Vec<Derived>> {
+    let value: Value = serde_json::from_str(line).ok()?;
+    if value.get("type").and_then(Value::as_str) != Some("derived-from") {
+        return None;
+    }
+    let session = text(&value, "sessionId")?;
     let mut derived = Vec::new();
-    let Ok(value) = serde_json::from_str::<Value>(line) else {
-        return derived;
-    };
-    if value.get("type").and_then(Value::as_str) == Some("derived-from")
-        && let Some(session) = text(&value, "sessionId")
-        && let Some(starters) = value.get("sessions").and_then(Value::as_array)
-    {
-        for starter in starters {
-            if let Some(starter) = text(starter, "id")
-                && starter != session
-            {
-                let session = session.clone();
-                derived.push(Derived { session, starter });
-            }
+    for starter in value.get("sessions")?.as_array()? {
+        if let Some(starter) = text(starter, "id")
+            && starter != session
+        {
+            let session = session.clone();
+            derived.push(Derived { session, starter });
         }
     }
-    derived
+    Some(derived)
 }
 
 /// The words of a person's message in a Claude Code record: a `user` entry

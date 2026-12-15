@@ -1416,16 +1416,24 @@ fn started_by(world: &World, session: &str, starter: &str) {
 #[test]
 fn a_session_another_started_counts_as_that_one_s_and_at_any_depth() {
     let world = hoisted("started");
-    let worktree = world.worker("slimfit", "Keep less", "Keep less.");
+    let worktree = world.worker("hoist", "Keep less", "As slimfit's src/review.rs does.");
     let desk = world.dir("desk");
     world.control_center(desk.to_str().unwrap());
     let hoist = world.home().join("checkouts/hoist/src/keep.rs");
     let hoist = hoist.to_str().unwrap();
-    // The starters: one in slimfit's repository, a worker of it whose
-    // worktree is gone, one in the control center, one on no tool.
+    // The starters: one in slimfit's repository, a worker of hoist whose
+    // issue names a file of slimfit, one in the control center, one on no
+    // tool.
     let clone = world.home().join("Developments/slimfit");
     reads_in(&world, "own.jsonl", "own", &clone, 8, &["own.rs"]);
-    reads_in(&world, "worker.jsonl", "worker", &worktree, 8, &["w.rs"]);
+    reads_in(
+        &world,
+        "worker.jsonl",
+        "worker",
+        &worktree,
+        8,
+        &["src/review.rs"],
+    );
     reads_in(&world, "desk.jsonl", "desk", &desk, 8, &["desk.rs"]);
     reads(&world, "user", 8, &["user.rs"]);
     // Each started one ran in no repository; records are read by name, so
@@ -1433,7 +1441,7 @@ fn a_session_another_started_counts_as_that_one_s_and_at_any_depth() {
     for (session, starter, files) in [
         ("a-blind", "own", &["blind.rs", hoist][..]),
         ("deeper", "a-blind", &["deeper.rs"]),
-        ("reviewer", "worker", &["review.rs"]),
+        ("reviewer", "worker", &["src/review.rs"]),
         ("aide", "desk", &["aide.rs"]),
         ("helper", "user", &["helper.rs"]),
     ] {
