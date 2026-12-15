@@ -205,6 +205,13 @@ says = "So a record read again drops each missed tool it no longer shows, and re
 source = "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:17"
 check = ["test a_record_read_again_drops_or_rewrites_the_misses_it_shows_otherwise_each_a_change"]
 
+# ADR 0011: a session another started is its starter's, at any depth.
+[[promise]]
+name = "a-started-session-is-its-starter-s"
+says = "every directory its starter ran in and every tool its starter worked on, at any depth"
+source = "docs/adr/0011-a-session-another-started-counts-as-its-starter-s.md:5"
+check = ["test a_session_another_started_counts_as_that_one_s_and_at_any_depth"]
+
 # The programs frictionfit drives, each held to its stand-in the tests run
 # (`truefit help contract`).
 [contract]

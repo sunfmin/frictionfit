@@ -985,9 +985,10 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(7), "{export}");
+    assert_eq!(export["version"], json!(8), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
+        "derived",
     ] {
         assert!(export["tables"][table].is_array(), "{export}");
     }
@@ -1341,7 +1342,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     let world = desks("before");
     assert_eq!(counted(&world).len(), 3);
     // The store as the version before kept it.
-    let back = "DROP TABLE used; DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let back = "DROP TABLE derived; DROP TABLE used; DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)
@@ -1406,6 +1407,72 @@ fn a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_anoth
     let answer = next(&world, &[]);
     let keys = ["slimfit:other.rs", "slimfit:beside.rs"];
     assert_eq!(filed_keys(&answer), keys, "{answer}");
+}
+
+/// Writes into `session`'s record that `starter` started it, as Claude Code
+/// does: a line before its entries, with no time or directory.
+fn started_by(world: &World, session: &str, starter: &str) {
+    let name = format!("{session}.jsonl");
+    let path = world.home().join(".claude/projects/-work").join(&name);
+    let line = json!({ "type": "derived-from", "v": 1, "sessionId": session, "sessions": [
+        { "type": "claude_code_session", "id": starter, "via": "subprocess", "started": session } ] });
+    let entries = std::fs::read_to_string(path).unwrap();
+    world.write_record(&name, &format!("{line}\n{entries}"));
+}
+
+#[test]
+fn a_session_another_started_counts_as_that_one_s_and_at_any_depth() {
+    let world = hoisted("started");
+    let worktree = world.worker("hoist", "Keep less", "As slimfit's src/review.rs does.");
+    let desk = world.dir("desk");
+    world.control_center(desk.to_str().unwrap());
+    let hoist = world.home().join("checkouts/hoist/src/keep.rs");
+    let hoist = hoist.to_str().unwrap();
+    // The starters: one in slimfit's repository, a worker of hoist whose
+    // issue names a file of slimfit, one in the control center, one on no
+    // tool.
+    let clone = world.home().join("Developments/slimfit");
+    reads_in(&world, "own.jsonl", "own", &clone, 8, &["own.rs"]);
+    reads_in(
+        &world,
+        "worker.jsonl",
+        "worker",
+        &worktree,
+        8,
+        &["src/review.rs"],
+    );
+    reads_in(&world, "desk.jsonl", "desk", &desk, 8, &["desk.rs"]);
+    reads(&world, "user", 8, &["user.rs"]);
+    // Each started one ran in no repository; records are read by name, so
+    // `a-blind` is read before its starter.
+    for (session, starter, files) in [
+        ("a-blind", "own", &["blind.rs", hoist][..]),
+        ("deeper", "a-blind", &["deeper.rs"]),
+        ("reviewer", "worker", &["src/review.rs"]),
+        ("aide", "desk", &["aide.rs"]),
+        ("helper", "user", &["helper.rs"]),
+    ] {
+        reads(&world, session, 9, files);
+        started_by(&world, session, starter);
+    }
+    // One compacted names itself: no starter, and no end to look for.
+    started_by(&world, "user", "user");
+    let left = ["helper.rs", "hoist:src/keep.rs", "user.rs"];
+    assert_eq!(counted(&world), left);
+
+    // The store as the version before kept it: the records of frictions that
+    // may count are read again, once, for who started their sessions.
+    let back = "DROP TABLE derived; PRAGMA user_version = 7";
+    let status = Command::new("sqlite3")
+        .arg(world.0.join("store.db"))
+        .arg(back)
+        .status();
+    assert!(status.unwrap().success());
+    let answer = world.doctor(&[]);
+    let read = json!({ "records": 8, "lines": 0 });
+    assert_eq!(answer["read"], read, "{answer}");
+    assert_eq!(counted(&world), left);
+    assert_eq!(world.doctor(&[])["read"]["records"], 0);
 }
 
 #[test]
