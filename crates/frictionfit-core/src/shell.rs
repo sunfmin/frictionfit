@@ -40,11 +40,14 @@ pub struct Reads {
 }
 
 /// What the command line `line` reads, run in `cwd` by a user whose home
-/// is `home`: a `cd` moves where the commands after it run.
+/// is `home`: a `cd` moves where the commands after it run, `cd -` back to
+/// where the `cd` before it left.
 pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
     let mut reads = Reads::default();
     let mut dir = cwd.to_owned();
     let mut loops: Vec<Loop> = Vec::new();
+    // Where the last `cd` left: here, until there is one.
+    let mut before = cwd.to_owned();
     for simple in simple_commands(line) {
         let discarded = simple.discarded;
         if let Some(begun) = for_loop(&simple.words) {
@@ -58,9 +61,11 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
         };
         let name = basename(first);
         if name == "cd" {
-            if let Some(to) = cd(args, &dir, home) {
-                dir = to;
-            }
+            let to = match cd(args, &dir, &before, home) {
+                Some(to) => to,
+                None => dir.clone(),
+            };
+            before = std::mem::replace(&mut dir, to);
             continue;
         }
         if !reads.runs.iter().any(|run| run == name) {
@@ -321,12 +326,12 @@ fn registration(args: &[String]) -> Option<String> {
         .next()
 }
 
-/// Where `cd args` goes from `dir`: home with no argument; none for
-/// `cd -` or a directory the shell would expand.
-fn cd(args: &[String], dir: &str, home: &str) -> Option<String> {
+/// Where `cd args` goes from `dir`: home with no argument, `before` with
+/// `-`; none for a directory the shell would expand.
+fn cd(args: &[String], dir: &str, before: &str, home: &str) -> Option<String> {
     match args.first() {
         None => Some(home.to_owned()),
-        Some(word) if word == "-" => None,
+        Some(word) if word == "-" => Some(before.to_owned()),
         Some(word) => path_of(word, dir, home),
     }
 }
