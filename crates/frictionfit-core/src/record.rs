@@ -429,9 +429,14 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
 
 impl Call {
     /// Each run of a tool of `checkouts`, in the order run.
-    fn tools<'a>(&'a self, checkouts: &'a [Checkout]) -> impl Iterator<Item = &'a Run> {
-        let tool = |run: &&Run| checkouts.iter().any(|c| c.program && c.name == run.name);
-        self.runs.iter().filter(tool)
+    fn tools(&self, checkouts: &[Checkout]) -> Vec<&Run> {
+        let mut tools = Vec::new();
+        for run in &self.runs {
+            if checkouts.iter().any(|c| c.program && c.name == run.name) {
+                tools.push(run);
+            }
+        }
+        tools
     }
 }
 
@@ -640,9 +645,16 @@ fn gate_step(run: &Run, places: &BTreeMap<String, Place>, checkouts: &[Checkout]
     let Some(place) = places.get(&run.dir) else {
         return false;
     };
-    let mut here = checkouts.iter().filter(|c| c.origin == place.origin);
-    let runs = |(name, sub): &(String, String)| *name == run.name && *sub == run.sub;
-    !run.help && here.any(|checkout| checkout.gate.iter().any(runs))
+    for checkout in checkouts {
+        if checkout.origin == place.origin {
+            for (name, sub) in &checkout.gate {
+                if !run.help && *name == run.name && *sub == run.sub {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// What one entry gives: its frictions, missed tools (ADR 0008) among them; the tools whose own repository it
@@ -819,7 +831,7 @@ impl Session {
         checkouts: &[Checkout],
         taken: &mut Taken,
     ) {
-        let mut tools: Vec<&Run> = call.tools(checkouts).collect();
+        let mut tools = call.tools(checkouts);
         for run in &tools {
             push_unique(&mut taken.used, &run.name);
             if self.ran.insert(run.name.clone())
