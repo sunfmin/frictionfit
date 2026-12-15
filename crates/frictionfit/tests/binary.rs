@@ -1610,6 +1610,26 @@ fn a_checkout_git_never_answers_in_or_with_no_origin_leaves_out_only_its_tool() 
     assert_eq!(filed_keys(&answer), ["slimfit:src/a.rs"], "{answer}");
 }
 
+/// A zero `FRICTIONFIT_BOUND` is ignored, falling back to the 5 s bound.
+#[test]
+fn a_zero_bound_falls_back_to_five_seconds() {
+    let world = World::new("zero-bound");
+    let held = world.dir("held");
+    world.checkouts(&[("stuck", &held)]);
+    world.program("git", "#!/bin/sh\nexec /bin/sleep 600\n");
+    let (started, code) = world.run(&["init"]);
+    assert_eq!(code, 0, "{started}");
+    let mut command = world.binary(&["doctor"]);
+    command.env("FRICTIONFIT_BOUND", "0");
+    let answer = ends(command);
+    let findings = answer["findings"].as_array().unwrap();
+    let finding = findings[0]["finding"].as_str().unwrap();
+    assert!(
+        finding.contains("git did not answer within 5 s"),
+        "{answer}"
+    );
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there() {
