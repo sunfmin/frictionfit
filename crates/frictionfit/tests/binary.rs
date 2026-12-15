@@ -16,6 +16,11 @@ const BINARY: &str = env!("CARGO_BIN_EXE_frictionfit");
 /// The environment variable that says where the store is.
 const DB: &str = "FRICTIONFIT_DB";
 
+/// How many seconds the binary waits for a directory to answer
+/// (`FRICTIONFIT_BOUND`): long, so a healthy git answers within it however
+/// loaded the host is, and only one that never answers reaches it.
+const BOUND: u64 = 20;
+
 /// The fixtures' own directory.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures");
 
@@ -318,6 +323,7 @@ impl World {
         command
             .args(args)
             .env(DB, self.0.join("store.db"))
+            .env("FRICTIONFIT_BOUND", BOUND.to_string())
             .env("HOME", self.home())
             .env("PATH", path)
             .env(STANDIN_STATE, self.0.join("factorium"))
@@ -1546,7 +1552,7 @@ fn ends(mut command: Command) -> Value {
     let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
     let start = Instant::now();
     while child.try_wait().unwrap().is_none() {
-        if start.elapsed() > Duration::from_secs(60) {
+        if start.elapsed() > Duration::from_secs(3 * BOUND) {
             child.kill().unwrap();
             panic!("still running: {command:?}");
         }
@@ -1568,6 +1574,7 @@ fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_fi
     assert_eq!(findings.len(), 1, "{answer}");
     let finding = findings[0]["finding"].as_str().unwrap();
     assert!(finding.contains(held.to_str().unwrap()), "{answer}");
+    assert!(finding.contains(&format!("within {BOUND} s")), "{answer}");
     let keys = ["slimfit:src/a.rs", "slimfit:src/b.rs"];
     assert_eq!(filed_keys(&answer), keys, "{answer}");
     let pids = world.kept("pids");

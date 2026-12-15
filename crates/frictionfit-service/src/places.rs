@@ -1,7 +1,7 @@
 //! Where a path out of a session record is: its real path, and the
 //! repository it is in. A record names any directory of the host, one that
 //! answers nobody among them (a folder macOS asks the user about, a share
-//! whose server is gone), so nothing here waits past `BOUND` for one
+//! whose server is gone), so nothing here waits past `bound` for one
 //! (ADR 0004).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -19,8 +19,18 @@ use frictionfit_core::{BINARY, Finding};
 use crate::factorium::Host;
 
 /// How long a directory may take to answer: git answers in milliseconds, so
-/// past it, it is held.
-const BOUND: Duration = Duration::from_secs(5);
+/// past it, it is held. `BOUND` seconds, those of `FRICTIONFIT_BOUND` (a
+/// whole number above 0) on a host too loaded for that.
+fn bound() -> Duration {
+    let set = std::env::var("FRICTIONFIT_BOUND").ok();
+    let secs = set
+        .and_then(|secs| secs.parse().ok())
+        .filter(|&secs| secs > 0);
+    Duration::from_secs(secs.unwrap_or(BOUND))
+}
+
+/// The seconds of `bound` unless the environment sets them.
+const BOUND: u64 = 5;
 
 /// How long a killed git may take to end: one held in the kernel may not.
 const KILLED: Duration = Duration::from_secs(1);
@@ -165,7 +175,7 @@ fn ask(dir: &Path) -> Result<Option<(PathBuf, String)>, Finding> {
 }
 
 /// What `git -C dir args` prints, trimmed: none when it fails; the finding,
-/// when it does not answer within `BOUND`, git ended.
+/// when it does not answer within `bound`, git ended.
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Option<String>, Finding> {
     let answer = answered(dir, args)?;
     Ok(answer.and_then(|(code, out)| (code == Some(0)).then_some(out)))
@@ -197,7 +207,8 @@ pub(crate) fn is_dir(path: &Path) -> bool {
 /// How `git -C dir args` exited and what it printed, trimmed: none when it
 /// does not run; the finding, when it is held, as `git` says.
 fn answered(dir: &Path, args: &[&str]) -> Result<Option<(Option<i32>, String)>, Finding> {
-    let until = Instant::now() + BOUND;
+    let bound = bound();
+    let until = Instant::now() + bound;
     // `-C`, not this process's `current_dir`: only git enters `dir`.
     let spawned = Command::new("git")
         .arg("-C")
@@ -217,7 +228,7 @@ fn answered(dir: &Path, args: &[&str]) -> Result<Option<(Option<i32>, String)>, 
         let read = stdout.read_to_end(&mut out);
         let _ = said.send(read.ok().map(|_| out));
     });
-    let out = heard.recv_timeout(BOUND);
+    let out = heard.recv_timeout(bound);
     if let (Ok(out), Some(status)) = (out, ended(&mut child, until)) {
         let out = out.and_then(|out| String::from_utf8(out).ok());
         return Ok(out.map(|out| (status.code(), out.trim().to_owned())));
@@ -259,7 +270,7 @@ fn joined(located: Option<Located>, path: &Path) -> PathBuf {
 }
 
 /// `path` as found, none when nothing of it is; the first path on the way
-/// down to it whose file system does not answer within `BOUND`. No call can
+/// down to it whose file system does not answer within `bound`. No call can
 /// be taken back from the kernel, so a thread makes them, left behind when
 /// held.
 fn locate(path: &Path) -> Result<Option<Located>, PathBuf> {
@@ -282,7 +293,7 @@ fn locate(path: &Path) -> Result<Option<Located>, PathBuf> {
             Some((dir.canonicalize().ok()?, rest))
         }));
     });
-    heard.recv_timeout(BOUND).map_err(|_| {
+    heard.recv_timeout(bound()).map_err(|_| {
         let asked = asked.lock().unwrap_or_else(PoisonError::into_inner);
         asked.clone()
     })
@@ -290,7 +301,7 @@ fn locate(path: &Path) -> Result<Option<Located>, PathBuf> {
 
 /// `who` not answering at `dir`, as a finding; the command `look` shows it.
 fn unanswered(who: &str, dir: &Path, look: &str) -> Finding {
-    let (dir, bound) = (dir.display(), BOUND.as_secs());
+    let (dir, bound) = (dir.display(), bound().as_secs());
     Finding {
         finding: format!(
             "{who} did not answer within {bound} s at {dir}: taken as in no repository, its frictions are not found"
