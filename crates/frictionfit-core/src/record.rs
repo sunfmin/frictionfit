@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::kept::Derived;
 use crate::mask::masked;
 use crate::naming::{mentions, names, said};
 use crate::shell::{Help, Run, path_of, reads};
@@ -155,6 +156,27 @@ pub fn not_installed(line: &str) -> Vec<(String, String)> {
         }
     }
     absent
+}
+
+/// The sessions `line` of a Claude Code record says its session was started
+/// from, by a process of theirs or as their fork: none for a line of any
+/// other type. A session compacted or resumed names itself, no starter.
+pub fn derived(line: &str) -> Option<Vec<Derived>> {
+    let value: Value = serde_json::from_str(line).ok()?;
+    if value.get("type").and_then(Value::as_str) != Some("derived-from") {
+        return None;
+    }
+    let session = text(&value, "sessionId")?;
+    let mut derived = Vec::new();
+    for starter in value.get("sessions")?.as_array()? {
+        if let Some(starter) = text(starter, "id")
+            && starter != session
+        {
+            let session = session.clone();
+            derived.push(Derived { session, starter });
+        }
+    }
+    Some(derived)
 }
 
 /// The words of a person's message in a Claude Code record: a `user` entry

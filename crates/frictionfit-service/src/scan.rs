@@ -14,7 +14,7 @@ use rusqlite::{OpenFlags, OptionalExtension};
 // Apart from the imports above, so its place does not hang on the name.
 use frictionfit_core::kept::{Found, Ran, Surveyed, Used, Working};
 use frictionfit_core::record::{
-    Checkout, Session, agy_entry, entry, not_installed, workspace_uris,
+    Checkout, Session, agy_entry, derived, entry, not_installed, workspace_uris,
 };
 use frictionfit_core::{BINARY, Finding, Read};
 
@@ -127,10 +127,11 @@ struct Scan<'a> {
 /// lines before them only tell the session's help commands and text, where
 /// it ran, the tools it ran and what it read, which a later read's survey
 /// pairs with (ADR 0006); a record read by an older release is read again,
-/// once, for where it ran and the tools it ran. Every missed tool the whole record shows is known then, so one
-/// kept that it no longer shows is dropped, one it shows otherwise
-/// rewritten (ADR 0010). What it keeps, and how far it read, is one transaction a
-/// record; how far it read appends no change.
+/// once, for where it ran, the tools it ran and who started it. Every missed
+/// tool the whole record shows is known then, so one kept that it no longer
+/// shows is dropped, one it shows otherwise rewritten (ADR 0010). What it
+/// keeps, and how far it read, is one transaction a record; how far it read
+/// appends no change.
 fn scan_record(
     store: &mut Store,
     file: &RecordFile,
@@ -208,6 +209,10 @@ fn scan_record(
             } => agy_entry(line, session, workspaces, scan.home),
         };
         let Some(entry) = parsed else {
+            // Read before or not: who started a session is kept once.
+            for derived in derived(line).into_iter().flatten() {
+                keeping.derived(&derived)?;
+            }
             continue;
         };
         for cwd in &entry.cwds {
