@@ -105,8 +105,7 @@ pub(crate) fn counted(
             return false;
         }
         // Beside a surveyed file, in its directory and its call (ADR 0010).
-        let mut surveyed = others.iter().filter(|(_, surveyed)| *surveyed);
-        if surveyed.any(|(other, _)| beside(file, other)) {
+        if (others.iter()).any(|(other, surveyed)| *surveyed && beside(file, other)) {
             return false;
         }
         // A glance at a checkout named after the program studied, one that is
@@ -139,23 +138,16 @@ pub(crate) fn counted(
             if issue.bumps(tool) && is_dir(&host.clones[tool].join(file)) {
                 return false;
             }
-            // The file itself, or the directory of one its call read.
-            let within = |other: &&str| other.rsplit_once('/').is_some_and(|(dir, _)| dir == file);
-            let around = others
-                .iter()
-                .map(|(other, _)| other.as_str())
-                .filter(within);
-            for file in std::iter::once(file.as_str()).chain(around) {
-                match sent(host, worker, issue, tool, file) {
-                    Ok(false) => {}
-                    Ok(true) => return false,
-                    Err(held) => {
-                        findings.push(held);
-                        return false;
-                    }
-                }
-            }
-            true
+            // The file itself, or the directory of one its call read; git
+            // held, the read waits.
+            let around = (others.iter().map(|(other, _)| other))
+                .filter(|other| other.rsplit_once('/').is_some_and(|(dir, _)| dir == file));
+            !std::iter::once(file).chain(around).any(|file| {
+                sent(host, worker, issue, tool, file).unwrap_or_else(|held| {
+                    findings.push(held);
+                    true
+                })
+            })
         })
     });
     Ok((kept, cursor))
