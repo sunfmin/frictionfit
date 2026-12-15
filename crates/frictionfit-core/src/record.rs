@@ -114,13 +114,11 @@ fn instructed(value: &Value) -> Vec<(String, String)> {
     let files = value.pointer("/attachment/files").and_then(Value::as_array);
     for file in files.into_iter().flatten() {
         for line in text(file, "content").unwrap_or_default().lines() {
-            let mut code = false;
-            for span in line.split('`') {
+            for span in line.split('`').skip(1).step_by(2) {
                 let mut words = span.split_whitespace();
-                if code && let (Some(program), Some(sub)) = (words.next(), words.next()) {
+                if let (Some(program), Some(sub)) = (words.next(), words.next()) {
                     commands.push((program.to_owned(), sub.to_owned()));
                 }
-                code = !code;
             }
         }
     }
@@ -141,12 +139,7 @@ pub fn not_installed(line: &str) -> Vec<(String, String)> {
         let (Some(call), Some(content)) = (text(item, "tool_use_id"), item.get("content")) else {
             continue;
         };
-        let mut output = content.as_str().unwrap_or_default().to_owned();
-        for block in content.as_array().into_iter().flatten() {
-            output.push_str(&text(block, "text").unwrap_or_default());
-            output.push('\n');
-        }
-        for said in output.lines() {
+        for said in written(content).lines() {
             if let Some((before, after)) = said.split_once("command not found") {
                 let program = match after.strip_prefix(": ") {
                     Some(program) => program,
@@ -174,21 +167,20 @@ fn person_said(value: &Value) -> Option<Vec<String>> {
     {
         return None;
     }
-    let content = value.pointer("/message/content")?;
-    let mut message = String::new();
-    if let Some(text) = content.as_str() {
-        message.push_str(text);
-    } else {
-        for item in content.as_array()? {
-            if item.get("type").and_then(Value::as_str) == Some("text")
-                && let Some(text) = item.get("text").and_then(Value::as_str)
-            {
-                message.push_str(text);
-                message.push('\n');
-            }
+    said(&written(value.pointer("/message/content")?))
+}
+
+/// The text of a message's or an answer's `content`: itself, or that of its
+/// text blocks, a line each.
+fn written(content: &Value) -> String {
+    let mut written = content.as_str().unwrap_or_default().to_owned();
+    for block in content.as_array().into_iter().flatten() {
+        if block.get("type").and_then(Value::as_str) == Some("text") {
+            written.push_str(&text(block, "text").unwrap_or_default());
+            written.push('\n');
         }
     }
-    said(&message)
+    written
 }
 
 /// One line of an `agy` (Antigravity CLI) transcript (`transcript.jsonl`),

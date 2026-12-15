@@ -69,7 +69,7 @@ pub fn mentions(words: &[String], tool: &str) -> bool {
     let name = tool.to_ascii_lowercase();
     let file = format!("{name}.");
     let joined = name.replace('-', "");
-    // What each run of words ending here spells, while `joined` begins so.
+    // What is left of the name after each run of words ending here.
     let mut begun: Vec<String> = Vec::new();
     for word in words {
         let last = match word.rsplit_once('/') {
@@ -83,15 +83,13 @@ pub fn mentions(words: &[String], tool: &str) -> bool {
         if part.is_empty() {
             continue;
         }
-        begun.push(String::new());
+        begun.push(joined.clone());
         let mut going = Vec::new();
-        for before in begun {
-            let spelled = format!("{before}{part}");
-            if spelled == joined {
-                return true;
-            }
-            if joined.starts_with(&spelled) {
-                going.push(spelled);
+        for left in begun {
+            match left.strip_prefix(&part) {
+                Some("") => return true,
+                Some(left) => going.push(left.to_owned()),
+                None => {}
             }
         }
         begun = going;
