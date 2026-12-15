@@ -1,6 +1,6 @@
 {
   "mark": "not",
   "sentence": "**Only a starter working on the tool**: a reader the control center starts, or one a worker starts to follow its issue, is as much its starter's.",
-  "source": "docs/adr/0009-a-session-another-started-counts-as-its-starter-s.md:13",
+  "source": "docs/adr/0011-a-session-another-started-counts-as-its-starter-s.md:13",
   "why": "a considered option's reason; the rule is the promise of line 5"
 }

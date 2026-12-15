@@ -24,30 +24,51 @@ pub const CONFIG: [&str; 12] = [
     ".agents/skills",
 ];
 
-/// Whether `file`, of a checkout whose gate runs the scripts `gates`, is
-/// its configuration: one of `CONFIG` or below it, or one of those scripts.
-pub fn is_config(file: &str, gates: &[String]) -> bool {
+/// Whether `file`, of a checkout whose gate and cut run `scripts`, is its
+/// configuration: one of `CONFIG` or below it, or one of those scripts.
+pub fn is_config(file: &str, scripts: &[String]) -> bool {
     let within = |kept: &&str| {
         let below = file.strip_prefix(*kept);
         below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
     };
-    CONFIG.iter().any(within) || gates.iter().any(|gate| gate == file)
+    CONFIG.iter().any(within) || scripts.iter().any(|script| script == file)
 }
 
-/// The scripts the commands of `[gate]` in the `factorium.toml` `text`
-/// run, as `runs` reads each command, a script run twice named twice.
-pub fn gate_scripts(text: &str) -> Vec<String> {
+/// The scripts factorium runs to gate and to cut a checkout whose
+/// `factorium.toml` is `text`: those the commands of `[gate]` and the
+/// `steps` of `[cut]` run, as `runs` reads each command, a script run twice
+/// named twice.
+pub fn factorium_scripts(text: &str) -> Vec<String> {
     let mut scripts = Vec::new();
-    let mut in_gate = false;
+    let mut table = "";
+    // Whether the line before left `steps`, an array, open.
+    let mut open = false;
     for line in text.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            in_gate = line == "[gate]";
-            continue;
+        let mut value = line.trim();
+        if !open {
+            if value.starts_with('[') {
+                table = value;
+                continue;
+            }
+            let Some((key, assigned)) = value.split_once('=') else {
+                continue;
+            };
+            value = assigned.trim();
+            let array = value.starts_with('[');
+            let commands = match table {
+                // Its arrays name files and resources, no command.
+                "[gate]" => !array,
+                "[cut]" => key.trim() == "steps",
+                _ => false,
+            };
+            if !commands {
+                continue;
+            }
+            open = array;
         }
-        if in_gate && let Some(command) = quoted(line) {
-            scripts.extend(runs(command));
-        }
+        let (commands, closed) = strings(value);
+        open &= !closed;
+        scripts.extend(commands.iter().flat_map(|command| runs(command)));
     }
     scripts
 }
@@ -84,13 +105,28 @@ pub fn runs(text: &str) -> Vec<String> {
     scripts
 }
 
-/// The string `key = "value"` assigns, between its first quote and its
-/// last.
-fn quoted(line: &str) -> Option<&str> {
-    let (_, value) = line.split_once('=')?;
-    let value = value.trim();
-    let quote = value.chars().next().filter(|c| *c == '"' || *c == '\'')?;
-    value.strip_prefix(quote)?.strip_suffix(quote)
+/// The strings of one line of a TOML value, up to its comment, and whether
+/// the line closes the array they are in.
+fn strings(line: &str) -> (Vec<String>, bool) {
+    let mut strings = Vec::new();
+    let mut chars = line.chars();
+    while let Some(quote) = chars.next() {
+        match quote {
+            '#' => break,
+            ']' => return (strings, true),
+            '"' | '\'' => {
+                let mut string = String::new();
+                while let Some(c) = chars.next().filter(|c| *c != quote) {
+                    // In "…", a backslash keeps the character after it.
+                    let escaped = c == '\\' && quote == '"';
+                    string.extend(if escaped { chars.next() } else { Some(c) });
+                }
+                strings.push(string);
+            }
+            _ => {}
+        }
+    }
+    (strings, false)
 }
 
 #[cfg(test)]
@@ -98,16 +134,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gate_scripts_are_the_programs_of_gate_s_commands_written_as_paths() {
-        let text = "[gate]\nfast = \"./gate.sh\"\nslow = 'FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh'\nfast_limit = 600\n[cut]\nsteps = [\"packaging/release.sh cut\"]\n";
+    fn factorium_s_scripts_are_the_paths_gate_s_commands_and_cut_s_steps_run() {
+        let text = "[gate]\nfast = \"./gate.sh\"\nslow = 'FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh'\nfast_limit = 600\nregenerated = [\"docs/made.md\"]\n[cut]\nformula = \"me/tap/web\"\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\", 'cut/next.sh']\n[idle]\nsteps = [\"./soak.sh\"]\n";
         assert_eq!(
-            gate_scripts(text),
-            ["gate.sh", "scripts/slow.sh", "ci/run.sh"]
+            factorium_scripts(text),
+            [
+                "gate.sh",
+                "scripts/slow.sh",
+                "ci/run.sh",
+                "packaging/release.sh",
+                "cut/next.sh"
+            ]
         );
-        assert_eq!(
-            gate_scripts("[idle]\ntasks = \"./gate.sh\"\n"),
-            Vec::<String>::new()
-        );
+    }
+
+    #[test]
+    fn cut_s_steps_are_read_over_several_lines() {
+        let text = "[cut]\nsteps = [ # in order\n  \"git commit -am \\\"Release [$V]\\\" && ./tag.sh\",\n  # \"./old.sh\",\n  'cut/install'\n]\nformula = \"me/tap/web\"\n[idle]\ntasks = \"./idle.sh\"\n";
+        assert_eq!(factorium_scripts(text), ["tag.sh", "cut/install"]);
     }
 
     #[test]
@@ -131,8 +175,8 @@ mod tests {
     }
 
     #[test]
-    fn configuration_is_the_fits_files_the_agent_setup_and_the_gate_s_scripts() {
-        let gates = vec![String::from("scripts/slow.sh")];
+    fn configuration_is_the_fits_files_the_agent_setup_and_the_scripts_factorium_runs() {
+        let scripts = vec![String::from("scripts/slow.sh")];
         for file in [
             "factorium.toml",
             "docfit.toml",
@@ -146,7 +190,7 @@ mod tests {
             ".truefit",
             ".docfit/baseline.json",
         ] {
-            assert!(is_config(file, &gates), "{file}");
+            assert!(is_config(file, &scripts), "{file}");
         }
         for file in [
             "src/gate.sh",
@@ -156,7 +200,7 @@ mod tests {
             ".claude/skills-old/SKILL.md",
             ".claude/settings.json",
         ] {
-            assert!(!is_config(file, &gates), "{file}");
+            assert!(!is_config(file, &scripts), "{file}");
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Which of the frictions the store keeps count: those `doctor` counts and
 //! `next --all` files. A scan keeps every read of a tool's source; whether
 //! the session was hunting for help is decided here, each time, by what
-//! factorium says then (ADR 0003, ADR 0005, ADR 0006).
+//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -11,12 +11,14 @@ use agent_cli_runtime::changes::Log;
 use agent_cli_runtime::db::Store;
 
 use frictionfit_core::Finding;
+use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::Friction;
-use frictionfit_core::survey::{gate_scripts, is_config, runs};
+use frictionfit_core::survey::{factorium_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
+use crate::keep::friction;
 use crate::places::{ignored, is_dir};
 
 /// A friction, and the record line it is kept by.
@@ -24,6 +26,9 @@ pub(crate) struct Kept {
     pub record: String,
     pub line: i64,
     pub friction: Friction,
+    /// Whether the session never ran the tool, and read nothing of it but
+    /// its root and its README.
+    front: bool,
 }
 
 /// Which frictions are asked for.
@@ -74,21 +79,33 @@ pub(crate) fn counted(
             Err(held) => findings.push(held),
         }
     }
-    let gates: BTreeMap<&str, Vec<String>> = (host.clones.iter())
-        .map(|(tool, clone)| (tool.as_str(), gate_run(clone)))
+    let scripts: BTreeMap<&str, Vec<String>> = (host.clones.iter())
+        .map(|(tool, clone)| (tool.as_str(), factorium_run(clone)))
         .collect();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
-    kept.retain(|Kept { friction, .. }| {
+    kept.retain(|kept| {
+        let Kept {
+            friction, front, ..
+        } = kept;
         let (tool, file) = (&friction.tool, &friction.file);
         if ignores.get(tool).is_none_or(|files| files.contains(file)) {
             return false;
         }
         // A checkout's configuration, read as data (ADR 0006).
-        let gates = gates
+        let scripts = scripts
             .get(tool.as_str())
             .map(Vec::as_slice)
             .unwrap_or_default();
-        if is_config(file, gates) {
+        if is_config(file, scripts) {
+            return false;
+        }
+        // A glance at a checkout named after the program studied, one that is
+        // no tool here (ADR 0009).
+        let studied = |shown: &String| {
+            let names = namesakes(shown, tool);
+            names.iter().any(|name| !host.clones.contains_key(name))
+        };
+        if *front && friction.evidence.calls.iter().any(studied) {
             return false;
         }
         // The watch repairs every checkout, and uses only factorium.
@@ -107,6 +124,10 @@ pub(crate) fn counted(
                 issue.map_err(|why| findings.push(finding(why))).ok()
             });
             issue.as_ref().is_some_and(|issue| {
+                // It sent the worker to one of a detour's tools (ADR 0010).
+                if let Some(other) = friction.detour() {
+                    return !issue.mentions(tool) && !issue.mentions(other);
+                }
                 let looks = || issue.bumps(tool) && is_dir(&host.clones[tool].join(file));
                 !issue.names(tool, file) && !looks()
             })
@@ -115,12 +136,12 @@ pub(crate) fn counted(
     Ok((kept, cursor))
 }
 
-/// The scripts the gate of the checkout at `clone` runs: those its
-/// factorium.toml's `[gate]` commands name, and each file of the checkout
-/// one of those scripts runs, and so on; none when it has no factorium.toml.
-fn gate_run(clone: &Path) -> Vec<String> {
+/// The scripts the gate and the cut of the checkout at `clone` run: those
+/// its factorium.toml names, and each file of the checkout one of those
+/// scripts runs, and so on; none when it has no factorium.toml.
+fn factorium_run(clone: &Path) -> Vec<String> {
     let text = std::fs::read_to_string(clone.join("factorium.toml"));
-    let mut scripts = text.as_deref().map(gate_scripts).unwrap_or_default();
+    let mut scripts = text.as_deref().map(factorium_scripts).unwrap_or_default();
     let mut next = 0;
     while let Some(script) = scripts.get(next) {
         next += 1;
@@ -145,7 +166,7 @@ pub(crate) fn by_tool(kept: &[Kept]) -> impl Iterator<Item = (&str, &[Kept])> {
 /// What the store holds that `counted` decides by, read in one transaction.
 struct Stored {
     /// The frictions asked for, but those of a session that, itself or one it
-    /// was started from (ADR 0009), ran in the tool's own repository or in
+    /// was started from (ADR 0011), ran in the tool's own repository or in
     /// the control center, and those of a survey of several checkouts: the
     /// same file of another tool in its session, read or reported, or another
     /// checkout in its call (ADR 0006).
@@ -158,7 +179,7 @@ struct Stored {
 }
 
 /// Each session that ran or read, beside itself and every session it was
-/// started from, at any depth (ADR 0009): what those ran in and worked on
+/// started from, at any depth (ADR 0011): what those ran in and worked on
 /// is its own. `UNION` keeps each pair once, so a loop of starters ends.
 const LINEAGE: &str = "WITH RECURSIVE lineage (session, whose) AS ( \
        SELECT session, session FROM ran UNION SELECT session, session FROM friction \
@@ -180,7 +201,13 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
         .map_err(failed)?;
     let mut statement = connection
         .prepare(&format!(
-            "{LINEAGE} SELECT record, line, tool, file, session, at, evidence FROM friction f \
+            "{LINEAGE} SELECT record, line, tool, file, session, at, evidence, \
+               NOT EXISTS (SELECT 1 FROM used u \
+                 WHERE u.session = f.session AND u.tool = f.tool) \
+               AND NOT EXISTS (SELECT 1 FROM friction g \
+                 WHERE g.session = f.session AND g.tool = f.tool AND g.file <> '.' \
+                 AND (g.file NOT GLOB 'README*' OR g.file GLOB '*/*')) \
+             FROM friction f \
              WHERE NOT EXISTS (SELECT 1 FROM lineage l JOIN working w ON w.session = l.whose \
                WHERE l.session = f.session AND w.tool = f.tool) \
              AND NOT EXISTS (SELECT 1 FROM friction g WHERE g.tool <> f.tool \
@@ -201,19 +228,11 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
     };
     let rows = statement
         .query_map((&host.control_center, from), |row| {
-            let evidence: String = row.get(6)?;
-            let evidence = serde_json::from_str(&evidence)
-                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
             Ok(Kept {
                 record: row.get(0)?,
                 line: row.get(1)?,
-                friction: Friction {
-                    tool: row.get(2)?,
-                    file: row.get(3)?,
-                    session: row.get(4)?,
-                    at: row.get(5)?,
-                    evidence,
-                },
+                friction: friction(row, 2)?,
+                front: row.get(7)?,
             })
         })
         .map_err(failed)?;

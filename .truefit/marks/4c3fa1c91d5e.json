@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**A glance at a namesake**: factorium-rex's root or README, in a call asking `rex --help`, the session never running factorium-rex (ADR 0009).",
+  "source": "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:11"
+}

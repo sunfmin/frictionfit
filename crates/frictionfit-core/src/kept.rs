@@ -92,9 +92,28 @@ impl Ran {
     }
 }
 
+/// A tool a session ran, its help or any command, a row of the table `used`:
+/// its reads of that tool, before and after, are no glance (ADR 0009).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Used {
+    pub session: String,
+    pub tool: String,
+}
+
+impl Used {
+    /// The kind of thing a tool run is, as its changes name it.
+    pub const KIND: &'static str = "used";
+
+    /// Its id: `<session>:<tool>`, the table's key.
+    pub fn id(&self) -> String {
+        format!("{}:{}", self.session, self.tool)
+    }
+}
+
 /// A session started from another, its `starter`, as its record names it
 /// (`record::derived`), a row of the table `derived`: it counts as its
-/// starter's, as a subagent does (ADR 0009).
+/// starter's, as a subagent does (ADR 0011).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Derived {

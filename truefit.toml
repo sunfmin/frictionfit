@@ -162,7 +162,7 @@ check = ["test the_watch_makes_no_friction_but_with_factorium"]
 [[promise]]
 name = "unknown-workers-file-nothing"
 says = "One issue it does not answer is a finding, and its worker's frictions wait for the next run."
-source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:12"
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:13"
 check = ["test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
 
 # ADR 0006's.
@@ -183,20 +183,33 @@ check = ["test a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_f
 [[promise]]
 name = "a-detour-is-only-another-tool-s-help"
 says = "A detour asks for help only, not the other tool's commands"
-source = "docs/adr/0008-a-missed-tool-is-a-friction-of-its-when-to-use-sentence.md:12"
+source = "docs/adr/0008-a-missed-tool-is-a-friction-of-its-when-to-use-sentence.md:14"
 check = ["test a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_not_in_the_control_center"]
 
 [[promise]]
 name = "what-the-person-said-is-never-kept"
 says = "What the person said is matched against the tools' names and never kept"
-source = "docs/adr/0008-a-missed-tool-is-a-friction-of-its-when-to-use-sentence.md:16"
+source = "docs/adr/0008-a-missed-tool-is-a-friction-of-its-when-to-use-sentence.md:18"
 check = ["test a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_not_in_the_control_center", "test next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_description"]
 
-# ADR 0009: a session another started is its starter's, at any depth.
+# ADR 0010's.
+[[promise]]
+name = "a-run-the-session-was-sent-to-is-no-miss"
+says = "a run that sentence had no part in must not count."
+source = "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:3"
+check = ["test a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none", "test a_worker_whose_issue_names_either_tool_of_a_detour_misses_none"]
+
+[[promise]]
+name = "a-record-read-again-drops-what-it-no-longer-shows"
+says = "So a record read again drops each missed tool it no longer shows, and rewrites one it shows otherwise, its change appended"
+source = "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:17"
+check = ["test a_record_read_again_drops_or_rewrites_the_misses_it_shows_otherwise_each_a_change"]
+
+# ADR 0011: a session another started is its starter's, at any depth.
 [[promise]]
 name = "a-started-session-is-its-starter-s"
 says = "every directory its starter ran in and every tool its starter worked on, at any depth"
-source = "docs/adr/0009-a-session-another-started-counts-as-its-starter-s.md:5"
+source = "docs/adr/0011-a-session-another-started-counts-as-its-starter-s.md:5"
 check = ["test a_session_another_started_counts_as_that_one_s_and_at_any_depth"]
 
 # The programs frictionfit drives, each held to its stand-in the tests run
@@ -232,3 +245,10 @@ dir = "crates/frictionfit/tests/contracts/issues"
 [[standin.case]]
 name = "the-control-center-unset-set-refused"
 dir = "crates/frictionfit/tests/contracts/settings"
+
+# ADR 0009's.
+[[promise]]
+name = "a-glance-at-a-namesake-is-no-friction"
+says = "It is a glance when the session never runs the tool, before or after, reads only its root and README, and the call that reads asks the help of a program, no tool here, whose name is a part of the tool's between its hyphens."
+source = "docs/adr/0009-a-glance-at-a-namesake-is-no-friction.md:5"
+check = ["test a_glance_at_a_checkout_named_after_the_program_studied_is_no_friction", "test a_root_and_readme_read_before_the_tool_is_run_is_a_friction_even_across_scans", "test a_look_that_is_more_than_a_glance_is_a_friction"]
