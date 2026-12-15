@@ -42,8 +42,8 @@ agent_help::binary!(BINARY);
 /// - `friction`: each friction found, by the record line it was found on,
 ///   its evidence as JSON (`record::Evidence`).
 /// - `working`: each session that ran in a tool's own repository, edited a
-///   file in it, filed an issue on it, or registered its checkout, whose
-///   reads of that tool's source are no frictions.
+///   file in it, filed or commented on an issue of it, or registered its
+///   checkout, whose reads of that tool's source are no frictions.
 /// - `reported`: each friction `next --all` filed or commented, and the
 ///   report it went into, so none is filed twice. Which tools have reports
 ///   is read from the reports themselves, never from here.
@@ -59,6 +59,9 @@ agent_help::binary!(BINARY);
 ///   kept before it are those of several tools' frictions.
 /// - `used`: each tool a session ran, whose reads of that tool are no
 ///   glance (ADR 0009).
+/// - `derived`: each session another started, and that one, its `starter`,
+///   as whose it counts (ADR 0011). The next scan reads again, once, the
+///   records read before it whose frictions may count: `placed` is 0.
 pub const STEPS: &[&str] = &[
     "CREATE TABLE started (id INTEGER PRIMARY KEY CHECK (id = 1), \
        at TEXT NOT NULL); \
@@ -88,6 +91,11 @@ pub const STEPS: &[&str] = &[
     // Each record is read again, once: a missed tool kept in it that the
     // rules no longer find is dropped (ADR 0010).
     "UPDATE scanned SET placed = 0",
+    "CREATE TABLE derived (session TEXT NOT NULL, starter TEXT NOT NULL, \
+       PRIMARY KEY (session, starter)); \
+     UPDATE scanned SET placed = 0 WHERE record IN (SELECT f.record FROM friction f \
+       WHERE NOT EXISTS (SELECT 1 FROM working w \
+         WHERE w.session = f.session AND w.tool = f.tool))",
     // Once more: a tool first run as a step of the gate is missed no longer.
     "UPDATE scanned SET placed = 0",
 ];

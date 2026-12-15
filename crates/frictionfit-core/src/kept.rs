@@ -50,9 +50,9 @@ impl Found {
 }
 
 /// A session that ran in a tool's own repository, edited a file in it,
-/// filed an issue on it, or registered its checkout, a row of the table
-/// `working`: its reads of that tool are no frictions, so doctor counts
-/// them no more.
+/// filed or commented on an issue of it, or registered its checkout, a row
+/// of the table `working`: its reads of that tool are no frictions, so
+/// doctor counts them no more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Working {
@@ -108,6 +108,26 @@ impl Used {
     /// Its id: `<session>:<tool>`, the table's key.
     pub fn id(&self) -> String {
         format!("{}:{}", self.session, self.tool)
+    }
+}
+
+/// A session started from another, its `starter`, as its record names it
+/// (`record::derived`), a row of the table `derived`: it counts as its
+/// starter's, as a subagent does (ADR 0011).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Derived {
+    pub session: String,
+    pub starter: String,
+}
+
+impl Derived {
+    /// The kind of thing a started session is, as its changes name it.
+    pub const KIND: &'static str = "derived";
+
+    /// Its id: `<session>:<starter>`, the table's key.
+    pub fn id(&self) -> String {
+        format!("{}:{}", self.session, self.starter)
     }
 }
 

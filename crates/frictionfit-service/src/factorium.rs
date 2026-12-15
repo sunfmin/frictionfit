@@ -104,6 +104,8 @@ pub struct Host {
     pub checkouts: Vec<Checkout>,
     /// Where each tool's checkout is, by the tool's name.
     pub clones: BTreeMap<String, PathBuf>,
+    /// Where each checkout with no program is, by its name.
+    pub libraries: BTreeMap<String, PathBuf>,
     /// The owner's control center, its real path ending in `/`: none while
     /// factorium has none set.
     pub control_center: Option<String>,
@@ -161,11 +163,12 @@ impl Host {
 /// it: an unknown control center is never read as none, nor are unknown
 /// workers or an unknown watch.
 pub fn host(findings: &mut Vec<Finding>) -> Result<Host, Failed> {
-    let (checkouts, clones) = checkouts(findings)?;
+    let (checkouts, clones, libraries) = checkouts(findings)?;
     let (workers, watch) = workers()?;
     Ok(Host {
         checkouts,
         clones,
+        libraries,
         control_center: control_center()?,
         workers,
         watch,
@@ -234,17 +237,19 @@ fn has_program(name: &str, clone: &Path) -> Result<bool, Finding> {
     Ok(tracked.is_some_and(|files| !files.is_empty()))
 }
 
+/// Where checkouts are, by their names.
+type Clones = BTreeMap<String, PathBuf>;
+
 /// The checkouts `factorium checkout list` answers, by their origins, and
-/// where each tool among them is; why not, when it lists none. What stops
+/// where each tool among them is, and each other one; why not, when it lists none. What stops
 /// one checkout being known is a finding.
-fn checkouts(
-    findings: &mut Vec<Finding>,
-) -> Result<(Vec<Checkout>, BTreeMap<String, PathBuf>), Failed> {
+fn checkouts(findings: &mut Vec<Finding>) -> Result<(Vec<Checkout>, Clones, Clones), Failed> {
     let listed = run(&["checkout", "list"], None)?;
     let rows = listed
         .as_array()
         .ok_or_else(|| String::from("factorium checkout list answered no list of checkouts"))?;
-    let (mut checkouts, mut clones) = (Vec::new(), BTreeMap::new());
+    let mut checkouts = Vec::new();
+    let (mut clones, mut libraries) = (Clones::new(), Clones::new());
     for row in rows {
         let (Some(name), Some(path)) = (
             row.get("name").and_then(|name| name.as_str()),
@@ -265,9 +270,8 @@ fn checkouts(
                     program,
                     gate: gate_steps(clone),
                 });
-                if program {
-                    clones.insert(name.to_owned(), clone.to_owned());
-                }
+                let kind = if program { &mut clones } else { &mut libraries };
+                kind.insert(name.to_owned(), clone.to_owned());
             }
             Ok((None, true)) => findings.push(Finding {
                 finding: format!(
@@ -277,7 +281,7 @@ fn checkouts(
             }),
         }
     }
-    Ok((checkouts, clones))
+    Ok((checkouts, clones, libraries))
 }
 
 /// The friction reports `tool`'s checkout holds, open and closed: each

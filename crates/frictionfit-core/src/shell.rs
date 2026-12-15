@@ -23,10 +23,11 @@ pub struct Help {
 
 /// What a command line reads: its help commands, the local paths it
 /// reads (absolute), the repositories it fetches (origin, file), the
-/// issues it files (`factorium worker file`, `factorium issue add`), each
-/// as its words after the subcommand that are no option, its checkout
-/// among them, the checkouts it registers (`factorium checkout add`), and
-/// the programs it runs, each `Run` once in the order first run.
+/// issues it files (`factorium worker file`, `factorium issue add`) or
+/// comments on (`factorium issue comment`), each as its words after the
+/// subcommand that are no option, its checkout among them, one for each
+/// word of a `for` loop whose variable is one of them, the checkouts it
+/// registers (`factorium checkout add`), and the programs it runs, each `Run` once in the order first run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reads {
     pub helps: Vec<Help>,
@@ -54,6 +55,7 @@ pub struct Run {
 pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
     let mut reads = Reads::default();
     let mut dir = cwd.to_owned();
+    let mut loops = Vec::new();
     // Where the last `cd` left: here, until there is one.
     let mut before = cwd.to_owned();
     for simple in simple_commands(line) {
@@ -63,6 +65,13 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             continue;
         };
         let name = basename(first);
+        if name == "for" {
+            if let Some(variable) = args.first() {
+                // Past the variable and `in`.
+                loops.push((variable.clone(), args.iter().skip(2).cloned().collect()));
+            }
+            continue;
+        }
         if name == "cd" {
             let to = match cd(args, &dir, &before, home) {
                 Some(to) => to,
@@ -82,7 +91,7 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
         }
         if name == "factorium" {
             if let Some(filing) = filing(args) {
-                reads.filings.push(filing);
+                reads.filings.extend(each_of(filing, &loops));
             } else if let Some(checkout) = registration(args)
                 && !reads.registrations.contains(&checkout)
             {
@@ -242,13 +251,36 @@ fn asks_help(args: &[String]) -> bool {
     false
 }
 
-/// The words of the issue `factorium args` files that are no option, its
-/// checkout among them: none when it files none, asking for help
-/// included.
+/// `filing` once for each value of each of `loops` (a `for` loop's variable
+/// and values) whose variable is one of its words, the last such loop first.
+fn each_of(filing: Vec<String>, loops: &[(String, Vec<String>)]) -> Vec<Vec<String>> {
+    let mut filings = vec![filing];
+    for (variable, values) in loops.iter().rev() {
+        let spelled = [format!("${variable}"), format!("${{{variable}}}")];
+        let mut each = Vec::new();
+        for filing in filings {
+            if !filing.iter().any(|word| spelled.contains(word)) {
+                each.push(filing);
+                continue;
+            }
+            for value in values {
+                let put = |word| if spelled.contains(word) { value } else { word };
+                each.push(filing.iter().map(put).cloned().collect());
+            }
+        }
+        filings = each;
+    }
+    filings
+}
+
+/// The words of the issue `factorium args` files or comments on that are
+/// no option, its checkout among them: none when it does neither, asking
+/// for help included.
 fn filing(args: &[String]) -> Option<Vec<String>> {
     let (first, rest) = args.split_first()?;
     let (second, rest) = rest.split_first()?;
-    let files = (first == "worker" && second == "file") || (first == "issue" && second == "add");
+    let files = (first == "worker" && second == "file")
+        || (first == "issue" && (second == "add" || second == "comment"));
     if !files || asks_help(rest) {
         return None;
     }
@@ -287,7 +319,7 @@ fn cd(args: &[String], dir: &str, before: &str, home: &str) -> Option<String> {
 
 /// The words of a simple command from the program it runs: assignments,
 /// keywords and programs that run another (`sudo`, `env`, `timeout 20`,
-/// `xargs`) left out. None for a `for` or `case` header.
+/// `xargs`) left out. None for a `case` header.
 fn command_words(words: Vec<String>) -> Vec<String> {
     let mut before: usize = 0;
     // The words a prefix takes before the program it runs.
@@ -299,7 +331,7 @@ fn command_words(words: Vec<String>) -> Vec<String> {
             true
         } else {
             match text {
-                "for" | "case" | "select" | "function" => return Vec::new(),
+                "case" | "select" | "function" => return Vec::new(),
                 "if" | "then" | "else" | "elif" | "fi" | "do" | "done" | "while" | "until"
                 | "!" | "{" | "}" | "time" | "sudo" | "env" | "command" | "nohup" | "exec"
                 | "builtin" | "nice" | "xargs" => true,
