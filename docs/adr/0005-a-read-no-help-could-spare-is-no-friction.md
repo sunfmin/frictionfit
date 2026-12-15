@@ -9,7 +9,7 @@ A friction costs its tool a report and a worker. Many reads are not a hunt for w
 - **A file the worker's issue names**: the worker followed its issue. Only a path written as the tool's is named: right after its name (`rollmind's scripts/keep.sh`, or its end with a directory), or below it (`~/Developments/rollmind/scripts/keep.sh`). What it reads beside it counts.
 - **The watch, of any tool but factorium**: factorium's watch is sent to a checkout whose gate or idle work is red, and reads its `factorium.toml`, logs and scripts to repair it, not to use the tool. `factorium workers --all` says where it runs. It uses factorium: those count.
 - **A glance at a namesake** of the program studied (ADR 0009).
-- **A look at a worker's unlanded work** (ADR 0012).
+- **A look at a worker's unlanded work** (ADR 0013).
 
 factorium not answering its workers or the watch's directory is as its not answering the control center: nothing is counted or filed. One issue it does not answer is a finding, and its worker's frictions wait for the next run.
 

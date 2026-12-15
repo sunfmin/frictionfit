@@ -4,6 +4,7 @@ use frictionfit_core::issue::Issue;
 use frictionfit_core::mask::masked;
 use frictionfit_core::origin::{gh_api, origin};
 use frictionfit_core::shell::{Help, Simple, reads, simple_commands};
+use frictionfit_core::survey::beside;
 
 #[test]
 fn every_secret_shape_is_masked() {
@@ -615,6 +616,37 @@ fn an_issue_names_a_file_only_where_it_writes_it_as_the_tool_s() {
             named,
             "{file} in title {text}"
         );
+    }
+}
+
+#[test]
+fn an_issue_writes_a_path_alone_only_whole_and_from_a_directory_on() {
+    let file = "cmd/main/a_test.mbt";
+    for (text, file, written) in [
+        ("Both are in `cmd/main/a_test.mbt:3`.", file, true),
+        ("main/a_test.mbt", file, false),
+        ("x/cmd/main/a_test.mbt", file, false),
+        ("cmd/main/a_test.mbt.bak", file, false),
+        // At the root, every repository has one.
+        ("Read `README.md`.", "README.md", false),
+    ] {
+        let (title, body) = (String::from("Keep"), text.to_owned());
+        let issue = Issue { title, body };
+        assert_eq!(issue.writes(file), written, "{file} in {text}");
+    }
+}
+
+#[test]
+fn a_survey_takes_in_the_files_beside_the_surveyed_one() {
+    for (file, surveyed, taken) in [
+        ("core/core.mbt", "core/json.mbt", true),
+        ("core/a/core.mbt", "core/json.mbt", false),
+        ("service/core.mbt", "core/json.mbt", false),
+        // A directory surveyed, and the root.
+        ("docs/design.md", "docs/adr", false),
+        ("README.md", "Cargo.toml", false),
+    ] {
+        assert_eq!(beside(file, surveyed), taken, "{file} by {surveyed}");
     }
 }
 

@@ -1,0 +1,10 @@
+{
+  "tree": "604d2087cdf97709946a5198246c678f55ad328f+b388bd4fa57f2732",
+  "lines": 67,
+  "serves": "frictionfit#161",
+  "considered": "Issue::names, the surveyed table's SQL, places::git and is_dir: names and git are reused; names binds a path to the tool's name in its line, so a path alone needs words and mentions of its own; the pairing SQL joins the same table",
+  "reviewer": "codex:01a27b87-4a79-7163-bb35-bfcb2d541840:default",
+  "author": "claude-code:ca7b30a1-dc1d-54f4-a753-d5ca02743929:opus",
+  "cut": "In crates/frictionfit-service/src/counts.rs, fuse the surveyed-sibling filter and check into one iterator any, and replace the issue-path loop and match with a short-circuiting any over the same paths, recording a git finding and returning true on the first error so the read is still suppressed.",
+  "answer": "Both cuts made as named"
+}
