@@ -100,6 +100,10 @@ pub const STEPS: &[&str] = &[
     // is dropped when its main record or its prompt sent it there (ADR 0010).
     "UPDATE scanned SET placed = 0 WHERE record IN \
        (SELECT record FROM friction WHERE file LIKE '%#description')",
+    // Those with a missed tool, once more: one first run as a step of the
+    // gate is dropped (ADR 0010).
+    "UPDATE scanned SET placed = 0 WHERE record IN (SELECT record FROM friction \
+       WHERE file LIKE '%#description')",
 ];
 
 /// How many days back `doctor` counts frictions.

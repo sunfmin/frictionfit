@@ -999,7 +999,7 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(9), "{export}");
+    assert_eq!(export["version"], json!(10), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
         "derived",
@@ -3060,6 +3060,50 @@ fn a_worker_whose_issue_names_either_tool_of_a_detour_misses_none() {
     world.write_record("none.jsonl", &detour);
     let key = "factorium-rex:skills/factorium-rex/SKILL.md#description";
     assert_eq!(counted_keys(&world), [key]);
+}
+
+#[test]
+fn a_tool_first_run_as_a_step_of_the_gate_of_the_repo_it_ran_in_is_not_missed() {
+    let world = missing("missed-gate", &[]);
+    listed(&world, &["docfit", "hoist", "truefit"]);
+    world.worker("hoist", "Record the mutants", "Pick them and record them.");
+    let hoist = world.home().join("checkouts/hoist");
+    let write = |file: &str, text: &str| std::fs::write(hoist.join(file), text).unwrap();
+    write(
+        "factorium.toml",
+        "[gate]\nfast = \"./gate.sh && truefit check\"\n[cut]\nsteps = [\"docfit next\"]\n",
+    );
+    write("gate.sh", "#!/bin/sh\n./checks.sh\n");
+    write(
+        "checks.sh",
+        "#!/bin/sh\nif ! docfit check; then exit 1; fi\ndocfit restates --help\n",
+    );
+    world.record("missed-not-gate-step.jsonl", &date(1));
+    misses_none(&world);
+    // What the gate does not run, only its cut or for help, and the gate's
+    // step run outside the repo, each in a session of its own.
+    let own = hoist.to_str().unwrap();
+    let desk = world.outside_str();
+    let docfit = "docfit:skills/docfit/SKILL.md#description";
+    let mut missed = 0;
+    for (session, cwd, command) in [
+        ("cut", own, "docfit next"),
+        ("help", own, "docfit check --help"),
+        ("helped", own, "docfit restates README.md"),
+        ("outside", &*desk, "docfit check"),
+        ("left", own, "cd /; docfit check"),
+    ] {
+        runs_in(&world, session, &[(cwd, "slimfit --help"), (cwd, command)]);
+        missed += 1;
+        let answer = world.doctor(&[]);
+        let keys = json!([{ "key": docfit, "frictions": missed, "sessions": missed }]);
+        assert_eq!(answer["tools"][0]["keys"], keys, "{session}: {answer}");
+    }
+    // The step run after a `cd` into the repo is one.
+    let into = format!("cd {own} && docfit check");
+    runs_in(&world, "into", &[(&desk, "slimfit --help"), (&desk, &into)]);
+    let answer = world.doctor(&[]);
+    assert_eq!(answer["tools"][0]["sessions"], missed, "{answer}");
 }
 
 #[test]

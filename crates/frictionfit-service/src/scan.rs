@@ -221,7 +221,8 @@ fn scan_record(
         // Placed, read before or not: what the session read of the tools it
         // works on and of others decides which of its later reads a survey
         // pairs.
-        let mut taken = session.take(index, &entry, &places.of(&entry.paths()), scan.checkouts);
+        let at = places.of(&entry.paths(scan.checkouts));
+        let mut taken = session.take(index, &entry, &at, scan.checkouts);
         taken.frictions.retain(|friction| {
             let main = friction.missed().then(|| main_record(&file.path)).flatten();
             !main.is_some_and(|main| knew(&main, &friction.tool, &friction.at, scan.home))

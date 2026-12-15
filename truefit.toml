@@ -208,7 +208,7 @@ check = ["test a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none
 [[promise]]
 name = "a-record-read-again-drops-what-it-no-longer-shows"
 says = "So a record read again drops each missed tool it no longer shows, and rewrites one it shows otherwise, its change appended"
-source = "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:18"
+source = "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:19"
 check = ["test a_record_read_again_drops_or_rewrites_the_misses_it_shows_otherwise_each_a_change"]
 
 # ADR 0011: a session another started is its starter's, at any depth.

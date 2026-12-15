@@ -39,13 +39,14 @@ pub struct Reads {
 }
 
 /// A program a command line runs: its name, its subcommand (its first word,
-/// empty when that is an option or it has none), and whether it was asked
-/// for its help.
+/// empty when that is an option or it has none), whether it was asked for
+/// its help, and the directory it ran in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Run {
     pub name: String,
     pub sub: String,
     pub help: bool,
+    pub dir: String,
 }
 
 /// What the command line `line` reads, run in `cwd` by a user whose home
@@ -83,6 +84,7 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             name: name.to_owned(),
             sub: subcommand(args),
             help: asks_help(args),
+            dir: dir.clone(),
         };
         if !reads.runs.contains(&run) {
             reads.runs.push(run);

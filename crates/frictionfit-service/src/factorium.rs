@@ -19,6 +19,7 @@ use frictionfit_core::record::Checkout;
 use frictionfit_core::report::{Report, of_tool, titled};
 use frictionfit_core::{Answer, Fault, Finding, Refusal};
 
+use crate::gate::gate_steps;
 use crate::iso;
 use crate::places::{git, real};
 
@@ -292,6 +293,7 @@ fn checkouts(findings: &mut Vec<Finding>) -> Result<(Vec<Checkout>, Clones, Clon
                     name: name.to_owned(),
                     origin,
                     program,
+                    gate: gate_steps(clone),
                 });
                 let kind = if program { &mut clones } else { &mut libraries };
                 kind.insert(name.to_owned(), clone.to_owned());

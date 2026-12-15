@@ -15,9 +15,10 @@ use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::{Friction, shown_paths};
-use frictionfit_core::survey::{beside, factorium_scripts, is_config, runs};
+use frictionfit_core::survey::{beside, is_config};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
+use crate::gate::factorium_run;
 use crate::keep::friction;
 use crate::places::{ignored, is_dir, tracked};
 use crate::{failed, home};
@@ -198,27 +199,6 @@ fn unlearned(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, Finding> 
         .filter(|file| is_config(file, &scripts, &tracked));
     spared.extend(config.map(|file| (*file).to_owned()));
     Ok(spared)
-}
-
-/// The scripts the gate and the cut of the checkout at `clone` run: those
-/// its factorium.toml names, and each file of the checkout one of those
-/// scripts runs, and so on; none when it has no factorium.toml.
-fn factorium_run(clone: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(clone.join("factorium.toml"));
-    let mut scripts = text.as_deref().map(factorium_scripts).unwrap_or_default();
-    let mut next = 0;
-    while let Some(script) = scripts.get(next) {
-        next += 1;
-        let Ok(text) = std::fs::read_to_string(clone.join(script)) else {
-            continue;
-        };
-        for run in runs(&text) {
-            if clone.join(&run).is_file() && !scripts.contains(&run) {
-                scripts.push(run);
-            }
-        }
-    }
-    scripts
 }
 
 /// Each tool and its frictions, of `kept` as `counted` orders them.
