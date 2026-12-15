@@ -8,7 +8,7 @@ use agent_cli_runtime::db::Store;
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Params, Transaction, params};
 
-use frictionfit_core::kept::{Found, Ran, Reported, Surveyed, Working};
+use frictionfit_core::kept::{Found, Ran, Reported, Surveyed, Used, Working};
 
 use crate::failed;
 
@@ -42,6 +42,14 @@ impl Keeping<'_> {
             "INSERT OR IGNORE INTO ran (session, dir) VALUES (?1, ?2)",
             [&ran.session, &ran.dir],
             || Edit::of(Ran::KIND, ran.id(), None, Some(ran)),
+        )
+    }
+
+    pub fn used(&mut self, used: &Used) -> Result<(), Refusal> {
+        self.add(
+            "INSERT OR IGNORE INTO used (session, tool) VALUES (?1, ?2)",
+            [&used.session, &used.tool],
+            || Edit::of(Used::KIND, used.id(), None, Some(used)),
         )
     }
 
