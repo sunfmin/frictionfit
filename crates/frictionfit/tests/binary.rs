@@ -985,9 +985,9 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(5), "{export}");
+    assert_eq!(export["version"], json!(6), "{export}");
     for table in [
-        "started", "scanned", "friction", "working", "reported", "ran", "surveyed",
+        "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
     ] {
         assert!(export["tables"][table].is_array(), "{export}");
     }
@@ -1035,7 +1035,7 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     let found = of_kind(&scanned, "friction");
     let kept = world.frictions();
     assert_eq!(found.len(), kept.len(), "{scanned:?}");
-    // With them, only where each session ran, once each.
+    // With them, only where each session ran and which tools, once each.
     let ran = of_kind(&scanned, "ran");
     let (export, _) = world.run(&["db", "export"]);
     let dirs = export["tables"]["ran"].as_array().unwrap();
@@ -1043,7 +1043,13 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert!(!dirs.is_empty(), "{export}");
     assert_eq!(dirs.len(), ran.len(), "{scanned:?}");
     assert!(dirs.iter().all(|dir| kept_ran.contains(&dir)), "{export}");
-    assert_eq!(found.len() + ran.len(), scanned.len(), "{scanned:?}");
+    let used = of_kind(&scanned, "used");
+    let kept_used: Vec<&Value> = used.iter().map(|change| &change["to"]).collect();
+    let rows = export["tables"]["used"].as_array().unwrap();
+    assert!(!rows.is_empty(), "{export}");
+    assert_eq!(rows.iter().collect::<Vec<_>>(), kept_used, "{scanned:?}");
+    let all = found.len() + ran.len() + used.len();
+    assert_eq!(all, scanned.len(), "{scanned:?}");
     let ids: BTreeSet<&str> = found.iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert_eq!(ids.len(), found.len(), "a friction twice: {scanned:?}");
     let said: Vec<&Value> = kept
@@ -1308,7 +1314,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     let world = desks("before");
     assert_eq!(counted(&world).len(), 3);
     // The store as the version before kept it.
-    let back = "DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let back = "DROP TABLE used; DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)
@@ -1843,6 +1849,81 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
         .find(|row| row["file"] == "src/next.rs")
         .unwrap();
     assert_eq!(helped["evidence"]["helps"], json!(["slimfit keep --help"]));
+}
+
+/// The calls of a session that asks how to embed `rex`, the program, and
+/// looks whether the checkout factorium-rex is its source.
+const GLANCE: [&str; 4] = [
+    "ls -d ~/Developments/*rex* 2>/dev/null; grep -ril \"rex\" ~/.claude/skills/mac-host/SKILL.md",
+    "which rex; rex --version 2>&1 | head -3; rex skill show 2>&1 | head -60; ls ~/Developments | grep -i -E \"rex|dock\"",
+    "rex --help 2>&1 | head -40; file -L $(which rex); ls ~/Developments/factorium-rex | head; head -40 ~/Developments/factorium-rex/README* 2>/dev/null",
+    "strings $(which rex) | grep -c -i ghostty; otool -L $(which rex) | head",
+];
+
+/// A world begun now, factorium-rex a tool beside slimfit and agent-xcode.
+fn rexed(test: &str) -> World {
+    let world = bare(test);
+    let url = "https://github.com/sunfmin/factorium-rex";
+    let checkout = world.repo("checkouts/factorium-rex", url);
+    world.repo("Developments/factorium-rex", url);
+    world.checkouts(&[("factorium-rex", &checkout)]);
+    world
+}
+
+#[test]
+fn a_glance_at_a_checkout_named_after_the_program_studied_is_no_friction() {
+    let world = rexed("glance");
+    runs(&world, "glance", &GLANCE);
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    assert_eq!(filed_keys(&next(&world, &[])), Vec::<&str>::new());
+}
+
+#[test]
+fn a_root_and_readme_read_before_the_tool_is_run_is_a_friction_even_across_scans() {
+    let world = rexed("glance-run");
+    runs(&world, "glance", &GLANCE);
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // The same session goes on, and runs the tool.
+    let mut more = GLANCE.to_vec();
+    more.push("factorium-rex worktree list");
+    runs(&world, "glance", &more);
+    assert_eq!(counted_keys(&world), ["factorium-rex:."]);
+}
+
+#[test]
+fn a_look_that_is_more_than_a_glance_is_a_friction() {
+    let look = "ls ~/Developments/factorium-rex; cat ~/Developments/factorium-rex/README.md";
+    let keys = ["factorium-rex:.", "factorium-rex:README.md"];
+    for (test, commands, keys) in [
+        // Its README alone, no other program studied.
+        ("glance-alone", vec![look.to_owned()], &keys[..]),
+        // A program whose name is no part of the tool's.
+        ("glance-other", vec![format!("jq --help; {look}")], &keys),
+        // Another tool of the host, whose name is a part of it.
+        ("glance-tool", vec![format!("rex --help; {look}")], &keys),
+        // Its source, read after.
+        (
+            "glance-source",
+            vec![
+                format!("rex --help; {look}"),
+                "cat ~/Developments/factorium-rex/src/keep.rs".to_owned(),
+            ],
+            &[
+                "factorium-rex:.",
+                "factorium-rex:README.md",
+                "factorium-rex:src/keep.rs",
+            ],
+        ),
+    ] {
+        let world = rexed(test);
+        if test == "glance-tool" {
+            let rex = world.repo("checkouts/rex", "https://github.com/sunfmin/rex");
+            world.checkouts(&[("rex", &rex)]);
+        }
+        let commands: Vec<&str> = commands.iter().map(String::as_str).collect();
+        runs(&world, test, &commands);
+        assert_eq!(counted_keys(&world), keys, "{test}");
+    }
 }
 
 /// `surveyed`'s world, opcore beside its checkouts: a library, a checkout
