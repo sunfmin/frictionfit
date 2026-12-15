@@ -2474,6 +2474,42 @@ fn a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhe
     assert_eq!(counted(&world), ["src/next.rs", "src/scan.rs"]);
 }
 
+#[test]
+fn a_comment_on_the_tool_s_issue_and_a_filing_in_a_for_loop_spare_its_reads_too() {
+    let world = bare("filing-unseen");
+    let clone = world.home().join("Developments/slimfit");
+    std::fs::create_dir_all(clone.join("skills/slimfit")).unwrap();
+    std::fs::create_dir_all(clone.join("src")).unwrap();
+    for file in ["skills/slimfit/SKILL.md", "src/keep.rs", "src/lib.rs"] {
+        std::fs::write(clone.join(file), "x\n").unwrap();
+    }
+    runs(
+        &world,
+        "commented",
+        &[
+            "cat ~/Developments/slimfit/skills/slimfit/SKILL.md",
+            "factorium issue comment slimfit 8 'rewrite its description'",
+        ],
+    );
+    runs(
+        &world,
+        "looped",
+        &[
+            "cat ~/Developments/slimfit/src/keep.rs",
+            "for r in agent-xcode slimfit; do factorium issue add $r 'x' --body-file b.md; done",
+        ],
+    );
+    runs(
+        &world,
+        "asked",
+        &[
+            "cat ~/Developments/slimfit/src/lib.rs",
+            "factorium issue comment --help",
+        ],
+    );
+    assert_eq!(counted(&world), ["src/lib.rs"]);
+}
+
 /// One `PLANNER_RESPONSE` line of an `agy` transcript calling `tool` with
 /// JSON-encoded string argument `key = value` at `at`.
 fn agy_call_line(at: &str, tool: &str, key: &str, value: &str) -> String {
