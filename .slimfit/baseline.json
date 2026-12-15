@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3899,
-      "test_lines": 3720,
-      "tests": 98,
+      "prod_lines": 3907,
+      "test_lines": 3739,
+      "tests": 99,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 2644,
+      "covered_lines": 2652,
       "uncovered_lines": 33
     }
   },
@@ -188,12 +188,6 @@
       "test": "frictionfit::binary::git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there",
       "hash": "915f99eead8ef968",
       "reason": "macOS-only test checking git is never started in ~/Downloads (including symlink or missing file) while a listed checkout in ~/Documents is scanned with 0 findings; the held-git test expects a held finding and killed git"
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed",
-      "hash": "a0188e8cd5baf64b",
-      "reason": "Cross-platform test checking a hanging git subprocess produces one finding and is killed and reaped before the next directory; the other is macOS-only and uses DYLD_INSERT_LIBRARIES to stall stat syscalls, with conflicting findings"
     },
     {
       "suite": "rust",
@@ -395,7 +389,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 78,
-      "test_seconds": 11.921
+      "test_seconds": 18.687
     }
   }
 }

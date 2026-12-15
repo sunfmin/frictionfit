@@ -1587,6 +1587,26 @@ fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_fi
     assert_eq!(world.kept("unreaped"), [""; 0], "{asked:?}");
 }
 
+/// A `FRICTIONFIT_BOUND` of 0 is no bound: the 5 seconds of none set hold.
+/// Only what the findings say is asserted: on a loaded host a healthy git
+/// may miss 5 seconds too.
+#[test]
+fn a_bound_of_0_seconds_is_taken_as_none_set() {
+    let world = bare("bound-0");
+    let held = world.dir("held").canonicalize().unwrap();
+    world.watched_git();
+    reads_in(&world, "s.jsonl", "s", &held, 9, &["src/a.rs"]);
+    let mut command = world.binary(&["next", "--all"]);
+    command.env("FRICTIONFIT_BOUND", "0");
+    let answer = ends(command);
+    let findings = answer["findings"].as_array().unwrap();
+    assert!(!findings.is_empty(), "{answer}");
+    for finding in findings {
+        let finding = finding["finding"].as_str().unwrap();
+        assert!(finding.contains("within 5 s"), "{answer}");
+    }
+}
+
 /// A checkout whose git never answers is not said to have no origin, as one
 /// with none is.
 #[test]

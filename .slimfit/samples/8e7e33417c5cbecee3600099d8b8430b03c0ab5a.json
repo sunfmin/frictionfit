@@ -1,0 +1,33 @@
+{
+  "tip": "8e7e33417c5cbecee3600099d8b8430b03c0ab5a",
+  "from": "1c5a2db81a73ec390563288638efef9af86f41fd",
+  "pool": 16,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/places.rs:210:5: replace answered -> Result<Option<(Option<i32>, String)>, Finding> with Ok(Some((Some(-1), String::new())))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:210:5: replace answered -> Result<Option<(Option<i32>, String)>, Finding> with Ok(Some((Some(0), String::new())))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:210:5: replace answered -> Result<Option<(Option<i32>, String)>, Finding> with Ok(Some((Some(1), String::new())))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:25:5: replace bound -> Duration with Default::default()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:304:5: replace unanswered -> Finding with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:210:5: replace answered -> Result<Option<(Option<i32>, String)>, Finding> with Ok(Some((Some(1), \"xyzzy\".into())))",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
