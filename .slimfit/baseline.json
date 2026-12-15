@@ -318,6 +318,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Already deep: four functions (reads, simple_commands, path_of, unexpanded) hide a quote/substitution-aware lexer and per-program readers (grep, rg, find, git show, gh, factorium, cd); callers (record.rs, survey.rs) and tests use only that interface. Its churn is new command shapes landing in this one place, which is the locality the module exists for; splitting lexer from readers would add a seam with one adapter and no depth."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/places.rs",
+      "prod_lines": 242,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Deep enough: the one home of ADR 0004's rule that no path or directory holds up a scan. Places (new, of, real) hides each path asked once, held prefixes, guarded folders, removed worktrees and repository lookup; git, ignored, tracked, is_dir and real hide the bound, the thread left behind, the kill and reap, and the finding. No pass-through, and its tests go through the binary. Its churn is each new question (ignored, tracked) and the bound's setting landing here; splitting git from the file system would spread the bound and the finding over two modules"
     }
   ],
   "kept_spans": [
