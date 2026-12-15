@@ -1,0 +1,10 @@
+{
+  "tree": "ba5417e398e7f9f6d96788934b3e0e561f726e9e+d1fba762150c532c",
+  "lines": 63,
+  "serves": "frictionfit#158",
+  "considered": "factorium_run's walk of the gate's and cut's scripts (moved from counts.rs and reused), shell::reads for the steps, Session::runs' filter of tools (now Call::tools)",
+  "reviewer": "codex:01a27b8e-354a-7e20-a0db-20585826c5d1:default",
+  "author": "claude-code:81349e49-3628-51b7-bc03-52b002982b4f:opus",
+  "cut": "In crates/frictionfit-service/src/gate.rs, reuse the path-only traversal moved from counts.rs and let it visit each readable script as it goes, so gate_steps can append its steps without storing script bodies or unpacking tuples. In crates/frictionfit-core/src/record.rs, make Call::tools a filtered iterator, collect only in Session::runs where the list is mutated, and compare gate step names and subcommands by reference instead of cloning them into a lookup tuple.",
+  "answer": "All made: scripts() walks paths only and visits each text, Call::tools is an iterator collected only in Session::runs, gate_step compares by reference."
+}
