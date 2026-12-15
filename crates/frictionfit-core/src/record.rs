@@ -529,8 +529,8 @@ struct Run {
 
 /// What one entry gives: its frictions, missed tools (ADR 0008) among them; the tools whose own repository it
 /// ran in or that it filed or commented on an issue of, whose source the
-/// session reads, before and after, as their own; the checkouts its
-/// calls read, tools or not, those it works on among them: reading several,
+/// session reads, before and after, as their own; the tools its calls ran;
+/// the checkouts its calls read, tools or not, those it works on among them: reading several,
 /// it is a survey; and the session's reads of its own tools a survey pairs
 /// with the same file of another tool's (ADR 0006), by the record line each
 /// was read on, which never count but show that.
@@ -538,6 +538,7 @@ struct Run {
 pub struct Taken {
     pub frictions: Vec<Friction>,
     pub working: Vec<String>,
+    pub used: Vec<String>,
     pub read: Vec<String>,
     pub own: Vec<(i64, Friction)>,
 }
@@ -688,6 +689,7 @@ impl Session {
             if !checkouts.iter().any(|c| c.program && &c.name == name) {
                 continue;
             }
+            push_unique(&mut taken.used, name);
             if self.ran.insert(name.clone())
                 && !self.working.contains(name)
                 && let Some(missed) = self.missed(name, entry, call)

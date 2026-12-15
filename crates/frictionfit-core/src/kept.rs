@@ -92,6 +92,25 @@ impl Ran {
     }
 }
 
+/// A tool a session ran, its help or any command, a row of the table `used`:
+/// its reads of that tool, before and after, are no glance (ADR 0009).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Used {
+    pub session: String,
+    pub tool: String,
+}
+
+impl Used {
+    /// The kind of thing a tool run is, as its changes name it.
+    pub const KIND: &'static str = "used";
+
+    /// Its id: `<session>:<tool>`, the table's key.
+    pub fn id(&self) -> String {
+        format!("{}:{}", self.session, self.tool)
+    }
+}
+
 /// A checkout a record line of frictions read, a row of the table
 /// `surveyed`: a line that read several is a survey, so doctor counts none
 /// of its frictions (ADR 0006). Only lines that kept a friction and read

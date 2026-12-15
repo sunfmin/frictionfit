@@ -162,7 +162,7 @@ check = ["test the_watch_makes_no_friction_but_with_factorium"]
 [[promise]]
 name = "unknown-workers-file-nothing"
 says = "One issue it does not answer is a finding, and its worker's frictions wait for the next run."
-source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:12"
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:13"
 check = ["test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
 
 # ADR 0006's.
@@ -225,3 +225,10 @@ dir = "crates/frictionfit/tests/contracts/issues"
 [[standin.case]]
 name = "the-control-center-unset-set-refused"
 dir = "crates/frictionfit/tests/contracts/settings"
+
+# ADR 0009's.
+[[promise]]
+name = "a-glance-at-a-namesake-is-no-friction"
+says = "It is a glance when the session never runs the tool, before or after, reads only its root and README, and the call that reads asks the help of a program, no tool here, whose name is a part of the tool's between its hyphens."
+source = "docs/adr/0009-a-glance-at-a-namesake-is-no-friction.md:5"
+check = ["test a_glance_at_a_checkout_named_after_the_program_studied_is_no_friction", "test a_root_and_readme_read_before_the_tool_is_run_is_a_friction_even_across_scans", "test a_look_that_is_more_than_a_glance_is_a_friction"]
