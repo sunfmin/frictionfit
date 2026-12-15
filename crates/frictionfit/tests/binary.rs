@@ -1303,6 +1303,33 @@ fn with_the_control_center_unknown_nothing_is_counted_nor_filed() {
     }
 }
 
+/// In a factorium worker's session factorium refuses the control center's
+/// read: the fix is one a worker can do, and the topic it names says how.
+#[test]
+fn a_read_factorium_guards_from_a_worker_names_the_check_a_worker_can_do() {
+    let world = desks("worker-session");
+    let refusal = r#"{"error": {"code": "guarded", "message": "a worker runs only its own"}}"#;
+    let fix_when = |script: &str| {
+        world.settings(script);
+        let answer = world.doctor(&[]);
+        assert_eq!(answer["tools"], json!([]), "{answer}");
+        let (refused, code) = world.run(&["next", "--all"]);
+        assert_eq!(code, 3, "{refused}");
+        let fix = answer["findings"][0]["fix"].as_str().unwrap().to_owned();
+        assert_eq!(refused["faults"][0]["fix"], fix.as_str(), "{refused}");
+        fix
+    };
+    let guarded = fix_when(&format!("echo '{refusal}'; exit 1"));
+    assert!(guarded.contains("`frictionfit help report`"), "{guarded}");
+    assert!(guarded.contains("no key"), "{guarded}");
+    // Any other refusal is the host's to fix.
+    let other = fix_when(&format!(
+        "echo '{}'; exit 1",
+        refusal.replace("guarded", "store")
+    ));
+    assert!(other.contains("factorium on its PATH"), "{other}");
+}
+
 #[test]
 fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan() {
     let world = desks("before");
@@ -1808,8 +1835,20 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
         "one",
         &["cd ~/Developments; grep -n keep slimfit/src/a.rs agent-xcode/src/b.rs"],
     );
-    // One checkout's configuration as data, its gate's scripts among it; its
-    // release script, which no gate names, is a friction.
+    // One checkout's configuration as data, its gate's scripts, its agent
+    // setup and the fits' records among it; its release script, which no gate
+    // names, and the skill it publishes are frictions.
+    let clone = world.home().join("Developments/slimfit");
+    let installed = clone.join(".agents/skills/codebase-design");
+    std::fs::create_dir_all(&installed).unwrap();
+    std::fs::write(installed.join("SKILL.md"), "").unwrap();
+    std::fs::create_dir_all(clone.join(".claude/skills")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        "../../.agents/skills/codebase-design",
+        clone.join(".claude/skills/codebase-design"),
+    )
+    .unwrap();
     runs(
         &world,
         "config",
@@ -1817,6 +1856,14 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
             "cat ~/Developments/slimfit/factorium.toml ~/Developments/slimfit/gate.sh",
             "sed -n 1,9p ~/Developments/slimfit/scripts/slow.sh ~/Developments/slimfit/truefit.toml",
             "cat ~/Developments/slimfit/packaging/release.sh",
+            "ls ~/Developments/slimfit/.claude/skills/; head -3 ~/Developments/slimfit/.claude/skills/codebase-design/SKILL.md",
+            "cat ~/Developments/slimfit/rolesmith.toml",
+            // Its own root listed too, as the worker wiring the fits did.
+            "ls -a ~/Developments/agent-xcode",
+            "cd ~/Developments/slimfit && cat factorium.toml gate.sh; ls -a; cat truefit.toml docfit.toml slimfit.toml 2>/dev/null; ls .slimfit .truefit 2>/dev/null",
+            "cat ~/Developments/slimfit/.slimfit/baseline.json",
+            "cd ~/Developments/slimfit && grep -n skeleton agent-cli.toml",
+            "cat ~/Developments/slimfit/skills/slimfit/SKILL.md",
         ],
     );
     // One checkout's source, its help read first: a friction, as before.
@@ -1831,11 +1878,19 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
     // A worker of slimfit, in its worktree, reads its own: none, as before.
     let own = world.worker("slimfit", "Keep less", "Keep less.");
     reads_in(&world, "own.jsonl", "own", &own, 10, &["src/own.rs"]);
-    let keys = ["slimfit:packaging/release.sh", "slimfit:src/next.rs"];
+    let keys = [
+        "slimfit:packaging/release.sh",
+        "slimfit:skills/slimfit/SKILL.md",
+        "slimfit:src/next.rs",
+    ];
     assert_eq!(counted_keys(&world), keys);
     let answer = next(&world, &[]);
     // Filed in the order they happened.
-    let filed = ["slimfit:src/next.rs", "slimfit:packaging/release.sh"];
+    let filed = [
+        "slimfit:src/next.rs",
+        "slimfit:packaging/release.sh",
+        "slimfit:skills/slimfit/SKILL.md",
+    ];
     assert_eq!(filed_keys(&answer), filed, "{answer}");
     let helped = world.frictions();
     let helped = helped
