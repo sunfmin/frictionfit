@@ -4,20 +4,34 @@
 
 use crate::shell::simple_commands;
 
-/// The files of a checkout that say how factorium and its fits run it,
-/// read as data, never to learn the tool: where those facts live.
-pub const CONFIG: [&str; 5] = [
+/// The files and directories of a checkout other tools keep about it, read
+/// as data, never to learn the tool: how factorium and its fits run it and
+/// what the fits recorded, what agent-cli made it from, and what it installs
+/// for the agents that work on it. The skill it publishes, under `skills/`,
+/// is none of them.
+pub const CONFIG: [&str; 12] = [
     "factorium.toml",
     "truefit.toml",
     "slimfit.toml",
     "docfit.toml",
     "gate.sh",
+    ".truefit",
+    ".slimfit",
+    ".docfit",
+    "agent-cli.toml",
+    "rolesmith.toml",
+    ".claude/skills",
+    ".agents/skills",
 ];
 
 /// Whether `file`, of a checkout whose gate runs the scripts `gates`, is
-/// its configuration.
+/// its configuration: one of `CONFIG` or below it, or one of those scripts.
 pub fn is_config(file: &str, gates: &[String]) -> bool {
-    CONFIG.contains(&file) || gates.iter().any(|gate| gate == file)
+    let within = |kept: &&str| {
+        let below = file.strip_prefix(*kept);
+        below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
+    };
+    CONFIG.iter().any(within) || gates.iter().any(|gate| gate == file)
 }
 
 /// The scripts the commands of `[gate]` in the `factorium.toml` `text`
@@ -117,17 +131,31 @@ mod tests {
     }
 
     #[test]
-    fn configuration_is_the_fits_files_and_the_gate_s_scripts() {
+    fn configuration_is_the_fits_files_the_agent_setup_and_the_gate_s_scripts() {
         let gates = vec![String::from("scripts/slow.sh")];
         for file in [
             "factorium.toml",
             "docfit.toml",
             "gate.sh",
             "scripts/slow.sh",
+            "agent-cli.toml",
+            "rolesmith.toml",
+            ".claude/skills",
+            ".agents/skills/tdd/SKILL.md",
+            ".slimfit/baseline.json",
+            ".truefit",
+            ".docfit/baseline.json",
         ] {
             assert!(is_config(file, &gates), "{file}");
         }
-        for file in ["src/gate.sh", "packaging/release.sh", "README.md"] {
+        for file in [
+            "src/gate.sh",
+            "packaging/release.sh",
+            "README.md",
+            "skills/slimfit/SKILL.md",
+            ".claude/skills-old/SKILL.md",
+            ".claude/settings.json",
+        ] {
             assert!(!is_config(file, &gates), "{file}");
         }
     }
