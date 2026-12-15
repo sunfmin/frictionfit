@@ -40,6 +40,23 @@ impl Issue {
         }
         false
     }
+
+    /// Whether it writes the path `file` whole, whoever's it is: one below a
+    /// directory, as a name at the root is every repository's.
+    pub fn writes(&self, file: &str) -> bool {
+        file.contains('/') && self.words().any(|word| word == file)
+    }
+
+    /// Whether it holds the name `checkout`, or a path that ends in it.
+    pub fn mentions(&self, checkout: &str) -> bool {
+        self.words().any(|word| ends(word, checkout))
+    }
+
+    /// Its words, as `apart` parts them, with no `/` or `.` at their end.
+    fn words(&self) -> impl Iterator<Item = &str> {
+        let words = self.title.split(apart).chain(self.body.split(apart));
+        words.map(|word| word.trim_end_matches(['/', '.']))
+    }
 }
 
 /// Whether the path `word` is `end`, or ends in it.

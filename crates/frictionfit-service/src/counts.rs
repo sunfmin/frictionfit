@@ -1,7 +1,7 @@
 //! Which of the frictions the store keeps count: those `doctor` counts and
 //! `next --all` files. A scan keeps every read of a tool's source; whether
 //! the session was hunting for help is decided here, each time, by what
-//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009).
+//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -14,11 +14,11 @@ use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::Friction;
-use frictionfit_core::survey::{factorium_scripts, is_config, runs};
+use frictionfit_core::survey::{beside, factorium_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
-use crate::places::{ignored, is_dir};
+use crate::places::{ignored, is_dir, tracks};
 
 /// A friction, and the record line it is kept by.
 pub(crate) struct Kept {
@@ -28,6 +28,9 @@ pub(crate) struct Kept {
     /// Whether the session never ran the tool, and read nothing of it but
     /// its root and its README.
     front: bool,
+    /// The tool's other files its call read, each with whether the session
+    /// read the same file of another tool.
+    others: Vec<(String, bool)>,
 }
 
 /// Which frictions are asked for.
@@ -84,7 +87,10 @@ pub(crate) fn counted(
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|kept| {
         let Kept {
-            friction, front, ..
+            friction,
+            front,
+            others,
+            ..
         } = kept;
         let (tool, file) = (&friction.tool, &friction.file);
         if ignores.get(tool).is_none_or(|files| files.contains(file)) {
@@ -96,6 +102,11 @@ pub(crate) fn counted(
             .map(Vec::as_slice)
             .unwrap_or_default();
         if is_config(file, scripts) {
+            return false;
+        }
+        // Beside a surveyed file, in its directory and its call (ADR 0010).
+        let mut surveyed = others.iter().filter(|(_, surveyed)| *surveyed);
+        if surveyed.any(|(other, _)| beside(file, other)) {
             return false;
         }
         // A glance at a checkout named after the program studied, one that is
@@ -122,13 +133,58 @@ pub(crate) fn counted(
                 let issue = worker.issue();
                 issue.map_err(|why| findings.push(finding(why))).ok()
             });
-            issue.as_ref().is_some_and(|issue| {
-                let looks = || issue.bumps(tool) && is_dir(&host.clones[tool].join(file));
-                !issue.names(tool, file) && !looks()
-            })
+            let Some(issue) = issue else {
+                return false;
+            };
+            if issue.bumps(tool) && is_dir(&host.clones[tool].join(file)) {
+                return false;
+            }
+            // The file itself, or the directory of one its call read.
+            let within = |other: &&str| other.rsplit_once('/').is_some_and(|(dir, _)| dir == file);
+            let around = others
+                .iter()
+                .map(|(other, _)| other.as_str())
+                .filter(within);
+            for file in std::iter::once(file.as_str()).chain(around) {
+                match sent(host, worker, issue, tool, file) {
+                    Ok(false) => {}
+                    Ok(true) => return false,
+                    Err(held) => {
+                        findings.push(held);
+                        return false;
+                    }
+                }
+            }
+            true
         })
     });
     Ok((kept, cursor))
+}
+
+/// Whether `worker`'s `issue` names `tool`'s `file`: as the tool's, or by
+/// its path alone, where of the checkouts the issue mentions, and the
+/// worker's own, only `tool`, mentioned, tracks it (ADR 0010). The finding,
+/// when git is held in one.
+fn sent(
+    host: &Host,
+    worker: &Worker,
+    issue: &Issue,
+    tool: &str,
+    file: &str,
+) -> Result<bool, Finding> {
+    if issue.names(tool, file) {
+        return Ok(true);
+    }
+    if !issue.writes(file) || !issue.mentions(tool) {
+        return Ok(false);
+    }
+    for (name, clone) in host.clones.iter().chain(&host.libraries) {
+        let meant = *name == worker.checkout || issue.mentions(name);
+        if meant && tracks(clone, file)? != (name == tool) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The scripts the gate and the cut of the checkout at `clone` run: those
@@ -191,7 +247,12 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
                  WHERE u.session = f.session AND u.tool = f.tool) \
                AND NOT EXISTS (SELECT 1 FROM friction g \
                  WHERE g.session = f.session AND g.tool = f.tool AND g.file <> '.' \
-                 AND (g.file NOT GLOB 'README*' OR g.file GLOB '*/*')) \
+                 AND (g.file NOT GLOB 'README*' OR g.file GLOB '*/*')), \
+               (SELECT json_group_array(json_array(o.file, \
+                   json(iif(EXISTS (SELECT 1 FROM friction g WHERE g.tool <> o.tool \
+                     AND g.session = o.session AND g.file = o.file), 'true', 'false')))) \
+                 FROM friction o WHERE o.record = f.record AND o.line = f.line \
+                 AND o.tool = f.tool AND o.file <> f.file) \
              FROM friction f \
              WHERE NOT EXISTS (SELECT 1 FROM working w \
                WHERE w.session = f.session AND w.tool = f.tool) \
@@ -213,9 +274,11 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
     };
     let rows = statement
         .query_map((&host.control_center, from), |row| {
-            let evidence: String = row.get(6)?;
-            let evidence = serde_json::from_str(&evidence)
-                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+            let unread =
+                |error: serde_json::Error| rusqlite::Error::ToSqlConversionFailure(error.into());
+            let (evidence, others): (String, String) = (row.get(6)?, row.get(8)?);
+            let evidence = serde_json::from_str(&evidence).map_err(unread)?;
+            let others = serde_json::from_str(&others).map_err(unread)?;
             Ok(Kept {
                 record: row.get(0)?,
                 line: row.get(1)?,
@@ -227,6 +290,7 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
                     evidence,
                 },
                 front: row.get(7)?,
+                others,
             })
         })
         .map_err(failed)?;

@@ -34,6 +34,17 @@ pub fn is_config(file: &str, scripts: &[String]) -> bool {
     CONFIG.iter().any(within) || scripts.iter().any(|script| script == file)
 }
 
+/// Whether `file` is in the directory of `surveyed`, a file (a name with a
+/// `.`) the session read in several checkouts: read in one call with it, it
+/// is the same survey's. Two at the root are no pair: every repository's
+/// README is there.
+pub fn beside(file: &str, surveyed: &str) -> bool {
+    match (file.rsplit_once('/'), surveyed.rsplit_once('/')) {
+        (Some((dir, _)), Some((of, name))) => dir == of && name.contains('.'),
+        _ => false,
+    }
+}
+
 /// The scripts factorium runs to gate and to cut a checkout whose
 /// `factorium.toml` is `text`: those the commands of `[gate]` and the
 /// `steps` of `[cut]` run, as `runs` reads each command, a script run twice

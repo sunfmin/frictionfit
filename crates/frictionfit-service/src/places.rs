@@ -199,6 +199,14 @@ pub(crate) fn ignored(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, 
     }
 }
 
+/// Whether the repository at `clone` tracks the file `file`; the finding,
+/// when git is held.
+pub(crate) fn tracks(clone: &Path, file: &str) -> Result<bool, Finding> {
+    let listed = git(clone, &["ls-files", "--", file])?;
+    // Of a directory, git lists the files below it.
+    Ok(listed.is_some_and(|listed| listed == file))
+}
+
 /// Whether `path` is a directory: not one when its file system is held.
 pub(crate) fn is_dir(path: &Path) -> bool {
     matches!(locate(path), Ok(Some((_, rest))) if rest.as_os_str().is_empty())
