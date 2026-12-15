@@ -42,9 +42,10 @@ pub enum Part {
 /// A tool call, read: its id, by which a later line answers it (none in an
 /// `agy` transcript, which has none), what evidence shows of it (secrets masked), the help
 /// commands it ran, the local paths it read, the repositories it fetched
-/// (origin, file), the issues it filed (`shell::Reads::filings`), the
-/// checkouts it registered (`shell::Reads::registrations`), and the
-/// programs it ran (`shell::Reads::runs`).
+/// (origin, file), the issues it filed or commented on
+/// (`shell::Reads::filings`), the checkouts it registered
+/// (`shell::Reads::registrations`), and the programs it ran
+/// (`shell::Reads::runs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub id: Option<String>,
@@ -592,10 +593,10 @@ fn is_false(value: &bool) -> bool {
 
 /// What one session's lines read so far tell of the next: the help
 /// commands it ran, what the agent last wrote, the tools it works on (it
-/// ran in their repository, or filed an issue on them), the tools it ran,
-/// the request it is on, what it was told as a subagent, the commands its
-/// instructions name, the programs a call of it found not installed, and what
-/// it read of the tools and of the others.
+/// ran in their repository, or filed or commented on an issue of theirs), the
+/// tools it ran, the request it is on, what it was told as a subagent, the
+/// commands its instructions name, the programs a call of it found not
+/// installed, and what it read of the tools and of the others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
     helps: Vec<Help>,
@@ -681,9 +682,9 @@ fn protocol(run: &Run) -> bool {
 }
 
 /// What one entry gives: its frictions, missed tools (ADR 0008) among them; the tools whose own repository it
-/// ran in or that it filed an issue on, whose source the session reads,
-/// before and after, as their own; the tools its calls ran; the checkouts its
-/// calls read, tools or not, those it works on among them: reading several,
+/// ran in or that it filed or commented on an issue of, whose source the
+/// session reads, before and after, as their own; the tools its calls ran;
+/// the checkouts its calls read, tools or not, those it works on among them: reading several,
 /// it is a survey; and the session's reads of its own tools a survey pairs
 /// with the same file of another tool's (ADR 0006), by the record line each
 /// was read on, which never count but show that.
@@ -770,9 +771,9 @@ impl Session {
                 self.helps.push(help.clone());
             }
         }
-        // A tool it files an issue on, or whose checkout it registers, it was
-        // diagnosing or onboarding: its reads of it, before and after, are its
-        // own.
+        // A tool it files or comments on an issue of, or whose checkout it
+        // registers, it was diagnosing or onboarding: its reads of it, before
+        // and after, are its own.
         for filing in &call.filings {
             if let Some(checkout) = filed_on(filing, checkouts)
                 && checkout.program
@@ -952,8 +953,8 @@ impl Session {
     }
 }
 
-/// The checkout an issue was filed on: the first of its words that names
-/// one (an option's value may come before it).
+/// The checkout whose issue was filed or commented on: the first of its
+/// words that names one (an option's value may come before it).
 fn filed_on<'a>(filing: &[String], checkouts: &'a [Checkout]) -> Option<&'a Checkout> {
     for word in filing {
         for checkout in checkouts {

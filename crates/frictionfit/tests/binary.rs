@@ -1563,6 +1563,91 @@ fn a_file_the_worker_s_issue_names_makes_no_friction_and_the_next_one_it_reads_d
     assert_eq!(filed_keys(&answer), keys, "{answer}");
 }
 
+/// Puts `file` in the index of the checkout `name`.
+fn track(world: &World, name: &str, file: &str) {
+    let checkout = world.home().join("checkouts").join(name);
+    let path = checkout.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, "").unwrap();
+    let mut git = world.git();
+    git.arg("-C").arg(checkout).args(["add", file]);
+    assert!(git.status().unwrap().success());
+}
+
+/// A world begun now with two more tools, pstack-cli and mattpocock-cli,
+/// made alike, each cloned under `~/Developments`.
+fn made_alike(test: &str) -> World {
+    let world = bare(test);
+    for name in ["pstack-cli", "mattpocock-cli"] {
+        let origin = format!("git@github.com:sunfmin/{name}.git");
+        let checkout = world.repo(&format!("checkouts/{name}"), &origin);
+        world.repo(&format!("Developments/{name}"), &origin);
+        world.checkouts(&[(name, &checkout)]);
+    }
+    world
+}
+
+/// Replays the fixture `named-path-alone.jsonl` as the session of a worker
+/// of slimfit whose issue's body is `body`: the keys counted.
+fn named_alone(world: &World, body: &str) -> Vec<String> {
+    let name = "named-path-alone.jsonl";
+    let worktree = world.worker("slimfit", "MoonBit mutants fail the baseline", body);
+    let ran = world
+        .home()
+        .join(".local/share/factorium-rex/worktrees/slimfit/slimfit-333-1");
+    let text = world.fixture(name, &date(1));
+    assert!(text.contains(ran.to_str().unwrap()), "{text}");
+    let text = text.replace(ran.to_str().unwrap(), worktree.to_str().unwrap());
+    world.write_record(name, &text);
+    counted_keys(world)
+}
+
+/// The words of the issue of `named-path-alone.jsonl`'s worker.
+const NAMED_ALONE: &str = "Running pstack-cli's promotion mutants (pstack-cli#9) with slimfit 0.1.186:\n\n2 of 126 tests fail. Both are in `cmd/main/coverage_wbtest.mbt`. Its `test_names()` runs `git rev-parse --show-toplevel`.";
+
+/// The file that issue names, and the two keys its reads make.
+const TESTED: &str = "cmd/main/coverage_wbtest.mbt";
+const TESTED_KEYS: [&str; 2] = [
+    "pstack-cli:cmd/main",
+    "pstack-cli:cmd/main/coverage_wbtest.mbt",
+];
+
+#[test]
+fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
+    let world = made_alike("alone");
+    track(&world, "pstack-cli", TESTED);
+    assert_eq!(named_alone(&world, NAMED_ALONE), Vec::<String>::new());
+    assert_eq!(filed_keys(&next(&world, &[])), Vec::<&str>::new());
+}
+
+#[test]
+fn a_path_alone_names_no_tool_s_file_when_the_tool_is_unnamed_or_another_may_be_meant() {
+    let unnamed = "Both are in `cmd/main/coverage_wbtest.mbt`.";
+    let two = format!("{NAMED_ALONE} mattpocock-cli's pass.");
+    let library = format!("{NAMED_ALONE} ops-library's pass.");
+    for (test, body, tracked) in [
+        // Neither the file nor the tool; the tool, not the file.
+        ("alone-neither", "Keep less.", &["pstack-cli"][..]),
+        ("alone-tool", "Keep as pstack-cli does.", &["pstack-cli"]),
+        ("alone-unnamed", unnamed, &["pstack-cli"]),
+        // The tool's repository holds no such file.
+        ("alone-untracked", NAMED_ALONE, &[]),
+        // The worker's own file, another tool's, or a library's.
+        ("alone-own", NAMED_ALONE, &["pstack-cli", "slimfit"]),
+        ("alone-two", &two, &["pstack-cli", "mattpocock-cli"]),
+        ("alone-library", &library, &["pstack-cli", "ops-library"]),
+    ] {
+        let world = made_alike(test);
+        let library = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
+        let path = library.to_str().unwrap();
+        world.factorium(&["checkout", "add", "ops-library", path]);
+        for name in tracked {
+            track(&world, name, TESTED);
+        }
+        assert_eq!(named_alone(&world, body), TESTED_KEYS, "{test}");
+    }
+}
+
 #[test]
 fn a_worker_factorium_does_not_answer_for_is_never_read_as_none() {
     let world = hoisted("unanswered");
@@ -1976,6 +2061,27 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
     assert_eq!(helped["evidence"]["helps"], json!(["slimfit keep --help"]));
 }
 
+#[test]
+fn a_file_read_beside_a_surveyed_one_in_its_directory_and_call_is_surveyed_too() {
+    let world = made_alike("beside");
+    world.record("survey-beside.jsonl", &date(1));
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // The same read in a call of its own, with no survey read; and one in
+    // the survey's call, of another directory.
+    let clone = "cd ~/Developments/pstack-cli";
+    runs(
+        &world,
+        "apart",
+        &[
+            "cat ~/Developments/mattpocock-cli/core/json.mbt",
+            &format!("{clone}; cat core/json.mbt cmd/main/main.mbt"),
+            &format!("{clone}; cat core/core.mbt"),
+        ],
+    );
+    let keys = ["pstack-cli:cmd/main/main.mbt", "pstack-cli:core/core.mbt"];
+    assert_eq!(counted_keys(&world), keys);
+}
+
 /// The calls of a session that asks how to embed `rex`, the program, and
 /// looks whether the checkout factorium-rex is its source.
 const GLANCE: [&str; 4] = [
@@ -2113,6 +2219,37 @@ fn a_script_the_gate_s_script_runs_is_configuration_and_one_no_gate_runs_counts(
     );
     let keys = ["factorium:checks.sh", "factorium:models/heavy.sh"];
     assert_eq!(counted_keys(&world), keys);
+}
+
+#[test]
+fn a_directory_is_configuration_when_every_file_tracked_below_it_is() {
+    let world = surveyed("gate-directory");
+    let origin = "git@github.com:sunfmin/truefit.git";
+    let checkout = world.repo("checkouts/truefit", origin);
+    world.repo("Developments/truefit", origin);
+    world.factorium(&["checkout", "add", "truefit", checkout.to_str().unwrap()]);
+    world.program("truefit", "#!/bin/sh\n");
+    std::fs::create_dir_all(checkout.join("packaging")).unwrap();
+    let gate = "DIST=out packaging/release.sh dry\nsh packaging/release-test.sh\n";
+    let track = |file: &str, text: &str| {
+        std::fs::write(checkout.join(file), text).unwrap();
+        let mut git = world.git();
+        git.arg("-C").arg(&checkout).args(["add", file]);
+        assert!(git.status().unwrap().success());
+    };
+    track("factorium.toml", "[gate]\nfast = \"./gate.sh\"\n");
+    track("gate.sh", gate);
+    track("packaging/release.sh", "");
+    track("packaging/release-test.sh", "");
+    // A worker modelling its own repo's cut on truefit's.
+    let call = "cd ~/Developments/truefit; grep -n cut -A4 factorium.toml; wc -l packaging/*; cat packaging/release.sh";
+    runs(&world, "cut", &[call]);
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    // A file no gate runs, not tracked and then tracked.
+    std::fs::write(checkout.join("packaging/notes.md"), "").unwrap();
+    assert_eq!(counted_keys(&world), Vec::<String>::new());
+    track("packaging/notes.md", "");
+    assert_eq!(counted_keys(&world), ["truefit:packaging"]);
 }
 
 #[test]
@@ -2442,6 +2579,42 @@ fn a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhe
         &["cat ~/Developments/slimfit/src/scan.rs", asked],
     );
     assert_eq!(counted(&world), ["src/next.rs", "src/scan.rs"]);
+}
+
+#[test]
+fn a_comment_on_the_tool_s_issue_and_a_filing_in_a_for_loop_spare_its_reads_too() {
+    let world = bare("filing-unseen");
+    let clone = world.home().join("Developments/slimfit");
+    std::fs::create_dir_all(clone.join("skills/slimfit")).unwrap();
+    std::fs::create_dir_all(clone.join("src")).unwrap();
+    for file in ["skills/slimfit/SKILL.md", "src/keep.rs", "src/lib.rs"] {
+        std::fs::write(clone.join(file), "x\n").unwrap();
+    }
+    runs(
+        &world,
+        "commented",
+        &[
+            "cat ~/Developments/slimfit/skills/slimfit/SKILL.md",
+            "factorium issue comment slimfit 8 'rewrite its description'",
+        ],
+    );
+    runs(
+        &world,
+        "looped",
+        &[
+            "cat ~/Developments/slimfit/src/keep.rs",
+            "for r in agent-xcode slimfit; do factorium issue add $r 'x' --body-file b.md; done",
+        ],
+    );
+    runs(
+        &world,
+        "asked",
+        &[
+            "cat ~/Developments/slimfit/src/lib.rs",
+            "factorium issue comment --help",
+        ],
+    );
+    assert_eq!(counted(&world), ["src/lib.rs"]);
 }
 
 /// One `PLANNER_RESPONSE` line of an `agy` transcript calling `tool` with

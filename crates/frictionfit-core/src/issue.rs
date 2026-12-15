@@ -48,6 +48,13 @@ impl Issue {
         }
         false
     }
+
+    /// Whether it writes the path `file` whole, whoever's it is: one below a
+    /// directory, as a name at the root is every repository's.
+    pub fn writes(&self, file: &str) -> bool {
+        let mut words = self.title.split(apart).chain(self.body.split(apart));
+        file.contains('/') && words.any(|word| word.trim_end_matches(['/', '.']) == file)
+    }
 }
 
 /// Whether the path `word` is `end`, or ends in it.

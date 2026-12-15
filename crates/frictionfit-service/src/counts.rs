@@ -1,7 +1,8 @@
 //! Which of the frictions the store keeps count: those `doctor` counts and
 //! `next --all` files. A scan keeps every read of a tool's source; whether
 //! the session was hunting for help is decided here, each time, by what
-//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010).
+//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010,
+//! ADR 0012).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -14,12 +15,12 @@ use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
 use frictionfit_core::record::Friction;
-use frictionfit_core::survey::{factorium_scripts, is_config, runs};
+use frictionfit_core::survey::{beside, factorium_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
 use crate::keep::friction;
-use crate::places::{ignored, is_dir};
+use crate::places::{ignored, is_dir, tracked};
 
 /// A friction, and the record line it is kept by.
 pub(crate) struct Kept {
@@ -29,6 +30,9 @@ pub(crate) struct Kept {
     /// Whether the session never ran the tool, and read nothing of it but
     /// its root and its README.
     front: bool,
+    /// The tool's other files its call read, each with whether the session
+    /// read the same file of another tool.
+    others: Vec<(String, bool)>,
 }
 
 /// Which frictions are asked for.
@@ -66,37 +70,34 @@ pub(crate) fn counted(
             workers.entry(session).or_default().push(worker);
         }
     }
-    // What each tool's repository ignores of the files read: none for what is
-    // no tool (no longer listed, or with no program), or while git is held.
-    let mut ignores: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // The files read of each tool that its repository ignores, or that are its
+    // configuration, read as data (ADR 0006): none for what is no tool (no
+    // longer listed, or with no program), or while git is held.
+    let mut spared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (tool, reads) in by_tool(&kept) {
         let Some(clone) = host.clones.get(tool) else {
             continue;
         };
         let files: BTreeSet<&str> = reads.iter().map(|r| r.friction.file.as_str()).collect();
-        match ignored(clone, &Vec::from_iter(files)) {
-            Ok(ignored) => drop(ignores.insert(tool.to_owned(), ignored)),
+        match unlearned(clone, &Vec::from_iter(files)) {
+            Ok(files) => drop(spared.insert(tool.to_owned(), files)),
             Err(held) => findings.push(held),
         }
     }
-    let scripts: BTreeMap<&str, Vec<String>> = (host.clones.iter())
-        .map(|(tool, clone)| (tool.as_str(), factorium_run(clone)))
-        .collect();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|kept| {
         let Kept {
-            friction, front, ..
+            friction,
+            front,
+            others,
+            ..
         } = kept;
         let (tool, file) = (&friction.tool, &friction.file);
-        if ignores.get(tool).is_none_or(|files| files.contains(file)) {
+        if spared.get(tool).is_none_or(|files| files.contains(file)) {
             return false;
         }
-        // A checkout's configuration, read as data (ADR 0006).
-        let scripts = scripts
-            .get(tool.as_str())
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        if is_config(file, scripts) {
+        // Beside a surveyed file, in its directory and its call (ADR 0012).
+        if (others.iter()).any(|(other, surveyed)| *surveyed && beside(file, other)) {
             return false;
         }
         // A glance at a checkout named after the program studied, one that is
@@ -123,17 +124,69 @@ pub(crate) fn counted(
                 let issue = worker.issue();
                 issue.map_err(|why| findings.push(finding(why))).ok()
             });
-            issue.as_ref().is_some_and(|issue| {
-                // It sent the worker to one of a detour's tools (ADR 0010).
-                if let Some(other) = friction.detour() {
-                    return !issue.mentions(tool) && !issue.mentions(other);
-                }
-                let looks = || issue.bumps(tool) && is_dir(&host.clones[tool].join(file));
-                !issue.names(tool, file) && !looks()
+            let Some(issue) = issue else {
+                return false;
+            };
+            // It sent the worker to one of a detour's tools (ADR 0010).
+            if let Some(other) = friction.detour() {
+                return !issue.mentions(tool) && !issue.mentions(other);
+            }
+            if issue.bumps(tool) && is_dir(&host.clones[tool].join(file)) {
+                return false;
+            }
+            // The file itself, or the directory of one its call read; git
+            // held, the read waits.
+            let around = (others.iter().map(|(other, _)| other))
+                .filter(|other| other.rsplit_once('/').is_some_and(|(dir, _)| dir == file));
+            !std::iter::once(file).chain(around).any(|file| {
+                sent(host, worker, issue, tool, file).unwrap_or_else(|held| {
+                    findings.push(held);
+                    true
+                })
             })
         })
     });
     Ok((kept, cursor))
+}
+
+/// Whether `worker`'s `issue` names `tool`'s `file`: as the tool's, or by
+/// its path alone, where of the checkouts the issue mentions, and the
+/// worker's own, only `tool`, mentioned, tracks it (ADR 0012). The finding,
+/// when git is held in one.
+fn sent(
+    host: &Host,
+    worker: &Worker,
+    issue: &Issue,
+    tool: &str,
+    file: &str,
+) -> Result<bool, Finding> {
+    if issue.names(tool, file) {
+        return Ok(true);
+    }
+    if !issue.writes(file) || !issue.mentions(tool) {
+        return Ok(false);
+    }
+    for (name, clone) in host.clones.iter().chain(&host.libraries) {
+        let meant = *name == worker.checkout || issue.mentions(name);
+        // Of a directory, git lists the files below it.
+        if meant && (tracked(clone, &[file])? == [file]) != (name == tool) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Those of `files`, paths in the checkout at `clone`, read to learn nothing
+/// of its tool: the ones it ignores and its configuration; the finding, when
+/// git is held.
+fn unlearned(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, Finding> {
+    let mut spared = ignored(clone, files)?;
+    let (scripts, tracked) = (factorium_run(clone), tracked(clone, files)?);
+    let config = files
+        .iter()
+        .filter(|file| is_config(file, &scripts, &tracked));
+    spared.extend(config.map(|file| (*file).to_owned()));
+    Ok(spared)
 }
 
 /// The scripts the gate and the cut of the checkout at `clone` run: those
@@ -206,7 +259,12 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
                  WHERE u.session = f.session AND u.tool = f.tool) \
                AND NOT EXISTS (SELECT 1 FROM friction g \
                  WHERE g.session = f.session AND g.tool = f.tool AND g.file <> '.' \
-                 AND (g.file NOT GLOB 'README*' OR g.file GLOB '*/*')) \
+                 AND (g.file NOT GLOB 'README*' OR g.file GLOB '*/*')), \
+               (SELECT json_group_array(json_array(o.file, \
+                   json(iif(EXISTS (SELECT 1 FROM friction g WHERE g.tool <> o.tool \
+                     AND g.session = o.session AND g.file = o.file), 'true', 'false')))) \
+                 FROM friction o WHERE o.record = f.record AND o.line = f.line \
+                 AND o.tool = f.tool AND o.file <> f.file) \
              FROM friction f \
              WHERE NOT EXISTS (SELECT 1 FROM lineage l JOIN working w ON w.session = l.whose \
                WHERE l.session = f.session AND w.tool = f.tool) \
@@ -228,11 +286,15 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
     };
     let rows = statement
         .query_map((&host.control_center, from), |row| {
+            let others: String = row.get(8)?;
+            let others = serde_json::from_str(&others)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
             Ok(Kept {
                 record: row.get(0)?,
                 line: row.get(1)?,
                 friction: friction(row, 2)?,
                 front: row.get(7)?,
+                others,
             })
         })
         .map_err(failed)?;
