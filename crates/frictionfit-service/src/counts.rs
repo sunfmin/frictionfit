@@ -17,7 +17,7 @@ use frictionfit_core::survey::{gate_scripts, is_config, runs};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::failed;
-use crate::places::{ignored, is_dir};
+use crate::places::{ignored, is_dir, tracked};
 
 /// A friction, and the record line it is kept by.
 pub(crate) struct Kept {
@@ -61,34 +61,24 @@ pub(crate) fn counted(
             workers.entry(session).or_default().push(worker);
         }
     }
-    // What each tool's repository ignores of the files read: none for what is
-    // no tool (no longer listed, or with no program), or while git is held.
-    let mut ignores: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // The files read of each tool that its repository ignores, or that are its
+    // configuration, read as data (ADR 0006): none for what is no tool (no
+    // longer listed, or with no program), or while git is held.
+    let mut spared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (tool, reads) in by_tool(&kept) {
         let Some(clone) = host.clones.get(tool) else {
             continue;
         };
         let files: BTreeSet<&str> = reads.iter().map(|r| r.friction.file.as_str()).collect();
-        match ignored(clone, &Vec::from_iter(files)) {
-            Ok(ignored) => drop(ignores.insert(tool.to_owned(), ignored)),
+        match unlearned(clone, &Vec::from_iter(files)) {
+            Ok(files) => drop(spared.insert(tool.to_owned(), files)),
             Err(held) => findings.push(held),
         }
     }
-    let gates: BTreeMap<&str, Vec<String>> = (host.clones.iter())
-        .map(|(tool, clone)| (tool.as_str(), gate_run(clone)))
-        .collect();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     kept.retain(|Kept { friction, .. }| {
         let (tool, file) = (&friction.tool, &friction.file);
-        if ignores.get(tool).is_none_or(|files| files.contains(file)) {
-            return false;
-        }
-        // A checkout's configuration, read as data (ADR 0006).
-        let gates = gates
-            .get(tool.as_str())
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        if is_config(file, gates) {
+        if spared.get(tool).is_none_or(|files| files.contains(file)) {
             return false;
         }
         // The watch repairs every checkout, and uses only factorium.
@@ -113,6 +103,19 @@ pub(crate) fn counted(
         })
     });
     Ok((kept, cursor))
+}
+
+/// Those of `files`, paths in the checkout at `clone`, read to learn nothing
+/// of its tool: the ones it ignores and its configuration; the finding, when
+/// git is held.
+fn unlearned(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, Finding> {
+    let mut spared = ignored(clone, files)?;
+    let (gates, tracked) = (gate_run(clone), tracked(clone, files)?);
+    let config = files
+        .iter()
+        .filter(|file| is_config(file, &gates, &tracked));
+    spared.extend(config.map(|file| (*file).to_owned()));
+    Ok(spared)
 }
 
 /// The scripts the gate of the checkout at `clone` runs: those its

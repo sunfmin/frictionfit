@@ -24,14 +24,27 @@ pub const CONFIG: [&str; 12] = [
     ".agents/skills",
 ];
 
-/// Whether `file`, of a checkout whose gate runs the scripts `gates`, is
-/// its configuration: one of `CONFIG` or below it, or one of those scripts.
-pub fn is_config(file: &str, gates: &[String]) -> bool {
-    let within = |kept: &&str| {
-        let below = file.strip_prefix(*kept);
-        below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
+/// Whether `file`, of a checkout that tracks `tracked` and whose gate runs
+/// the scripts `gates`, is its configuration: one of `CONFIG` or below it,
+/// one of those scripts, or a directory with tracked files below it, each of
+/// them its configuration.
+pub fn is_config(file: &str, gates: &[String], tracked: &[String]) -> bool {
+    let kept = |file: &str| {
+        CONFIG
+            .iter()
+            .any(|kept| file == *kept || is_below(file, kept))
+            || gates.iter().any(|gate| gate == file)
     };
-    CONFIG.iter().any(within) || gates.iter().any(|gate| gate == file)
+    let below = |one: &str| is_below(one, file);
+    kept(file)
+        || (tracked.iter().any(|one| below(one))
+            && !tracked.iter().any(|one| below(one) && !kept(one)))
+}
+
+/// Whether the path `file` is below the directory `dir`.
+fn is_below(file: &str, dir: &str) -> bool {
+    file.strip_prefix(dir)
+        .is_some_and(|below| below.starts_with('/'))
 }
 
 /// The scripts the commands of `[gate]` in the `factorium.toml` `text`
@@ -146,7 +159,7 @@ mod tests {
             ".truefit",
             ".docfit/baseline.json",
         ] {
-            assert!(is_config(file, &gates), "{file}");
+            assert!(is_config(file, &gates, &[]), "{file}");
         }
         for file in [
             "src/gate.sh",
@@ -156,7 +169,7 @@ mod tests {
             ".claude/skills-old/SKILL.md",
             ".claude/settings.json",
         ] {
-            assert!(!is_config(file, &gates), "{file}");
+            assert!(!is_config(file, &gates, &[]), "{file}");
         }
     }
 }
