@@ -1,0 +1,7 @@
+{
+  "tree": "7f7cde624a6c681c5e572d18babc09c08a5deda5+d1fba762150c532c",
+  "picker": "agy:cf715bcf-6214-4370-9059-62138ad52314:default",
+  "author": "agy:7e8f4395-5107-51f9-b0c6-aca8fb353059:default",
+  "none": "The only candidate replaces the entire Session::take body with Default::default(), which is trivially killed by the new test asserting non-empty frictions and specific AgentText values (or fails to build if Taken does not implement Default).",
+  "added_lines": 1
+}

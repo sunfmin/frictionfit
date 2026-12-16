@@ -1,0 +1,14 @@
+{
+  "tip": "7f7cde624a6c681c5e572d18babc09c08a5deda5",
+  "from": "73b68567e109b02b1487624c168783946ee224a7",
+  "pool": 1,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/record.rs:790:9: replace Session::take -> Taken with Default::default()",
+        "outcome": "killed",
+        "at": "8:9"
+      }
+    ]
+  }
+}
