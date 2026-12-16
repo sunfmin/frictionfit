@@ -1303,3 +1303,145 @@ fn a_program_a_shell_did_not_find_is_told_by_the_call_it_answers() {
     }
     assert_eq!(answer(serde_json::json!("slimfit 0.1.0")), []);
 }
+
+#[test]
+fn a_new_person_request_clears_the_previous_request_s_agent_text() {
+    use std::collections::BTreeMap;
+
+    use frictionfit_core::AgentText;
+    use frictionfit_core::record::{Checkout, Entry, Place, Session, agy_entry, entry};
+    use frictionfit_core::report::body;
+    use serde_json::json;
+
+    let checkouts = [Checkout {
+        name: String::from("dockhand"),
+        origin: String::from("github.com/sunfmin/dockhand"),
+        program: true,
+        gate: Vec::new(),
+    }];
+    let path = "/h/Developments/dockhand/src/main.rs";
+    let mut places = BTreeMap::new();
+    places.insert(
+        String::from(path),
+        Place {
+            origin: String::from("github.com/sunfmin/dockhand"),
+            file: String::from("src/main.rs"),
+        },
+    );
+
+    let check = |entries: [Entry; 5]| {
+        let [closing, request, silent_read, explained_read, followup_read] = entries;
+        let mut session = Session::default();
+        assert!(
+            session
+                .take(1, &closing, &places, &checkouts)
+                .frictions
+                .is_empty()
+        );
+        assert!(request.said.is_some());
+        assert!(
+            session
+                .take(2, &request, &places, &checkouts)
+                .frictions
+                .is_empty()
+        );
+
+        let first = session.take(3, &silent_read, &places, &checkouts);
+        assert_eq!(first.frictions.len(), 1);
+        assert_eq!(first.frictions[0].evidence.text, None);
+        assert!(!body("dockhand", &[&first.frictions[0]], None).contains("The agent wrote:"));
+
+        let second = session.take(4, &explained_read, &places, &checkouts);
+        assert_eq!(second.frictions.len(), 1);
+        assert_eq!(
+            second.frictions[0].evidence.text,
+            Some(AgentText(String::from("Checking dockhand source.")))
+        );
+
+        let third = session.take(5, &followup_read, &places, &checkouts);
+        assert_eq!(third.frictions.len(), 1);
+        assert_eq!(
+            third.frictions[0].evidence.text,
+            Some(AgentText(String::from("Checking dockhand source.")))
+        );
+    };
+
+    // Claude Code: human `user` entry starts a new request.
+    let claude = [
+        entry(
+            &assistant(json!([{"type": "text", "text": "Fixed the unrelated issue."}])),
+            "/h",
+        )
+        .expect("closing"),
+        entry(
+            &json!({
+                "type": "user",
+                "sessionId": "s",
+                "timestamp": "t2",
+                "cwd": "/w",
+                "origin": {"kind": "human"},
+                "message": {"content": "Check network slowness"},
+            })
+            .to_string(),
+            "/h",
+        )
+        .expect("request"),
+        entry(
+            &assistant(json!([
+                {"type": "tool_use", "name": "Read", "input": {"file_path": path}},
+            ])),
+            "/h",
+        )
+        .expect("silent read"),
+        entry(
+            &assistant(json!([
+                {"type": "text", "text": "Checking dockhand source."},
+                {"type": "tool_use", "name": "Read", "input": {"file_path": path}},
+            ])),
+            "/h",
+        )
+        .expect("explained read"),
+        entry(
+            &assistant(json!([
+                {"type": "tool_use", "name": "Read", "input": {"file_path": path}},
+            ])),
+            "/h",
+        )
+        .expect("followup read"),
+    ];
+    check(claude);
+
+    // agy: `USER_INPUT` starts a new request.
+    let agy_line = |obj: serde_json::Value| {
+        agy_entry(&obj.to_string(), "conv-1", &[String::from("/w")], "/h").expect("agy entry")
+    };
+    let agy = [
+        agy_line(json!({
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-12-15T06:43:43Z",
+            "content": "Fixed the unrelated issue.",
+        })),
+        agy_line(json!({
+            "type": "USER_INPUT",
+            "created_at": "2026-12-15T08:22:19Z",
+            "content": "Check network slowness",
+        })),
+        agy_line(json!({
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-12-15T08:22:25Z",
+            "tool_calls": [{ "name": "read_file", "args": { "Path": format!("\"{path}\"") } }],
+        })),
+        agy_line(json!({
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-12-15T08:22:30Z",
+            "content": "Checking dockhand source.",
+            "tool_calls": [{ "name": "read_file", "args": { "Path": format!("\"{path}\"") } }],
+        })),
+        agy_line(json!({
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-12-15T08:22:35Z",
+            "tool_calls": [{ "name": "read_file", "args": { "Path": format!("\"{path}\"") } }],
+        })),
+    ];
+    check(agy);
+}
