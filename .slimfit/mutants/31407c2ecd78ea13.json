@@ -1,0 +1,7 @@
+{
+  "tree": "7f7cde624a6c681c5e572d18babc09c08a5deda5+d1fba762150c532c",
+  "picker": "codex:01a27c83-8495-7513-af0c-9850d1cfa1c9:default",
+  "author": "claude-code:2fe30362-7e95-51d2-8841-f2c2af96fd93:opus",
+  "none": "The only candidate replaces all of Session::take with a default result, which the new test would catch when it expects one friction from the first read after the request.",
+  "added_lines": 1
+}
