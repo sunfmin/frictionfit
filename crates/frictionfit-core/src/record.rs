@@ -793,6 +793,7 @@ impl Session {
                 said: said.clone(),
                 search: Search::Before,
             };
+            self.text = None;
         }
         self.told.extend(entry.told.iter().cloned());
         for (program, sub) in &entry.instructed {
