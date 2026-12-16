@@ -255,11 +255,15 @@ impl World {
     /// scratch files in `outside`.
     fn fixture(&self, name: &str, date: &str) -> String {
         let mut text = std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap();
-        let home = self.home();
+        // Both are marked before either is written: this world may itself be
+        // under one of the fixtures' homes, or their scratch directory.
         for fixture_home in FIXTURE_HOMES {
-            text = text.replace(fixture_home, home.to_str().unwrap());
+            text = text.replace(fixture_home, "<HOME>");
         }
-        text = text.replace(FIXTURE_TMP, &format!("{}/", self.outside_str()));
+        text = text
+            .replace(FIXTURE_TMP, "<OUTSIDE>/")
+            .replace("<HOME>", self.home().to_str().unwrap())
+            .replace("<OUTSIDE>", &self.outside_str());
         text.replace(FIXTURE_DATE, &format!("{date}T"))
     }
 
