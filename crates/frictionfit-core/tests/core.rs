@@ -567,6 +567,40 @@ fn an_issue_names_a_tool_s_file_by_the_whole_components_its_path_ends_in() {
 }
 
 #[test]
+fn an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing() {
+    let file = "crates/agent-cli-skeleton/templates/factorium.toml";
+    let names = |body: &str, file| {
+        let (title, body) = (String::from("Cut"), body.to_owned());
+        Issue { title, body }.names("agent-cli", file)
+    };
+    let body = "In `factorium.toml`, as agent-cli's skeleton does it (agent-cli#264).";
+    assert!(names(body, file));
+    assert!(names(
+        "As agent-cli's skeleton: `templates/factorium.toml`.",
+        file
+    ));
+    // Another thing, another sentence, another tool's thing, a part of a
+    // directory's name, and a file not below the thing.
+    assert!(!names(
+        "In `factorium.toml`, as agent-cli's release does it.",
+        file
+    ));
+    assert!(!names(
+        "As agent-cli's skeleton does. In `factorium.toml`.",
+        file
+    ));
+    assert!(!names(
+        "In `factorium.toml`, as tide-cli's skeleton does it.",
+        file
+    ));
+    assert!(!names(
+        "In `factorium.toml`, as agent-cli's skel does it.",
+        file
+    ));
+    assert!(!names(body, "factorium.toml"));
+}
+
+#[test]
 fn an_issue_names_a_file_only_where_it_writes_it_as_the_tool_s() {
     let (gate, keep) = ("apps/gate.sh", "scripts/keep.sh");
     let cases = [
