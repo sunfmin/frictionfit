@@ -371,14 +371,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/frictionfit-core/src/shell.rs",
-      "prod_lines": 761,
-      "commits_90d": 7,
-      "commits_total": 7,
-      "reason": "Already deep: four functions (reads, simple_commands, path_of, unexpanded) hide a quote/substitution-aware lexer and per-program readers (grep, rg, find, git show, gh, factorium, cd); callers (record.rs, survey.rs) and tests use only that interface. Its churn is new command shapes landing in this one place, which is the locality the module exists for; splitting lexer from readers would add a seam with one adapter and no depth."
-    },
-    {
-      "suite": "rust",
       "file": "crates/frictionfit-service/src/places.rs",
       "prod_lines": 242,
       "commits_90d": 6,
@@ -392,6 +384,14 @@
       "commits_90d": 30,
       "commits_total": 30,
       "reason": "Deep enough: two entries over a session's records, entry/agy_entry (a Claude Code or agy line to an Entry, the two formats as adapters behind one Entry) and Session::take (an Entry's frictions, every rule of what counts behind it); its churn is those rules landing one ADR at a time in take, each tested through these entries. Splitting parsing from take would move lines, not hide more behind fewer entries"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/shell.rs",
+      "prod_lines": 814,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "Deep enough: one entry, reads(line, cwd, home), answers what a command line reads, fetches, files, registers and asks help of, with a lexer and each command's options behind it; simple_commands is the only other, for the survey. Its churn is commands and shell forms added one at a time, each tested through reads"
     }
   ],
   "kept_spans": [
