@@ -284,6 +284,18 @@
       "test": "frictionfit-core::core::an_issue_names_a_tool_s_file_by_the_whole_components_its_path_ends_in",
       "hash": "bda1594dde108a17",
       "reason": "It checks an issue names a tool's file only by whole components (part of one, a name alone, another tool's path); the binary test runs one issue that names it: those cases are not its assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::survey::tests::configuration_is_the_fits_files_the_agent_setup_and_the_scripts_factorium_runs",
+      "hash": "87f4b00bd79e213a",
+      "reason": "Its table checks which files are configuration (each fit's, the agent setup, a script factorium runs) and which are not; the binary test checks the directory rule on one checkout: those cases are not its assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::survey::tests::cut_s_steps_are_read_over_several_lines",
+      "hash": "e7a33b75e4bf3ba9",
+      "reason": "It checks a cut's steps array over several lines, with comments, a commented-out step and escaped quotes; the other reads one-line arrays: no assertion maps, and a 3 ms unit test merged would only hide which rule failed"
     }
   ],
   "kept_files": [
