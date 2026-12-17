@@ -346,6 +346,15 @@
       "function": "Plan::tool (closure)",
       "hash": "7593d20883e26a84",
       "reason": "Reached only when factorium issue add fails for a tool after factorium::host, scan, counted, and factorium::reports succeed; no fast test without process spawns can reach this span through handle"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "start": 157,
+      "end": 159,
+      "function": "counted (closure)",
+      "hash": "cf7da403fcad2e30",
+      "reason": "Reached only when git is held in a clone at sent's ls-files, after the same clone's earlier asks answered: git past FRICTIONFIT_BOUND, at least a second of waiting, so no fast test reaches it; what it decides (the finding pushed, the read taken as named) is the held-git rule the slow held-git tests check at the scan and the checkouts"
     }
   ],
   "kept_mutants": [
