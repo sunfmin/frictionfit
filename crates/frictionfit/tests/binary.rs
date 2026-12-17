@@ -1629,39 +1629,38 @@ const TESTED_KEYS: [&str; 2] = [
     "pstack-cli:cmd/main/coverage_wbtest.mbt",
 ];
 
+/// A path an issue names alone is the tool's file only where, of the
+/// checkouts it may mean, the one tool it names tracks it.
 #[test]
 fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
-    let world = made_alike("alone");
-    track(&world, "pstack-cli", TESTED);
-    assert_eq!(named_alone(&world, NAMED_ALONE), Vec::<String>::new());
-    assert_eq!(filed_keys(&next(&world, &[])), Vec::<&str>::new());
-}
-
-#[test]
-fn a_path_alone_names_no_tool_s_file_when_the_tool_is_unnamed_or_another_may_be_meant() {
     let unnamed = "Both are in `cmd/main/coverage_wbtest.mbt`.";
     let two = format!("{NAMED_ALONE} mattpocock-cli's pass.");
     let library = format!("{NAMED_ALONE} ops-library's pass.");
-    for (test, body, tracked) in [
+    let (both, none) = (&TESTED_KEYS[..], &[][..]);
+    for (test, body, tracked, keys) in [
         // Neither the file nor the tool; the tool, not the file.
-        ("alone-neither", "Keep less.", &["pstack-cli"][..]),
-        ("alone-tool", "Keep as pstack-cli does.", &["pstack-cli"]),
-        ("alone-unnamed", unnamed, &["pstack-cli"]),
+        ("neither", "Keep less.", &["pstack-cli"][..], both),
+        ("tool", "Keep as pstack-cli does.", &["pstack-cli"], both),
+        ("unnamed", unnamed, &["pstack-cli"], both),
         // The tool's repository holds no such file.
-        ("alone-untracked", NAMED_ALONE, &[]),
+        ("untracked", NAMED_ALONE, &[], both),
         // The worker's own file, another tool's, or a library's.
-        ("alone-own", NAMED_ALONE, &["pstack-cli", "slimfit"]),
-        ("alone-two", &two, &["pstack-cli", "mattpocock-cli"]),
-        ("alone-library", &library, &["pstack-cli", "ops-library"]),
+        ("own", NAMED_ALONE, &["pstack-cli", "slimfit"], both),
+        ("two", &two, &["pstack-cli", "mattpocock-cli"], both),
+        ("library", &library, &["pstack-cli", "ops-library"], both),
+        // The one tool it names tracks it: nothing counted, nothing filed.
+        ("alone", NAMED_ALONE, &["pstack-cli"], none),
     ] {
-        let world = made_alike(test);
-        let library = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
-        let path = library.to_str().unwrap();
-        world.factorium(&["checkout", "add", "ops-library", path]);
+        let world = made_alike(&format!("alone-{test}"));
+        let ops = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
+        world.factorium(&["checkout", "add", "ops-library", ops.to_str().unwrap()]);
         for name in tracked {
             track(&world, name, TESTED);
         }
-        assert_eq!(named_alone(&world, body), TESTED_KEYS, "{test}");
+        assert_eq!(named_alone(&world, body), keys, "{test}");
+        if keys.is_empty() {
+            assert_eq!(filed_keys(&next(&world, &[])), keys, "{test}");
+        }
     }
 }
 
