@@ -1630,12 +1630,17 @@ const TESTED_KEYS: [&str; 2] = [
 ];
 
 /// A path an issue names alone is the tool's file only where, of the
-/// checkouts it may mean, the one tool it names tracks it.
+/// checkouts it may mean, the one tool it names tracks it; each case on one
+/// world, its store begun afresh and no file tracked before its own.
 #[test]
 fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
     let unnamed = "Both are in `cmd/main/coverage_wbtest.mbt`.";
     let two = format!("{NAMED_ALONE} mattpocock-cli's pass.");
     let library = format!("{NAMED_ALONE} ops-library's pass.");
+    let world = made_alike("alone");
+    let checkouts = world.home().join("checkouts");
+    let ops = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
+    world.factorium(&["checkout", "add", "ops-library", ops.to_str().unwrap()]);
     let (both, none) = (&TESTED_KEYS[..], &[][..]);
     for (test, body, tracked, keys) in [
         // Neither the file nor the tool; the tool, not the file.
@@ -1648,12 +1653,16 @@ fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
         ("own", NAMED_ALONE, &["pstack-cli", "slimfit"], both),
         ("two", &two, &["pstack-cli", "mattpocock-cli"], both),
         ("library", &library, &["pstack-cli", "ops-library"], both),
-        // The one tool it names tracks it: nothing counted, nothing filed.
+        // The one tool it names tracks it: nothing counted, nothing filed,
+        // on a store the cases before it counted in.
         ("alone", NAMED_ALONE, &["pstack-cli"], none),
     ] {
-        let world = made_alike(&format!("alone-{test}"));
-        let ops = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
-        world.factorium(&["checkout", "add", "ops-library", ops.to_str().unwrap()]);
+        std::fs::remove_file(world.0.join("store.db")).unwrap();
+        for name in ["pstack-cli", "slimfit", "mattpocock-cli", "ops-library"] {
+            let _ = std::fs::remove_file(checkouts.join(name).join(".git/index"));
+        }
+        let (started, code) = world.run(&["init"]);
+        assert_eq!(code, 0, "{test}: {started}");
         for name in tracked {
             track(&world, name, TESTED);
         }
