@@ -69,6 +69,13 @@ impl Kind {
 /// How a missed-tool report's title goes on after its tool's.
 const MISSED_TITLE: &str = ": missed";
 
+/// Whether an issue titled `title` is a missed-tool report of `tool`, by its
+/// title alone: its worker reads other tools' when-to-use sentences as data
+/// for the tool's own.
+pub fn missed_titled(tool: &str, title: &str) -> bool {
+    title.starts_with(&format!("{TITLE}{tool}{MISSED_TITLE}"))
+}
+
 /// The kind of report of `tool` an issue titled `title` with `body` is:
 /// its title begins as one does, and its body names a key of `tool`; a
 /// missed-tool report's title goes on `: missed`. A report filed per key
@@ -79,7 +86,7 @@ pub fn of_tool(tool: &str, title: &str, body: &str) -> Option<Kind> {
     if !(titled(tool, title) && keys_in(body).iter().any(|key| key.starts_with(&prefix))) {
         return None;
     }
-    if title.starts_with(&format!("{TITLE}{tool}{MISSED_TITLE}")) {
+    if missed_titled(tool, title) {
         Some(Kind::Missed)
     } else {
         Some(Kind::Read)

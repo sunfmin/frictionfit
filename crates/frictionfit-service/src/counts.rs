@@ -14,7 +14,8 @@ use agent_cli_runtime::db::Store;
 use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
-use frictionfit_core::record::{Friction, shown_paths};
+use frictionfit_core::record::{Friction, shown_paths, skill};
+use frictionfit_core::report::missed_titled;
 use frictionfit_core::survey::{beside, is_config};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
@@ -88,6 +89,7 @@ pub(crate) fn counted(
     let home = home().unwrap_or_default();
     let home = home.to_string_lossy();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
+    let read: Vec<Friction> = kept.iter().map(|kept| kept.friction.clone()).collect();
     kept.retain(|kept| {
         let Kept {
             friction,
@@ -146,20 +148,42 @@ pub(crate) fn counted(
             if issue.bumps(tool) && is_dir(&host.clones[tool].join(file)) {
                 return false;
             }
-            // The file itself, or the directory of one its call read; git
-            // held, the read waits.
-            let around = (others.iter().map(|(other, _)| other))
-                .filter(|other| other.rsplit_once('/').is_some_and(|(dir, _)| dir == file));
-            !std::iter::once(file).chain(around).any(|file| {
+            // Another tool's when-to-use sentence, data for its own's.
+            if missed_titled(&worker.checkout, &issue.title) && *file == skill(tool) {
+                return false;
+            }
+            let mut names = |file: &str| {
                 sent(host, worker, issue, tool, file).unwrap_or_else(|held| {
                     findings.push(held);
                     true
                 })
-            })
+            };
+            // The root, read by a session whose other reads of the tool are
+            // each a file its issue names, or spared (ADR 0012).
+            if file == ROOT {
+                let others = (read.iter())
+                    .filter(|other| other.session == friction.session && other.tool == *tool)
+                    .map(|other| &other.file)
+                    .filter(|other| *other != ROOT);
+                let unspared = others
+                    .filter(|other| spared.get(tool).is_none_or(|files| !files.contains(*other)));
+                let named: Vec<bool> = unspared.map(|other| names(other)).collect();
+                if !named.is_empty() && !named.contains(&false) {
+                    return false;
+                }
+            }
+            // The file itself, or the directory of one its call read; git
+            // held, the read waits.
+            let around = (others.iter().map(|(other, _)| other))
+                .filter(|other| other.rsplit_once('/').is_some_and(|(dir, _)| dir == file));
+            !std::iter::once(file).chain(around).any(|file| names(file))
         })
     });
     Ok((kept, cursor))
 }
+
+/// A tool's root, as a friction's file names it.
+const ROOT: &str = ".";
 
 /// Whether `worker`'s `issue` names `tool`'s `file`: as the tool's, or by
 /// its path alone, where of the checkouts the issue mentions, and the

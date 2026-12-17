@@ -27,11 +27,15 @@ impl Issue {
     /// (`~/Developments/<tool>/<file>`), or right after it
     /// (`<tool>'s <file>:77`), where a word with no `/` or `.` is a command's,
     /// not a file, and one with a `/` may be only the end of the file's path
-    /// (`common/alignment.md`).
+    /// (`common/alignment.md`); or a sentence of it names a thing of the
+    /// tool's and, beside it, the file below that thing (`names_beside`).
     pub fn names(&self, tool: &str, file: &str) -> bool {
         let below = format!("{tool}/{file}");
         let path = file.contains('/') || file.contains('.');
         for line in self.title.lines().chain(self.body.lines()) {
+            if path && names_beside(line, tool, file) {
+                return true;
+            }
             let mut after = false;
             for word in line.split(apart) {
                 let word = word.trim_end_matches(['/', '.']);
@@ -55,6 +59,36 @@ impl Issue {
         let mut words = self.title.split(apart).chain(self.body.split(apart));
         file.contains('/') && words.any(|word| word.trim_end_matches(['/', '.']) == file)
     }
+}
+
+/// Whether a sentence of `line` names a thing of `tool`'s, `<tool>'s
+/// <thing>` with no `/` or `.` in the thing, and a path `file` ends in,
+/// where a directory of `file` holds the thing between its hyphens:
+/// "`factorium.toml`, as agent-cli's skeleton does it" names
+/// `crates/agent-cli-skeleton/templates/factorium.toml`.
+fn names_beside(line: &str, tool: &str, file: &str) -> bool {
+    let Some((dirs, _)) = file.rsplit_once('/') else {
+        return false;
+    };
+    for sentence in line.split(". ") {
+        let (mut things, mut written, mut after) = (Vec::new(), false, false);
+        for word in sentence.split(apart) {
+            let word = word.trim_end_matches(['/', '.']);
+            if word.is_empty() || word == "s" {
+                continue;
+            }
+            let path = word.contains('/') || word.contains('.');
+            if after && !path {
+                things.push(word);
+            }
+            written |= path && ends(file, word);
+            after = ends(word, tool);
+        }
+        if written && dirs.split(['/', '-']).any(|part| things.contains(&part)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Whether the path `word` is `end`, or ends in it.

@@ -1665,6 +1665,104 @@ fn a_path_alone_names_no_tool_s_file_when_the_tool_is_unnamed_or_another_may_be_
     }
 }
 
+/// Replays the fixture `name` as the session of the worker at `worktree`,
+/// the fixture's worker having run in `ran`, a path under the home: the
+/// keys counted.
+fn replayed_by(world: &World, name: &str, ran: &str, worktree: &Path) -> Vec<String> {
+    let ran = world.home().join(ran);
+    let text = world.fixture(name, &date(1));
+    assert!(text.contains(ran.to_str().unwrap()), "{text}");
+    let text = text.replace(ran.to_str().unwrap(), worktree.to_str().unwrap());
+    world.write_record(name, &text);
+    counted_keys(world)
+}
+
+/// A world begun now with agent-cli and testopt, agent-cli cloned under
+/// `~/Developments` and cutting with `packaging/release.sh`.
+fn skeletoned(test: &str) -> World {
+    let world = bare(test);
+    for name in ["agent-cli", "testopt"] {
+        let origin = format!("git@github.com:sunfmin/{name}.git");
+        let checkout = world.repo(&format!("checkouts/{name}"), &origin);
+        world.checkouts(&[(name, &checkout)]);
+    }
+    let clone = world.repo(
+        "Developments/agent-cli",
+        "git@github.com:sunfmin/agent-cli.git",
+    );
+    let cut = "[cut]\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\"]\n";
+    for dir in [clone, world.home().join("checkouts/agent-cli")] {
+        std::fs::write(dir.join("factorium.toml"), cut).unwrap();
+    }
+    world
+}
+
+/// The words of the issue whose worker `named-beside-thing.jsonl` is.
+const BESIDE_THING: &str = "In `packaging/release.sh cut` and `factorium.toml`, as agent-cli's skeleton does it (agent-cli#264, #267; its `packaging/release.sh`, and `factorium help factorium-toml`, `[cut]` `wait`):";
+
+/// Replays `named-beside-thing.jsonl` as the session of a worker of
+/// testopt whose issue's body is `body`: the keys counted.
+fn beside_thing(world: &World, body: &str) -> Vec<String> {
+    let worktree = world.worker("testopt", "A cut GitHub gave no runner fails", body);
+    let ran = ".local/share/factorium-rex/worktrees/testopt/testopt-5-1";
+    replayed_by(world, "named-beside-thing.jsonl", ran, &worktree)
+}
+
+#[test]
+fn a_file_named_beside_the_tool_s_thing_is_the_one_below_it_and_the_root_read_for_it_too() {
+    let world = skeletoned("beside-thing");
+    assert_eq!(beside_thing(&world, BESIDE_THING), Vec::<String>::new());
+}
+
+#[test]
+fn the_skeleton_s_file_counts_when_the_issue_names_no_file_of_the_tool_beside_it() {
+    let skeleton = "agent-cli:crates/agent-cli-skeleton/templates/factorium.toml";
+    for (test, body) in [
+        ("thing-only", "Cut as agent-cli's skeleton does it."),
+        (
+            "other-thing",
+            "In `factorium.toml`, as agent-cli's release does it.",
+        ),
+        (
+            "other-sentence",
+            "As agent-cli's skeleton does it. In `factorium.toml`.",
+        ),
+    ] {
+        let world = skeletoned(test);
+        assert_eq!(
+            beside_thing(&world, body),
+            ["agent-cli:.", skeleton],
+            "{test}"
+        );
+    }
+}
+
+/// The title of the issue whose worker `survey-missed-description.jsonl`
+/// is.
+const MISSED: &str =
+    "friction report tide-cli: missed in 1 session: its when-to-use sentence did not get it chosen";
+
+#[test]
+fn a_missed_report_s_worker_reading_another_tool_s_skill_surveys_its_when_to_use_sentence() {
+    for (test, title, keys) in [
+        ("missed-report", MISSED, &[][..]),
+        (
+            "missed-other",
+            "Shorten the help",
+            &["agent-cli:skills/agent-cli/SKILL.md"],
+        ),
+    ] {
+        let world = skeletoned(test);
+        let origin = "git@github.com:sunfmin/tide-cli.git";
+        let checkout = world.repo("checkouts/tide-cli", origin);
+        world.checkouts(&[("tide-cli", &checkout)]);
+        let worktree = world.worker("tide-cli", title, "Change the description.");
+        let ran = ".local/share/factorium-rex/worktrees/tide-cli/tide-cli-127-1";
+        let name = "survey-missed-description.jsonl";
+        assert_eq!(replayed_by(&world, name, ran, &worktree), keys, "{test}");
+    }
+}
+
 #[test]
 fn a_worker_factorium_does_not_answer_for_is_never_read_as_none() {
     let world = hoisted("unanswered");
