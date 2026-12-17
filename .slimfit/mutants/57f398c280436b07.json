@@ -1,0 +1,22 @@
+{
+  "tree": "7d4653784e2e0d96f2eb10806c8ae57dafe6ded4+d1fba762150c532c",
+  "picker": "codex:01a283f0-36f4-78f0-ba4a-2e1ce53ed836:default",
+  "author": "claude-code:08225afd-12af-5f85-9ff9-eee3e3f9a17c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:84:29: replace && with || in names_beside",
+        "why": "An unrelated dotted path beside the right tool and directory component could excuse a file the issue never mentions.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:165:71: replace && with || in counted",
+        "why": "The root-read fixture does not test whether another session’s reads of the same tool or the same session’s reads of another tool affect the exemption.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 55
+}

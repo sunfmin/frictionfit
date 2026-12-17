@@ -1715,6 +1715,17 @@ fn a_file_named_beside_the_tool_s_thing_is_the_one_below_it_and_the_root_read_fo
 }
 
 #[test]
+fn another_session_s_read_of_the_tool_leaves_the_root_read_for_a_named_file_spared() {
+    let world = skeletoned("beside-thing-other-session");
+    let keep = world.home().join("Developments/agent-cli/src/keep.rs");
+    reads_paths(&world, &[keep]);
+    assert_eq!(
+        beside_thing(&world, BESIDE_THING),
+        ["agent-cli:src/keep.rs"]
+    );
+}
+
+#[test]
 fn the_skeleton_s_file_counts_when_the_issue_names_no_file_of_the_tool_beside_it() {
     let skeleton = "agent-cli:crates/agent-cli-skeleton/templates/factorium.toml";
     for (test, body) in [
