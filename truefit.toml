@@ -264,7 +264,7 @@ check = ["test a_glance_at_a_checkout_named_after_the_program_studied_is_no_fric
 name = "a-path-alone-is-the-one-tool-s-that-tracks-it"
 says = "of the checkouts it mentions and the worker's own, only the tool's tracks the file."
 source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:5"
-check = ["test a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it", "test a_path_alone_names_no_tool_s_file_when_the_tool_is_unnamed_or_another_may_be_meant"]
+check = ["test a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it"]
 
 [[promise]]
 name = "a-file-beside-a-surveyed-one-is-surveyed"

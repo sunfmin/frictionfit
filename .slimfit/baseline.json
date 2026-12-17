@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 4665,
-      "test_lines": 4822,
-      "tests": 133,
+      "test_lines": 4826,
+      "tests": 132,
       "failures": 0,
       "test_seconds": 0.192,
       "covered_lines": 3221,
@@ -236,17 +236,75 @@
       "test": "frictionfit::binary::a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_another_s_does",
       "hash": "9850fec17496cad1",
       "reason": "It checks whose worktree a removed directory was: the tool's own worker below it and where factorium started it, and a directory whose name only begins as it does; the other checks the rule of a file the worker's issue names and asserts none of these. Each rule must fail by its own name, as the other's own verdict says"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
+      "hash": "78713c7d66e5608c",
+      "reason": "It checks the change feed (db export's tables, each write appended once, a dry run none, a bad cursor refused); the other checks the reports next --all files and their bodies: no assertion of it is the other's"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_a_rescan",
+      "hash": "4ca203388f81190c",
+      "reason": "It takes the store back to version 2 with sqlite3 and checks the migration leaves the counts without a rescan; the other checks git is not asked in guarded folders: no assertion maps, and the downgraded store would change what the other counts"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed",
+      "hash": "3666c85cc72efbaa",
+      "reason": "It checks a held git: one finding naming the bound, the held process reaped before the next directory, the others' frictions still filed; the other checks guarded folders are never asked: no assertion maps, and its held directory would add the finding the other asserts absent"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_cd_back_returns_where_the_last_cd_left",
+      "hash": "42c9c5e91b6d3c1f",
+      "reason": "It checks cd - (back from the last cd, twice, from a directory only the shell knows, with no cd before it); the other checks that output thrown away reads nothing: no assertion maps, and a 3 ms unit test merged would only hide which rule failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_comment_files_as_an_issue_does_and_its_help_files_none",
+      "hash": "1ba19749180ce1a0",
+      "reason": "It checks a comment on an issue is a filing, its --help and worker comment none; the other checks issue add and worker file: no assertion maps, and a 3 ms unit test merged would only hide which rule failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_person_s_words_are_their_own_lowercase_and_leave_out_what_they_pasted",
+      "hash": "34a7a2afa3f346b8",
+      "reason": "It checks a person's words lowercased and split at CJK and punctuation, a system-reminder left out; the other checks what factorium types is no person's: those assertions are not the other's"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_writes_a_path_alone_only_whole_and_from_a_directory_on",
+      "hash": "4e2bf13cefd05d98",
+      "reason": "Its table checks where a path alone is written whole (a line suffix, part of a component, a longer extension, a root file); the binary test runs one such issue: those cases are not its assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_names_a_tool_s_file_by_the_whole_components_its_path_ends_in",
+      "hash": "bda1594dde108a17",
+      "reason": "It checks an issue names a tool's file only by whole components (part of one, a name alone, another tool's path); the binary test runs one issue that names it: those cases are not its assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::survey::tests::configuration_is_the_fits_files_the_agent_setup_and_the_scripts_factorium_runs",
+      "hash": "87f4b00bd79e213a",
+      "reason": "Its table checks which files are configuration (each fit's, the agent setup, a script factorium runs) and which are not; the binary test checks the directory rule on one checkout: those cases are not its assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::survey::tests::cut_s_steps_are_read_over_several_lines",
+      "hash": "e7a33b75e4bf3ba9",
+      "reason": "It checks a cut's steps array over several lines, with comments, a commented-out step and escaped quotes; the other reads one-line arrays: no assertion maps, and a 3 ms unit test merged would only hide which rule failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::glance::tests::a_namesake_is_a_program_whose_help_is_asked_and_whose_name_is_a_whole_part",
+      "hash": "e712d8dc94075e62",
+      "reason": "It checks a namesake needs its help asked (not --version), its name a whole part of the tool's, and not the tool itself; the binary test checks the glance through four worlds: those cases are not its assertions"
     }
   ],
   "kept_files": [
-    {
-      "suite": "rust",
-      "file": "crates/frictionfit-core/src/lib.rs",
-      "prod_lines": 273,
-      "commits_90d": 11,
-      "commits_total": 11,
-      "reason": "It is the crate's one interface: each command's request and answer as data, the refusals and the exit codes and statuses they derive, the store's steps. Its logic is already in modules of its own (record, shell, report, issue, kept, mask, origin), and its commits are each feature's fields on those types: splitting them would spread one answer over files"
-    },
     {
       "suite": "rust",
       "file": "crates/frictionfit-service/src/lib.rs",
@@ -305,27 +363,35 @@
     },
     {
       "suite": "rust",
-      "file": "crates/frictionfit-core/src/record.rs",
-      "prod_lines": 405,
-      "commits_90d": 11,
-      "commits_total": 11,
-      "reason": "Deep already: three entry points (entry, agy_entry, workspace_uris) normalize both Claude Code and agy session records into one Entry type while sharing private shell_call/path_call/push_unique helpers, and Session::take concentrates help tracking, working-tool detection (cwd and ADR 0007 issue filings), and ADR 0006 survey pairing behind one method returning Taken. All tests cross only the public interface; its growth from 263 to 405 lines and 11 commits was agy transcript support and ADR 0007 landing in the right home, and splitting them out would spread one concept over shallow modules."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/frictionfit-core/src/shell.rs",
-      "prod_lines": 761,
-      "commits_90d": 7,
-      "commits_total": 7,
-      "reason": "Already deep: four functions (reads, simple_commands, path_of, unexpanded) hide a quote/substitution-aware lexer and per-program readers (grep, rg, find, git show, gh, factorium, cd); callers (record.rs, survey.rs) and tests use only that interface. Its churn is new command shapes landing in this one place, which is the locality the module exists for; splitting lexer from readers would add a seam with one adapter and no depth."
-    },
-    {
-      "suite": "rust",
       "file": "crates/frictionfit-service/src/places.rs",
       "prod_lines": 242,
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Deep enough: the one home of ADR 0004's rule that no path or directory holds up a scan. Places (new, of, real) hides each path asked once, held prefixes, guarded folders, removed worktrees and repository lookup; git, ignored, tracked, is_dir and real hide the bound, the thread left behind, the kill and reap, and the finding. No pass-through, and its tests go through the binary. Its churn is each new question (ignored, tracked) and the bound's setting landing here; splitting git from the file system would spread the bound and the finding over two modules"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/record.rs",
+      "prod_lines": 804,
+      "commits_90d": 30,
+      "commits_total": 30,
+      "reason": "Deep enough: two entries over a session's records, entry/agy_entry (a Claude Code or agy line to an Entry, the two formats as adapters behind one Entry) and Session::take (an Entry's frictions, every rule of what counts behind it); its churn is those rules landing one ADR at a time in take, each tested through these entries. Splitting parsing from take would move lines, not hide more behind fewer entries"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/shell.rs",
+      "prod_lines": 814,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "Deep enough: one entry, reads(line, cwd, home), answers what a command line reads, fetches, files, registers and asks help of, with a lexer and each command's options behind it; simple_commands is the only other, for the survey. Its churn is commands and shell forms added one at a time, each tested through reads"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/lib.rs",
+      "prod_lines": 295,
+      "commits_90d": 25,
+      "commits_total": 25,
+      "reason": "Still the crate's one interface: each command's request and answer as data, the refusals and their codes, and STEPS, the store's migrations, only ever appended. Its churn since the last keep is migration steps and their notes appended for the new tables (ran, surveyed, used, derived), each a schema change a rule needed; nothing is a pass-through to move"
     }
   ],
   "kept_spans": [
@@ -346,6 +412,15 @@
       "function": "Plan::tool (closure)",
       "hash": "7593d20883e26a84",
       "reason": "Reached only when factorium issue add fails for a tool after factorium::host, scan, counted, and factorium::reports succeed; no fast test without process spawns can reach this span through handle"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "start": 157,
+      "end": 159,
+      "function": "counted (closure)",
+      "hash": "cf7da403fcad2e30",
+      "reason": "Reached only when git is held in a clone at sent's ls-files, after the same clone's earlier asks answered: git past FRICTIONFIT_BOUND, at least a second of waiting, so no fast test reaches it; what it decides (the finding pushed, the read taken as named) is the held-git rule the slow held-git tests check at the scan and the checkouts"
     }
   ],
   "kept_mutants": [
@@ -378,14 +453,14 @@
     {
       "suite": "rust",
       "metric": "test_seconds",
-      "level": 10.818,
-      "reason": "The reference, 0.22s, is the agent-cli skeleton before frictionfit did anything; the rise bought the binary tests of every rule (doctor, next --all, changes, the control center, workers, the watch, surveys), each running the real binary against real git and the stand-in factorium. Since its peak of 14.4s it fell to about 10s when the worlds were set up with fewer processes (dea0d17)"
+      "level": 28.781,
+      "reason": "The rise bought 34 more tests (99 at ca23dba5d774 to 133 now), each a rule of ADR 0010 to 0012 (missed tools, detours, a session's starters, the files an issue names, the gate-step rule) checked through the real binary against real git and the stand-in factorium, about half a second each; the landings were measured at a host load near 130. The slowest, the path-alone table, now shares one world across its cases"
     }
   ],
   "measured": {
     "rust": {
       "uncovered_lines": 88,
-      "test_seconds": 30.191
+      "test_seconds": 27.664
     }
   }
 }
