@@ -254,6 +254,36 @@
       "test": "frictionfit::binary::a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed",
       "hash": "3666c85cc72efbaa",
       "reason": "It checks a held git: one finding naming the bound, the held process reaped before the next directory, the others' frictions still filed; the other checks guarded folders are never asked: no assertion maps, and its held directory would add the finding the other asserts absent"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_cd_back_returns_where_the_last_cd_left",
+      "hash": "42c9c5e91b6d3c1f",
+      "reason": "It checks cd - (back from the last cd, twice, from a directory only the shell knows, with no cd before it); the other checks that output thrown away reads nothing: no assertion maps, and a 3 ms unit test merged would only hide which rule failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_comment_files_as_an_issue_does_and_its_help_files_none",
+      "hash": "1ba19749180ce1a0",
+      "reason": "It checks a comment on an issue is a filing, its --help and worker comment none; the other checks issue add and worker file: no assertion maps, and a 3 ms unit test merged would only hide which rule failed"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_person_s_words_are_their_own_lowercase_and_leave_out_what_they_pasted",
+      "hash": "34a7a2afa3f346b8",
+      "reason": "It checks a person's words lowercased and split at CJK and punctuation, a system-reminder left out; the other checks what factorium types is no person's: those assertions are not the other's"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_writes_a_path_alone_only_whole_and_from_a_directory_on",
+      "hash": "4e2bf13cefd05d98",
+      "reason": "Its table checks where a path alone is written whole (a line suffix, part of a component, a longer extension, a root file); the binary test runs one such issue: those cases are not its assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_names_a_tool_s_file_by_the_whole_components_its_path_ends_in",
+      "hash": "bda1594dde108a17",
+      "reason": "It checks an issue names a tool's file only by whole components (part of one, a name alone, another tool's path); the binary test runs one issue that names it: those cases are not its assertions"
     }
   ],
   "kept_files": [
