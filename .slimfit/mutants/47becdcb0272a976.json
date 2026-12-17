@@ -1,0 +1,21 @@
+{
+  "tree": "800392d29452591905f48d88ee5ad2da92fa7f63+d1fba762150c532c",
+  "picker": "codex:01a284a2-114b-7b20-855b-a1549f81aacc:default",
+  "author": "claude-code:2bab2dc0-466e-5f2f-9b7b-0437245bcef8:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:202:28: replace || with && in sent",
+        "why": "The merged table still checks both a path without the tool name and a tool name without the path, but a later checkout check could mask an overly permissive early guard.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit/tests/binary.rs:1641: a_path_alone_names_no_tool_s_file_when_the_tool_is_unnamed_or_another_may_be_meant"
+    ]
+  },
+  "added_lines": 0
+}
