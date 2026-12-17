@@ -597,6 +597,11 @@ fn an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thi
         "In `factorium.toml`, as agent-cli's skel does it.",
         file
     ));
+    // Another file beside the thing.
+    assert!(!names(
+        "In `release.toml`, as agent-cli's skeleton does it.",
+        file
+    ));
     assert!(!names(body, "factorium.toml"));
 }
 
