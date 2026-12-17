@@ -371,14 +371,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/frictionfit-core/src/record.rs",
-      "prod_lines": 405,
-      "commits_90d": 11,
-      "commits_total": 11,
-      "reason": "Deep already: three entry points (entry, agy_entry, workspace_uris) normalize both Claude Code and agy session records into one Entry type while sharing private shell_call/path_call/push_unique helpers, and Session::take concentrates help tracking, working-tool detection (cwd and ADR 0007 issue filings), and ADR 0006 survey pairing behind one method returning Taken. All tests cross only the public interface; its growth from 263 to 405 lines and 11 commits was agy transcript support and ADR 0007 landing in the right home, and splitting them out would spread one concept over shallow modules."
-    },
-    {
-      "suite": "rust",
       "file": "crates/frictionfit-core/src/shell.rs",
       "prod_lines": 761,
       "commits_90d": 7,
@@ -392,6 +384,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Deep enough: the one home of ADR 0004's rule that no path or directory holds up a scan. Places (new, of, real) hides each path asked once, held prefixes, guarded folders, removed worktrees and repository lookup; git, ignored, tracked, is_dir and real hide the bound, the thread left behind, the kill and reap, and the finding. No pass-through, and its tests go through the binary. Its churn is each new question (ignored, tracked) and the bound's setting landing here; splitting git from the file system would spread the bound and the finding over two modules"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/record.rs",
+      "prod_lines": 804,
+      "commits_90d": 30,
+      "commits_total": 30,
+      "reason": "Deep enough: two entries over a session's records, entry/agy_entry (a Claude Code or agy line to an Entry, the two formats as adapters behind one Entry) and Session::take (an Entry's frictions, every rule of what counts behind it); its churn is those rules landing one ADR at a time in take, each tested through these entries. Splitting parsing from take would move lines, not hide more behind fewer entries"
     }
   ],
   "kept_spans": [
