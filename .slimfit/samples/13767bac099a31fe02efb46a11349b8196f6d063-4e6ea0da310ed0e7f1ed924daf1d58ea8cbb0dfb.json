@@ -1,0 +1,34 @@
+{
+  "tip": "13767bac099a31fe02efb46a11349b8196f6d063",
+  "from": "4e6ea0da310ed0e7f1ed924daf1d58ea8cbb0dfb",
+  "pool": 19,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/places.rs:223:5: replace check_ignore -> Result<BTreeSet<String>, Finding> with Ok(BTreeSet::new())",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:197:20: delete ! in ignored",
+        "outcome": "killed",
+        "at": "8:20"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:142:5: replace scan_record -> Result<(), Refusal> with Ok(())",
+        "outcome": "killed",
+        "at": "8:5"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:212:16: delete ! in ignored",
+        "outcome": "killed",
+        "at": "23:16"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:191:5: replace ignored -> Result<BTreeSet<String>, Finding> with Ok(BTreeSet::new())",
+        "outcome": "killed",
+        "at": "2:5"
+      }
+    ]
+  }
+}
