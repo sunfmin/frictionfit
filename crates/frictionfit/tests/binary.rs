@@ -1518,6 +1518,54 @@ fn a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does
 }
 
 #[test]
+fn an_absent_gitignored_directory_is_excluded_while_tracked_and_regular_files_still_count() {
+    let world = bare("ignored-absent-dir");
+    let checkout = world.home().join("checkouts/slimfit");
+    let clone = world.home().join("Developments/slimfit");
+    std::fs::write(
+        checkout.join(".gitignore"),
+        "target/\nname/\ntracked/\nout/\n",
+    )
+    .unwrap();
+    // `target` does not exist in `checkout` (nor in `clone`), yet `target/`
+    // ignores it as build output.
+    // `name` exists as a regular file in `checkout`: `name/` must not ignore it.
+    std::fs::write(checkout.join("name"), "regular file\n").unwrap();
+    // `tracked` and `out/kept.rs` are tracked files (even if deleted from the
+    // working tree): trailing-slash ignore rules must never ignore them.
+    std::fs::write(checkout.join("tracked"), "tracked\n").unwrap();
+    std::fs::create_dir_all(checkout.join("out")).unwrap();
+    std::fs::write(checkout.join("out/kept.rs"), "").unwrap();
+    let status = world
+        .git()
+        .arg("-C")
+        .arg(&checkout)
+        .args(["add", "-f", "tracked", "out/kept.rs"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    std::fs::remove_file(checkout.join("tracked")).unwrap();
+    // Symlink in `checkout` still exercises exit-128 bisection alongside absent dirs.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("src", checkout.join("link")).unwrap();
+
+    let paths: Vec<PathBuf> = [
+        "link/a.rs",
+        "name",
+        "out/kept.rs",
+        "src/keep.rs",
+        "target",
+        "tracked",
+    ]
+    .iter()
+    .map(|file| clone.join(file))
+    .collect();
+    reads_paths(&world, &paths);
+    let source = ["link/a.rs", "name", "out/kept.rs", "src/keep.rs", "tracked"];
+    assert_eq!(counted(&world), source);
+}
+
+#[test]
 fn a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does() {
     let world = bare("library");
     let library = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
