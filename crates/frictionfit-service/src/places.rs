@@ -182,8 +182,47 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Option<String>, Finding> 
 }
 
 /// Those of `files`, paths in the repository at `clone`, it ignores; the
-/// finding, when git is held. A tracked file is never ignored.
+/// finding, when git is held. A tracked file is never ignored. A non-root
+/// path absent on disk in `clone` is also checked in directory form
+/// (`<file>/`), so trailing-slash rules (`target/`) still match after build
+/// output is removed, while existing regular files and tracked files never
+/// match them.
 pub(crate) fn ignored(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, Finding> {
+    let mut found = check_ignore(clone, files)?;
+    let dirs: Vec<String> = files
+        .iter()
+        .filter(|&&file| {
+            !file.is_empty()
+                && file != "."
+                && !file.ends_with('/')
+                && !found.contains(file)
+                && clone.join(file).symlink_metadata().is_err()
+        })
+        .map(|file| format!("{file}/"))
+        .collect();
+    let dir_refs: Vec<&str> = dirs.iter().map(String::as_str).collect();
+    let dir_ignored = check_ignore(clone, &dir_refs)?;
+    if !dir_ignored.is_empty() {
+        let matched: Vec<&str> = dir_ignored
+            .iter()
+            .filter_map(|path| path.strip_suffix('/'))
+            .collect();
+        let tracked: BTreeSet<String> = tracked(clone, &matched)?.into_iter().collect();
+        for file in matched {
+            if !tracked.contains(file) {
+                found.insert(file.to_owned());
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// What `git check-ignore` answers for `files` in `clone`, bisecting when
+/// one path git refuses (past a symbolic link) fails the batch with 128.
+fn check_ignore(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, Finding> {
+    if files.is_empty() {
+        return Ok(BTreeSet::new());
+    }
     let asked = ["-c", "core.quotePath=false", "check-ignore", "--"];
     match answered(clone, &[&asked, files].concat())? {
         Some((Some(0), out)) => Ok(out.lines().map(str::to_owned).collect()),
@@ -191,8 +230,8 @@ pub(crate) fn ignored(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, 
         // half is asked about alone.
         Some((Some(128), _)) if files.len() > 1 => {
             let (one, other) = files.split_at(files.len() / 2);
-            let mut both = ignored(clone, one)?;
-            both.extend(ignored(clone, other)?);
+            let mut both = check_ignore(clone, one)?;
+            both.extend(check_ignore(clone, other)?);
             Ok(both)
         }
         _ => Ok(BTreeSet::new()),

@@ -1003,7 +1003,7 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(10), "{export}");
+    assert_eq!(export["version"], json!(11), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
         "derived",
@@ -1515,6 +1515,54 @@ fn a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does
     let answer = next(&world, &[]);
     let keys = source.map(|file| format!("slimfit:{file}"));
     assert_eq!(filed_keys(&answer), keys, "{answer}");
+}
+
+#[test]
+fn an_absent_gitignored_directory_is_excluded_while_tracked_and_regular_files_still_count() {
+    let world = bare("ignored-absent-dir");
+    let checkout = world.home().join("checkouts/slimfit");
+    let clone = world.home().join("Developments/slimfit");
+    std::fs::write(
+        checkout.join(".gitignore"),
+        "target/\nname/\ntracked/\nout/\n",
+    )
+    .unwrap();
+    // `target` does not exist in `checkout` (nor in `clone`), yet `target/`
+    // ignores it as build output.
+    // `name` exists as a regular file in `checkout`: `name/` must not ignore it.
+    std::fs::write(checkout.join("name"), "regular file\n").unwrap();
+    // `tracked` and `out/kept.rs` are tracked files (even if deleted from the
+    // working tree): trailing-slash ignore rules must never ignore them.
+    std::fs::write(checkout.join("tracked"), "tracked\n").unwrap();
+    std::fs::create_dir_all(checkout.join("out")).unwrap();
+    std::fs::write(checkout.join("out/kept.rs"), "").unwrap();
+    let status = world
+        .git()
+        .arg("-C")
+        .arg(&checkout)
+        .args(["add", "-f", "tracked", "out/kept.rs"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    std::fs::remove_file(checkout.join("tracked")).unwrap();
+    // Symlink in `checkout` still exercises exit-128 bisection alongside absent dirs.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("src", checkout.join("link")).unwrap();
+
+    let paths: Vec<PathBuf> = [
+        "link/a.rs",
+        "name",
+        "out/kept.rs",
+        "src/keep.rs",
+        "target",
+        "tracked",
+    ]
+    .iter()
+    .map(|file| clone.join(file))
+    .collect();
+    reads_paths(&world, &paths);
+    let source = ["link/a.rs", "name", "out/kept.rs", "src/keep.rs", "tracked"];
+    assert_eq!(counted(&world), source);
 }
 
 #[test]
@@ -2940,6 +2988,136 @@ fn a_session_registering_a_checkout_excludes_its_earlier_root_inventory_even_acr
     // Control center remains configurable: setting it to `control` excludes both sessions.
     world.control_center(control.to_str().unwrap());
     assert_eq!(counted_keys(&world), Vec::<String>::new());
+}
+
+#[test]
+fn a_v10_store_migrates_and_backfills_working_on_already_scanned_agy_records_without_since() {
+    let world = bare("working-backfill");
+    let slimfit = world.home().join("Developments/slimfit");
+    let xcode = world.home().join("Developments/agent-xcode");
+    let wxread = world.repo("Developments/wxread", "git@github.com:sunfmin/wxread.git");
+    world.checkouts(&[("wxread", &wxread)]);
+    let other_ws = world.dir("other-workspace");
+    for path in [slimfit.join("src/keep.rs"), xcode.join("src/run.rs")] {
+        std::fs::write(&path, "fn f() {}\n").unwrap();
+    }
+
+    let (at1, at2, at3) = (
+        format!("{}T09:00:00Z", date(1)),
+        format!("{}T09:01:00Z", date(1)),
+        format!("{}T09:02:00Z", date(1)),
+    );
+    let read_slimfit = agy_read_line(&at1, &slimfit.join("src/keep.rs"));
+    let read_xcode = agy_read_line(&at2, &xcode.join("src/run.rs"));
+    let truncated_filing = json!({
+        "type": "PLANNER_RESPONSE",
+        "created_at": at3,
+        "tool_calls": [{
+            "name": "run_command",
+            "args": {
+                "CommandLine": "\"factorium issue add slimfit \\\"bug\\\" --body-file - <<'EOF'\\ndetails\n<truncated 512 bytes>"
+            }
+        }],
+    })
+    .to_string();
+    let edit_slimfit = agy_call_line(
+        &at3,
+        "edit_file",
+        "Path",
+        slimfit.join("src/keep.rs").to_str().unwrap(),
+    );
+    let inspect_wxread = agy_call_line(
+        &at1,
+        "run_command",
+        "CommandLine",
+        &format!("cd {} && ls -la", wxread.display()),
+    );
+    let register_wxread = agy_call_line(
+        &at3,
+        "run_command",
+        "CommandLine",
+        &format!("factorium checkout add wxread {}", wxread.display()),
+    );
+
+    world.write_agy(
+        "conv-file",
+        &format!("{read_slimfit}\n{read_xcode}\n{truncated_filing}\n"),
+        &[&other_ws],
+        None,
+    );
+    world.write_agy(
+        "conv-edit",
+        &format!("{read_slimfit}\n{read_xcode}\n{edit_slimfit}\n"),
+        &[&other_ws],
+        None,
+    );
+    world.write_agy(
+        "conv-register",
+        &format!("{inspect_wxread}\n{read_xcode}\n{register_wxread}\n"),
+        &[&other_ws],
+        None,
+    );
+
+    // Initial scan writes `scanned` (`placed = 1`, `lines = 3`) and `friction`.
+    world.doctor(&[]);
+    let (before, _) = world.run(&["db", "export"]);
+    let frictions_before = before["tables"]["friction"].as_array().unwrap().len();
+    assert_eq!(frictions_before, 6, "{before}");
+
+    // Simulate a schema version 10 store scanned before those `working` rows
+    // were discovered: `placed = 1`, `lines = 3`, `working` empty.
+    let status = Command::new("sqlite3")
+        .arg(world.0.join("store.db"))
+        .arg("DELETE FROM working; PRAGMA user_version = 10;")
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    // Next `doctor` without `--since` migrates, reopens all 3 records with
+    // `lines = 0`, backfills `working`, and counts only `agent-xcode`.
+    let doctor = world.doctor(&[]);
+    assert_eq!(
+        doctor["read"],
+        json!({ "records": 3, "lines": 0 }),
+        "{doctor}"
+    );
+    assert_eq!(counted_keys(&world), ["agent-xcode:src/run.rs"]);
+    assert_eq!(doctor["tools"][0]["frictions"], 3, "{doctor}");
+    assert_eq!(doctor["tools"][0]["sessions"], 3, "{doctor}");
+
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(export["version"], json!(11), "{export}");
+    assert_eq!(
+        export["tables"]["friction"].as_array().unwrap().len(),
+        frictions_before,
+        "backfill must not duplicate friction rows: {export}"
+    );
+    let working: BTreeSet<(String, String)> = export["tables"]["working"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row["session"].as_str().unwrap().to_owned(),
+                row["tool"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        working,
+        BTreeSet::from([
+            ("conv-edit".into(), "slimfit".into()),
+            ("conv-file".into(), "slimfit".into()),
+            ("conv-register".into(), "wxread".into()),
+        ]),
+        "{export}"
+    );
+
+    // `next --all` also sees only the unrelated tool, and a follow-up scan
+    // reopens 0 records.
+    let plan = next(&world, &["--dry-run"]);
+    assert_eq!(filed_keys(&plan), ["agent-xcode:src/run.rs"], "{plan}");
+    assert_eq!(world.doctor(&[])["read"]["records"], 0);
 }
 
 /// The key of mattpocock-cli's missed-tool frictions.
