@@ -1,0 +1,7 @@
+{
+  "tree": "13767bac099a31fe02efb46a11349b8196f6d063+d1fba762150c532c",
+  "picker": "agy:f811bdaa-a051-40e0-b54b-c95a7cec2f80:default",
+  "author": "agy:5d97e1ed-1753-5829-bb88-b331c830f686:default",
+  "none": "Every listed mutant is held by the diff's tests: the absent-dir test covers target, tracked, existing regular file name (killing all filter inversions and &&->|| via precedence), and 6-path symlink bisection, while scan_record only has a whole-body mutant.",
+  "added_lines": 44
+}
