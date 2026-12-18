@@ -1,0 +1,29 @@
+{
+  "tree": "f82f5d43f0dcef648ca928ec57ee95fd05669646+d1fba762150c532c",
+  "picker": "codex:01a289f4-c461-7630-b37d-13a1ebf94f5b:default",
+  "author": "claude-code:28420e38-ebdd-5e63-bdee-d6e104effb1c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:60:28: replace && with || in Issue::writes",
+        "why": "The merged test changes the issue body after the first scan, so it may miss a write being recognized from only one condition during a fresh replay.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:202:28: replace || with && in sent",
+        "why": "The removed skeleton test replayed each issue-body variant into a fresh store, while the merged test may miss a case where only one branch of this counting check applies on first count.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/src/survey.rs:201: cut_s_steps_are_read_over_several_lines",
+      "crates/frictionfit/tests/binary.rs:1774: another_session_s_read_of_the_tool_leaves_the_root_read_for_a_named_file_spared",
+      "crates/frictionfit/tests/binary.rs:1785: the_skeleton_s_file_counts_when_the_issue_names_no_file_of_the_tool_beside_it"
+    ]
+  },
+  "added_lines": 0
+}
