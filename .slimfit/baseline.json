@@ -296,6 +296,24 @@
       "test": "frictionfit-core::glance::tests::a_namesake_is_a_program_whose_help_is_asked_and_whose_name_is_a_whole_part",
       "hash": "e712d8dc94075e62",
       "reason": "It checks a namesake needs its help asked (not --version), its name a whole part of the tool's, and not the tool itself; the binary test checks the glance through four worlds: those cases are not its assertions"
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::agy_truncated_args_unescape_json_escapes_stop_before_incomplete_and_keep_plain_args",
+      "hash": "0de592b7d650076e",
+      "reason": "Checks truncated agy JSON escape decoding (BMP, surrogate pairs, incomplete escapes, invalid truncation markers, plain unquoted fallback), none of which agy_entry_unquotes_tool_calls checks; merging unrelated parser behaviors would obscure failures."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_look_that_shows_nothing_of_the_source_reads_nothing",
+      "hash": "ae9dcf16b388eb8d",
+      "reason": "Checks stdout-discarding redirections (>/dev/null, 1>/dev/null vs 2>/dev/null, >&2) and non-showing commands (ls -d, sed -i, git fetch), none of which a_cd_back_returns_where_the_last_cd_left checks; merging unrelated shell rules would obscure failures."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::git_show_of_a_revision_s_file_reads_it_where_git_runs",
+      "hash": "9b8ffc66f5107d88",
+      "reason": "Checks git show <rev>:<path> resolution and git global flags (-C, -c, --no-pager, non-show subcommands), none of which a_look_that_shows_nothing_of_the_source_reads_nothing checks; merging unrelated shell rules would obscure failures."
     }
   ],
   "kept_files": [
