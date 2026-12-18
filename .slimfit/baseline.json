@@ -398,6 +398,14 @@
       "commits_90d": 18,
       "commits_total": 18,
       "reason": "Already a deep module: two pub(crate) functions (counted, by_tool) hide the single-transaction lineage query and all query-time counting rules (ADR 0003-0013), with pure predicates in frictionfit-core and all tests crossing the binary interface; its 18-commit churn is new domain rules landing in their one home (locality), not pass-throughs or fragmentation."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/survey.rs",
+      "prod_lines": 131,
+      "commits_90d": 13,
+      "commits_total": 13,
+      "reason": "Compact Flux-verified pure module (131 lines) behind five focused functions (is_config, beside, factorium_commands, runs, steps) with no pass-throughs and no tests reaching past its interface; the filesystem walk stays in frictionfit-service/src/gate.rs per the pure-core split, and its 12-commit churn is new survey and gate-step rules landing in their one home."
     }
   ],
   "kept_spans": [
