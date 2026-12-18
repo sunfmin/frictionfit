@@ -125,13 +125,13 @@ struct Scan<'a> {
 /// Scans one session record: its lines past those already read (every
 /// line, with `rescan`) give frictions, each found from the start on; the
 /// lines before them only tell the session's help commands and text, where
-/// it ran, the tools it ran and what it read, which a later read's survey
-/// pairs with (ADR 0006); a record read by an older release is read again,
-/// once, for where it ran, the tools it ran and who started it. Every missed
-/// tool the whole record shows is known then, so one kept that it no longer
-/// shows is dropped, one it shows otherwise rewritten (ADR 0010). What it
-/// keeps, and how far it read, is one transaction a record; how far it read
-/// appends no change.
+/// it ran, the tools it ran and worked on, and what it read, which a later
+/// read's survey pairs with (ADR 0006); a record read by an older release is
+/// read again, once, for where it ran, the tools it ran and worked on, and
+/// who started it. Every missed tool the whole record shows is known then, so
+/// one kept that it no longer shows is dropped, one it shows otherwise
+/// rewritten (ADR 0010). What it keeps, and how far it read, is one
+/// transaction a record; how far it read appends no change.
 fn scan_record(
     store: &mut Store,
     file: &RecordFile,
@@ -189,7 +189,7 @@ fn scan_record(
     let absent = said.filter(|line| line.contains("command not found"));
     let mut session = Session::new(absent.flat_map(not_installed).collect());
     let mut missed = BTreeMap::new();
-    let (mut ran, mut used) = (BTreeSet::new(), BTreeSet::new());
+    let (mut ran, mut used, mut working) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     for (index, line) in whole.split(|byte| *byte == b'\n').enumerate() {
         let index = index as i64;
         if index >= from && !line.is_empty() {
@@ -233,12 +233,11 @@ fn scan_record(
         for tool in &taken.used {
             used.insert((entry.session.clone(), tool.clone()));
         }
+        for tool in taken.working {
+            working.insert((entry.session.clone(), tool));
+        }
         if index < from {
             continue;
-        }
-        for tool in taken.working {
-            let session = entry.session.clone();
-            keeping.working(&Working { session, tool })?;
         }
         // A line of frictions that read several checkouts: a survey.
         if !taken.frictions.is_empty() && taken.read.len() > 1 && entry.at.as_str() >= scan.start {
@@ -273,6 +272,9 @@ fn scan_record(
     }
     for (session, tool) in used {
         keeping.used(&Used { session, tool })?;
+    }
+    for (session, tool) in working {
+        keeping.working(&Working { session, tool })?;
     }
     keeping
         .transaction

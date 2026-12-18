@@ -49,9 +49,10 @@ agent_help::binary!(BINARY);
 ///   is read from the reports themselves, never from here.
 /// - `ran`: each directory a session ran in, by its real path, so a session
 ///   of the control center is known whichever directory factorium says that
-///   is, a worker's by its worktree, and the watch's by its directory. `scanned.placed` is 0 for a record read before this table or
-///   `used` was: the next scan reads where its lines ran and which tools
-///   they ran, and nothing else of them again.
+///   is, a worker's by its worktree, and the watch's by its directory. `scanned.placed` is 0 for a record read before this table,
+///   `used`, `derived` or a `working` backfill was: the next scan reads
+///   where its lines ran, which tools they ran and worked on, and who
+///   started it, and nothing else of them again.
 /// - `friction_survey`: each session's frictions by file, which a survey's
 ///   count looks up (ADR 0006).
 /// - `surveyed`: each checkout a record line of frictions read, of a line
@@ -104,6 +105,12 @@ pub const STEPS: &[&str] = &[
     // gate is dropped (ADR 0010).
     "UPDATE scanned SET placed = 0 WHERE record IN (SELECT record FROM friction \
        WHERE file LIKE '%#description')",
+    // Each record with an unexcluded friction is read again, once: `working`
+    // rows from already-scanned lines (edits, filings, registrations) are
+    // backfilled.
+    "UPDATE scanned SET placed = 0 WHERE record IN (SELECT f.record FROM friction f \
+       WHERE NOT EXISTS (SELECT 1 FROM working w \
+         WHERE w.session = f.session AND w.tool = f.tool))",
 ];
 
 /// How many days back `doctor` counts frictions.
