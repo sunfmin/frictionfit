@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 4702,
-      "test_lines": 4984,
-      "tests": 132,
+      "test_lines": 4995,
+      "tests": 131,
       "failures": 0,
       "test_seconds": 0.192,
       "covered_lines": 3251,
@@ -287,12 +287,6 @@
     },
     {
       "suite": "rust",
-      "test": "frictionfit-core::survey::tests::cut_s_steps_are_read_over_several_lines",
-      "hash": "e7a33b75e4bf3ba9",
-      "reason": "It checks a cut's steps array over several lines, with comments, a commented-out step and escaped quotes; the other reads one-line arrays: no assertion maps, and a 3 ms unit test merged would only hide which rule failed"
-    },
-    {
-      "suite": "rust",
       "test": "frictionfit-core::glance::tests::a_namesake_is_a_program_whose_help_is_asked_and_whose_name_is_a_whole_part",
       "hash": "e712d8dc94075e62",
       "reason": "It checks a namesake needs its help asked (not --version), its name a whole part of the tool's, and not the tool itself; the binary test checks the glance through four worlds: those cases are not its assertions"
@@ -472,7 +466,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 88,
-      "test_seconds": 22.317
+      "test_seconds": 22.339
     }
   }
 }

@@ -181,27 +181,37 @@ mod tests {
 
     #[test]
     fn factorium_s_commands_are_gate_s_and_cut_s_steps() {
-        let text = "[gate]\nfast = \"./gate.sh\"\nslow = 'FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh'\nfast_limit = 600\nregenerated = [\"docs/made.md\"]\n[cut]\nformula = \"me/tap/web\"\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\", 'cut/next.sh']\n[idle]\nsteps = [\"./soak.sh\"]\n";
-        assert_eq!(
-            factorium_commands(text),
-            Commands {
-                gate: vec![
-                    "./gate.sh".into(),
-                    "FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh".into()
-                ],
-                cut: vec![
-                    "packaging/release.sh cut $FACTORIUM_VERSION".into(),
-                    "cut/next.sh".into()
-                ],
-            }
-        );
-    }
-
-    #[test]
-    fn cut_s_steps_are_read_over_several_lines() {
-        let text = "[cut]\nsteps = [ # in order\n  \"git commit -am \\\"Release [$V]\\\" && ./tag.sh\",\n  # \"./old.sh\",\n  'cut/install'\n]\nformula = \"me/tap/web\"\n[idle]\ntasks = \"./idle.sh\"\n";
-        let cut = ["git commit -am \"Release [$V]\" && ./tag.sh", "cut/install"];
-        assert_eq!(factorium_commands(text).cut, cut);
+        let single_line = "[gate]\nfast = \"./gate.sh\"\nslow = 'FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh'\nfast_limit = 600\nregenerated = [\"docs/made.md\"]\n[cut]\nformula = \"me/tap/web\"\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\", 'cut/next.sh']\n[idle]\nsteps = [\"./soak.sh\"]\n";
+        let multi_line = "[cut]\nsteps = [ # in order\n  \"git commit -am \\\"Release [$V]\\\" && ./tag.sh\",\n  # \"./old.sh\",\n  'cut/install'\n]\nformula = \"me/tap/web\"\n[idle]\ntasks = \"./idle.sh\"\n";
+        for (case, text, expected) in [
+            (
+                "single-line",
+                single_line,
+                Commands {
+                    gate: vec![
+                        "./gate.sh".into(),
+                        "FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh".into(),
+                    ],
+                    cut: vec![
+                        "packaging/release.sh cut $FACTORIUM_VERSION".into(),
+                        "cut/next.sh".into(),
+                    ],
+                },
+            ),
+            (
+                "multi-line cut steps",
+                multi_line,
+                Commands {
+                    gate: vec![],
+                    cut: vec![
+                        "git commit -am \"Release [$V]\" && ./tag.sh".into(),
+                        "cut/install".into(),
+                    ],
+                },
+            ),
+        ] {
+            assert_eq!(factorium_commands(text), expected, "{case}");
+        }
     }
 
     #[test]
