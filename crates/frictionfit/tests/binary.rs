@@ -168,6 +168,16 @@ impl World {
         std::fs::write(self.0.join("factorium/workers.json"), answer.to_string()).unwrap();
     }
 
+    /// Sets the body of `checkout`'s issue `number`.
+    fn issue_body(&self, checkout: &str, number: u64, body: &str) {
+        let path = self
+            .0
+            .join(format!("factorium/issues/{checkout}/{number}.json"));
+        let mut issue: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        issue["body"] = json!(body);
+        std::fs::write(path, issue.to_string()).unwrap();
+    }
+
     /// An executable `name` first on the binary's PATH.
     fn program(&self, name: &str, script: &str) {
         let path = self.0.join("bin").join(name);
@@ -1767,22 +1777,11 @@ fn beside_thing(world: &World, body: &str) -> Vec<String> {
 #[test]
 fn a_file_named_beside_the_tool_s_thing_is_the_one_below_it_and_the_root_read_for_it_too() {
     let world = skeletoned("beside-thing");
-    assert_eq!(beside_thing(&world, BESIDE_THING), Vec::<String>::new());
-}
-
-#[test]
-fn another_session_s_read_of_the_tool_leaves_the_root_read_for_a_named_file_spared() {
-    let world = skeletoned("beside-thing-other-session");
-    let keep = world.home().join("Developments/agent-cli/src/keep.rs");
-    reads_paths(&world, &[keep]);
     assert_eq!(
         beside_thing(&world, BESIDE_THING),
-        ["agent-cli:src/keep.rs"]
+        Vec::<String>::new(),
+        "beside-thing"
     );
-}
-
-#[test]
-fn the_skeleton_s_file_counts_when_the_issue_names_no_file_of_the_tool_beside_it() {
     let skeleton = "agent-cli:crates/agent-cli-skeleton/templates/factorium.toml";
     for (test, body) in [
         ("thing-only", "Cut as agent-cli's skeleton does it."),
@@ -1795,13 +1794,19 @@ fn the_skeleton_s_file_counts_when_the_issue_names_no_file_of_the_tool_beside_it
             "As agent-cli's skeleton does it. In `factorium.toml`.",
         ),
     ] {
-        let world = skeletoned(test);
-        assert_eq!(
-            beside_thing(&world, body),
-            ["agent-cli:.", skeleton],
-            "{test}"
-        );
+        world.issue_body("testopt", 1, body);
+        assert_eq!(counted_keys(&world), ["agent-cli:.", skeleton], "{test}");
     }
+    // Another session's read of the tool leaves the root read for a named
+    // file spared.
+    world.issue_body("testopt", 1, BESIDE_THING);
+    let keep = world.home().join("Developments/agent-cli/src/keep.rs");
+    reads_paths(&world, &[keep]);
+    assert_eq!(
+        counted_keys(&world),
+        ["agent-cli:src/keep.rs"],
+        "other-session"
+    );
 }
 
 /// The title of the issue whose worker `survey-missed-description.jsonl`
