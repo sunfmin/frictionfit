@@ -1662,21 +1662,6 @@ fn made_alike(test: &str) -> World {
     world
 }
 
-/// Replays the fixture `named-path-alone.jsonl` as the session of a worker
-/// of slimfit whose issue's body is `body`: the keys counted.
-fn named_alone(world: &World, body: &str) -> Vec<String> {
-    let name = "named-path-alone.jsonl";
-    let worktree = world.worker("slimfit", "MoonBit mutants fail the baseline", body);
-    let ran = world
-        .home()
-        .join(".local/share/factorium-rex/worktrees/slimfit/slimfit-333-1");
-    let text = world.fixture(name, &date(1));
-    assert!(text.contains(ran.to_str().unwrap()), "{text}");
-    let text = text.replace(ran.to_str().unwrap(), worktree.to_str().unwrap());
-    world.write_record(name, &text);
-    counted_keys(world)
-}
-
 /// The words of the issue of `named-path-alone.jsonl`'s worker.
 const NAMED_ALONE: &str = "Running pstack-cli's promotion mutants (pstack-cli#9) with slimfit 0.1.186:\n\n2 of 126 tests fail. Both are in `cmd/main/coverage_wbtest.mbt`. Its `test_names()` runs `git rev-parse --show-toplevel`.";
 
@@ -1689,7 +1674,8 @@ const TESTED_KEYS: [&str; 2] = [
 
 /// A path an issue names alone is the tool's file only where, of the
 /// checkouts it may mean, the one tool it names tracks it; each case on one
-/// world, its store begun afresh and no file tracked before its own.
+/// world and one scan of the record, changing only the issue body and which
+/// checkouts track the file.
 #[test]
 fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
     let unnamed = "Both are in `cmd/main/coverage_wbtest.mbt`.";
@@ -1699,34 +1685,39 @@ fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
     let checkouts = world.home().join("checkouts");
     let ops = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
     world.factorium(&["checkout", "add", "ops-library", ops.to_str().unwrap()]);
+    let worktree = world.worker("slimfit", "MoonBit mutants fail the baseline", NAMED_ALONE);
+    let ran = ".local/share/factorium-rex/worktrees/slimfit/slimfit-333-1";
     let (both, none) = (&TESTED_KEYS[..], &[][..]);
-    for (test, body, tracked, keys) in [
+    // The tool's repository holds no such file: scans the record once.
+    assert_eq!(
+        replayed_by(&world, "named-path-alone.jsonl", ran, &worktree),
+        both,
+        "untracked"
+    );
+    track(&world, "pstack-cli", TESTED);
+    for (test, body, extra, keys) in [
         // Neither the file nor the tool; the tool, not the file.
-        ("neither", "Keep less.", &["pstack-cli"][..], both),
-        ("tool", "Keep as pstack-cli does.", &["pstack-cli"], both),
-        ("unnamed", unnamed, &["pstack-cli"], both),
-        // The tool's repository holds no such file.
-        ("untracked", NAMED_ALONE, &[], both),
+        ("neither", "Keep less.", None, both),
+        ("tool", "Keep as pstack-cli does.", None, both),
+        ("unnamed", unnamed, None, both),
         // The worker's own file, another tool's, or a library's.
-        ("own", NAMED_ALONE, &["pstack-cli", "slimfit"], both),
-        ("two", &two, &["pstack-cli", "mattpocock-cli"], both),
-        ("library", &library, &["pstack-cli", "ops-library"], both),
+        ("own", NAMED_ALONE, Some("slimfit"), both),
+        ("two", &two, Some("mattpocock-cli"), both),
+        ("library", &library, Some("ops-library"), both),
         // The one tool it names tracks it: nothing counted, nothing filed,
         // on a store the cases before it counted in.
-        ("alone", NAMED_ALONE, &["pstack-cli"], none),
+        ("alone", NAMED_ALONE, None, none),
     ] {
-        std::fs::remove_file(world.0.join("store.db")).unwrap();
-        for name in ["pstack-cli", "slimfit", "mattpocock-cli", "ops-library"] {
-            let _ = std::fs::remove_file(checkouts.join(name).join(".git/index"));
-        }
-        let (started, code) = world.run(&["init"]);
-        assert_eq!(code, 0, "{test}: {started}");
-        for name in tracked {
+        world.issue_body("slimfit", 1, body);
+        if let Some(name) = extra {
             track(&world, name, TESTED);
         }
-        assert_eq!(named_alone(&world, body), keys, "{test}");
+        assert_eq!(counted_keys(&world), keys, "{test}");
         if keys.is_empty() {
             assert_eq!(filed_keys(&next(&world, &[])), keys, "{test}");
+        }
+        if let Some(name) = extra {
+            let _ = std::fs::remove_file(checkouts.join(name).join(".git/index"));
         }
     }
 }
