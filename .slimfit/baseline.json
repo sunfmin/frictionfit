@@ -353,14 +353,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/frictionfit-service/src/counts.rs",
-      "prod_lines": 169,
-      "commits_90d": 8,
-      "commits_total": 8,
-      "reason": "Deep already: one entry, counted(store, host, which, findings) (with by_tool grouping its sorted output for doctor and next), concentrates every ADR 0003, ADR 0005, and ADR 0006 exclusion rule in one home (SQL filtering of working/survey/control-center, gitignore, transitive gate-script config, watch, removed-worktree workers, and lazy-cached worker issues); private helpers stored and gate_run are single-caller, and all tests go through doctor and next. Its 8 commits were those domain rules landing where they belong."
-    },
-    {
-      "suite": "rust",
       "file": "crates/frictionfit-service/src/places.rs",
       "prod_lines": 242,
       "commits_90d": 6,
@@ -398,6 +390,14 @@
       "commits_90d": 41,
       "commits_total": 41,
       "reason": "Thin agent-cli entry point and single-source-of-truth help manual exposing only pub fn main; its churn is 1-4 line updates to /// help comments as friction rules evolve, with all domain and service logic already housed in frictionfit-core and frictionfit-service."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "prod_lines": 246,
+      "commits_90d": 18,
+      "commits_total": 18,
+      "reason": "Already a deep module: two pub(crate) functions (counted, by_tool) hide the single-transaction lineage query and all query-time counting rules (ADR 0003-0013), with pure predicates in frictionfit-core and all tests crossing the binary interface; its 18-commit churn is new domain rules landing in their one home (locality), not pass-throughs or fragmentation."
     }
   ],
   "kept_spans": [
