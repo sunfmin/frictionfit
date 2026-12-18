@@ -329,14 +329,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/frictionfit/src/lib.rs",
-      "prod_lines": 179,
-      "commits_90d": 14,
-      "commits_total": 14,
-      "reason": "Deep enough: the binary's clap definition and its help, the manual's one home, carried to handle in-process as agent-cli's skeleton lays it out; most of its lines and churn are the help's rules, each added with the rule it states"
-    },
-    {
-      "suite": "rust",
       "file": "crates/frictionfit-service/src/next.rs",
       "prod_lines": 133,
       "commits_90d": 13,
@@ -398,6 +390,14 @@
       "commits_90d": 25,
       "commits_total": 25,
       "reason": "Still the crate's one interface: each command's request and answer as data, the refusals and their codes, and STEPS, the store's migrations, only ever appended. Its churn since the last keep is migration steps and their notes appended for the new tables (ran, surveyed, used, derived), each a schema change a rule needed; nothing is a pass-through to move"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit/src/lib.rs",
+      "prod_lines": 179,
+      "commits_90d": 41,
+      "commits_total": 41,
+      "reason": "Thin agent-cli entry point and single-source-of-truth help manual exposing only pub fn main; its churn is 1-4 line updates to /// help comments as friction rules evolve, with all domain and service logic already housed in frictionfit-core and frictionfit-service."
     }
   ],
   "kept_spans": [
