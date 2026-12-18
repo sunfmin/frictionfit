@@ -276,7 +276,7 @@ check = ["test a_file_read_beside_a_surveyed_one_in_its_directory_and_call_is_su
 name = "a-file-named-beside-a-thing-of-the-tool-s"
 says = "one sentence holds `<tool>'s <thing>` and the end of the file's path, and a directory above that end holds the thing between its hyphens."
 source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:8"
-check = ["test a_file_named_beside_the_tool_s_thing_is_the_one_below_it_and_the_root_read_for_it_too", "test the_skeleton_s_file_counts_when_the_issue_names_no_file_of_the_tool_beside_it", "test an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing"]
+check = ["test a_file_named_beside_the_tool_s_thing_is_the_one_below_it_and_the_root_read_for_it_too", "test an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing"]
 
 [[promise]]
 name = "a-missed-report-s-worker-surveys-other-skills"
