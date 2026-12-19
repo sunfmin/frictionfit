@@ -1,0 +1,34 @@
+{
+  "tip": "52f75a624ed65221706e01de001fc3f266ea8d29",
+  "from": "7f90ea5e6b2aa8eef9cfc425ddd86bd24d6767cf",
+  "pool": 21,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:79:23: replace |= with &= in Issue::names_by_name",
+        "outcome": "killed",
+        "at": "12:23"
+      },
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:78:24: replace |= with &= in Issue::names_by_name",
+        "outcome": "killed",
+        "at": "11:24"
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:254:5: replace tracks_name -> Result<bool, Finding> with Ok(true)",
+        "outcome": "killed",
+        "at": "3:5"
+      },
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:200:5: replace sent -> Result<bool, Finding> with Ok(false)",
+        "outcome": "killed",
+        "at": "8:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/issue.rs:83:29: replace && with || in Issue::names_by_name",
+        "outcome": "killed",
+        "at": "16:29"
+      }
+    ]
+  }
+}
