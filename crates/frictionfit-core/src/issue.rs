@@ -11,10 +11,16 @@ pub struct Issue {
 }
 
 impl Issue {
-    /// Whether it moves its checkout's pin of `tool`, by the title factorium
-    /// files such an issue with.
+    /// Whether it moves its checkout's pin of `tool`: by the title factorium
+    /// files such an issue with, or by a task of idle work whose `kind` is
+    /// the tool's drift, `drift-<tool with _>` (`"kind": "drift-agent_cli"`).
     pub fn bumps(&self, tool: &str) -> bool {
-        self.title.starts_with(&format!("Bump {tool} to "))
+        let drift = format!("\"drift-{}\"", tool.replace('-', "_"));
+        let kind = |line: &str| {
+            let value = line.trim().strip_prefix("\"kind\":");
+            value.is_some_and(|value| value.trim().trim_end_matches(',') == drift)
+        };
+        self.title.starts_with(&format!("Bump {tool} to ")) || self.body.lines().any(kind)
     }
 
     /// Whether it speaks of `tool` (`naming::mentions`).

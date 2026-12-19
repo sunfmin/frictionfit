@@ -10,7 +10,7 @@ The words frictionfit uses, each once.
 
   Nor is any read of a session that files an issue on the tool's checkout, comments on one there or registers it (`factorium checkout add`), before or after: it was diagnosing or onboarding the tool.
 
-  Nor is any read from a session in the control center, of a file the tool's repository ignores, of a directory of the tool by a worker whose issue bumps it, of a file the worker's own issue names as the tool's (or by its path alone, where no other checkout it mentions, nor its own, holds it; or in a sentence beside a thing of the tool's, the file below it; and the root, read by a session that reads nothing else of the tool's but such files), or of any tool but factorium by factorium's watch, which repairs the checkouts.
+  Nor is any read from a session in the control center, of a file the tool's repository ignores, of a directory of the tool by a worker whose issue bumps it (or holds a task that moves its pin of it), of a file the worker's own issue names as the tool's (or by its path alone, where no other checkout it mentions, nor its own, holds it; or in a sentence beside a thing of the tool's, the file below it; and the root, read by a session that reads nothing else of the tool's but such files), or of any tool but factorium by factorium's watch, which repairs the checkouts.
 
   Nor is a glance: a session that never runs the tool reads only its root or README, in the call that asks the help of another program, no tool here, whose name is a part of the tool's (`rex`, of factorium-rex).
 

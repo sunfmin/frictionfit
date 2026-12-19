@@ -308,6 +308,27 @@
       "test": "frictionfit-core::core::git_show_of_a_revision_s_file_reads_it_where_git_runs",
       "hash": "9b8ffc66f5107d88",
       "reason": "Checks git show <rev>:<path> resolution and git global flags (-C, -c, --no-pager, non-show subcommands), none of which a_look_that_shows_nothing_of_the_source_reads_nothing checks; merging unrelated shell rules would obscure failures."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
+      "hash": "87a97d4b67723ba3",
+      "reason": "Its assertions are on changes and db export (the store's version and tables, init's dry run and no-op write each appending no change, a scan's friction/ran/used changes once each with masked evidence, reported changes, the cursor, bad_cursor); next_all checks the reports filed and doctor's counts, none of these. The setups conflict: it needs the store before init, next_all a world begun with both fixtures, and a merge would hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing",
+      "hash": "add5415128e81826",
+      "reason": "A unit test of Issue::names, the pure rule, in 2ms: it checks cases the binary's beside-thing test does not (the thing written as a path, another tool's thing, a part of a directory's name as the thing, another file beside the thing, a file not below the thing); the binary test checks the rule end to end through a worker's session. Moving these cases into the binary would cost a process per case and hide which part failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it",
+      "kind": "slow-test",
+      "hash": "62c49ce6a378c86f",
+      "seconds": 1.475,
+      "suite_seconds": 28.129,
+      "reason": "Its time is the real binary's doctor once per case (8 cases, plus one next), each asking the stand-in factorium for the worker's issue and the real git which checkout tracks the named path: that tracking is what it checks. It already runs on one world, one init and one scan of the record (frictionfit#171 task 6, #18 task 4); fewer runs would drop a case."
     }
   ],
   "kept_files": [
@@ -406,6 +427,22 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "Compact Flux-verified pure module (131 lines) behind five focused functions (is_config, beside, factorium_commands, runs, steps) with no pass-throughs and no tests reaching past its interface; the filesystem walk stays in frictionfit-service/src/gate.rs per the pure-core split, and its 12-commit churn is new survey and gate-step rules landing in their one home."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/kept.rs",
+      "prod_lines": 109,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "The store's row types, one struct per table, each with the kind and id its changes name (ADR 0002): data, not behaviour behind an interface. Its churn is new tables (ADR 0009-0011), each a struct of its own; a shared trait would fold only the KIND/id pair and hide nothing more."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/keep.rs",
+      "prod_lines": 162,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Keeping is already deep: keep each thing once with its change in one transaction (ADR 0002), the SQL and the change log hidden behind one method per kind and commit. The per-kind methods differ in their tables and columns; a generic keep over a trait would move that SQL into the row types or a side table, saving a line per kind and spreading the store's schema."
     }
   ],
   "kept_spans": [
