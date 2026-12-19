@@ -320,6 +320,15 @@
       "test": "frictionfit-core::core::an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing",
       "hash": "add5415128e81826",
       "reason": "A unit test of Issue::names, the pure rule, in 2ms: it checks cases the binary's beside-thing test does not (the thing written as a path, another tool's thing, a part of a directory's name as the thing, another file beside the thing, a file not below the thing); the binary test checks the rule end to end through a worker's session. Moving these cases into the binary would cost a process per case and hide which part failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it",
+      "kind": "slow-test",
+      "hash": "62c49ce6a378c86f",
+      "seconds": 1.475,
+      "suite_seconds": 28.129,
+      "reason": "Its time is the real binary's doctor once per case (8 cases, plus one next), each asking the stand-in factorium for the worker's issue and the real git which checkout tracks the named path: that tracking is what it checks. It already runs on one world, one init and one scan of the record (frictionfit#171 task 6, #18 task 4); fewer runs would drop a case."
     }
   ],
   "kept_files": [
