@@ -1,0 +1,10 @@
+{
+  "tree": "0738e7d1429c659225cf045e9b86d81c97ccc56c+d1fba762150c532c",
+  "lines": 67,
+  "serves": "frictionfit#183",
+  "considered": "naming::mentions and naming::words for matching the tool's name in a pin file (they take a whole word, a pin file holds it between dots and hyphens); places::tracked for the root files (it lists below directories, ls-tree HEAD answers only the root with each entry's kind); the bump rule's Issue::bumps check (decided by the issue's title, a pin by a file of the checkout)",
+  "reviewer": "codex:01a28ef3-b533-7d13-bf7e-dfd5339aeb85:default",
+  "author": "claude-code:ae6669d3-5f7c-58c2-8498-95ca16f0bf49:opus",
+  "cut": "In crates/frictionfit-core/src/pin.rs, remove the redundant is_hex check in named because commits already contain only hex digits, inline the remaining hex check in commits and delete is_hex. In crates/frictionfit-service/src/counts.rs, simplify pinned_by by iterating over root.split('\\0').filter_map(|entry| entry.split_once('\\t')) and remove the let-else branch, and inline the temporary pinned result in the cache initializer.",
+  "answer": "Made all three cuts: named drops its hex check (a prefix of a hex commit is hex), commits inlines it and is_hex is gone; pinned_by iterates with filter_map, no let-else; the cache initializer calls pinned_by inline. Clippy clean, 138 of 138 tests pass."
+}

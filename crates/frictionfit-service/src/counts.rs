@@ -2,7 +2,7 @@
 //! `next --all` files. A scan keeps every read of a tool's source; whether
 //! the session was hunting for help is decided here, each time, by what
 //! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010,
-//! ADR 0012, ADR 0013).
+//! ADR 0012, ADR 0013, ADR 0014).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -14,6 +14,7 @@ use agent_cli_runtime::db::Store;
 use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
+use frictionfit_core::pin;
 use frictionfit_core::record::{Friction, shown_paths, skill};
 use frictionfit_core::report::missed_titled;
 use frictionfit_core::survey::{beside, is_config};
@@ -21,7 +22,7 @@ use frictionfit_core::survey::{beside, is_config};
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::gate::factorium_run;
 use crate::keep::friction;
-use crate::places::{ignored, is_dir, tracked, tracks_name};
+use crate::places::{git, ignored, is_dir, tracked, tracks_name};
 use crate::{failed, home};
 
 /// A friction, and the record line it is kept by.
@@ -89,6 +90,7 @@ pub(crate) fn counted(
     let home = home().unwrap_or_default();
     let home = home.to_string_lossy();
     let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
+    let mut pins: BTreeMap<(&str, String), Option<Vec<Pin>>> = BTreeMap::new();
     let read: Vec<Friction> = kept.iter().map(|kept| kept.friction.clone()).collect();
     kept.retain(|kept| {
         let Kept {
@@ -131,6 +133,21 @@ pub(crate) fn counted(
         // Not one of them was on the tool, or sent by its issue to what it read.
         workers.all(|worker| {
             if worker.checkout == *tool {
+                return false;
+            }
+            // It read the tool at the commit its checkout pins (ADR 0014);
+            // git held, the read waits.
+            let pinned = pins.entry((&worker.checkout, tool.clone()));
+            let pinned = pinned.or_insert_with(|| {
+                (pinned_by(host, &worker.checkout, tool).map_err(|held| findings.push(held))).ok()
+            });
+            let Some(pinned) = pinned else {
+                return false;
+            };
+            let calls = &friction.evidence.calls;
+            let at_pin =
+                |(file, commit): &Pin| calls.iter().any(|call| pin::named(call, file, commit));
+            if pinned.iter().any(at_pin) {
                 return false;
             }
             let issue = issues.entry((&worker.checkout, worker.number));
@@ -231,6 +248,34 @@ fn only(
         }
     }
     Ok(true)
+}
+
+/// A pin of a checkout: its file, and a commit it held.
+type Pin = (String, String);
+
+/// The pins of `tool` the checkout `checkout` keeps (ADR 0014): each file at
+/// its root that names the tool, with each commit it ever held that is one
+/// of the tool's; the finding, when git is held.
+fn pinned_by(host: &Host, checkout: &str, tool: &str) -> Result<Vec<Pin>, Finding> {
+    let clone = host.clones.get(checkout).or(host.libraries.get(checkout));
+    let (Some(clone), Some(tool_clone)) = (clone, host.clones.get(tool)) else {
+        return Ok(Vec::new());
+    };
+    let root = git(clone, &["ls-tree", "-z", "HEAD"])?.unwrap_or_default();
+    let mut pins = Vec::new();
+    for (kind, file) in root.split('\0').filter_map(|entry| entry.split_once('\t')) {
+        if !kind.contains(" blob ") || !pin::names_tool(file, tool) {
+            continue;
+        }
+        let log = git(clone, &["log", "-p", "--format=", "--", file])?;
+        for commit in pin::commits(&log.unwrap_or_default()) {
+            let object = format!("{commit}^{{commit}}");
+            if git(tool_clone, &["cat-file", "-e", &object])?.is_some() {
+                pins.push((file.to_owned(), commit));
+            }
+        }
+    }
+    Ok(pins)
 }
 
 /// Those of `files`, paths in the checkout at `clone`, read to learn nothing

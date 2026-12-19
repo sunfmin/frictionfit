@@ -1629,6 +1629,57 @@ fn a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction() {
     assert_eq!(filed["filed"][0]["frictions"], 3, "{filed}");
 }
 
+/// Commits `file`, holding `text`, in the repository at `repo`: the commit.
+fn commit(world: &World, repo: &Path, file: &str, text: &str) -> String {
+    std::fs::write(repo.join(file), text).unwrap();
+    let git = |args: &[&str]| {
+        let mut git = world.git();
+        let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        let output = git.arg("-C").arg(repo).args(who).args(args).output();
+        let output = output.unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    git(&["add", file]);
+    git(&["commit", "-q", "-m", file]);
+    git(&["rev-parse", "HEAD"])
+}
+
+#[test]
+fn a_worker_reading_the_tool_at_the_revision_its_checkout_pins_makes_no_friction() {
+    let world = hoisted("pinned");
+    let home = world.home();
+    let slimfit = home.join("checkouts/slimfit");
+    let pin = commit(&world, &slimfit, "src/keep.rs", "fn keep() {}\n");
+    commit(
+        &world,
+        &home.join("checkouts/hoist"),
+        ".slimfit-rev",
+        &format!("{pin}\n"),
+    );
+    let ported = world.worker("hoist", "Port the keep", "Compare the port.");
+    let other = world.worker("agent-xcode", "Keep", "Keep.");
+    let dev = home.join("Developments/slimfit");
+    let dev = dev.to_str().unwrap();
+    let (ported, other) = (ported.to_str().unwrap(), other.to_str().unwrap());
+    let short = &pin[..7];
+    let commands = [
+        // At the pin, and its pin file read beside the working tree.
+        format!("cd {dev} && git show {short}:src/keep.rs | sed -n 1,9p"),
+        format!("cat .slimfit-rev; cat {dev}/src/e.rs"),
+        format!("cd {dev} && git cat-file -t {pin}; grep -rn x {dev}/src/a.rs"),
+        // At another revision, and the working tree alone.
+        format!("cd {dev} && git show 0123abc:src/b.rs"),
+        format!("cat {dev}/src/c.rs"),
+    ];
+    let calls: Vec<(&str, &str)> = commands.iter().map(|c| (ported, c.as_str())).collect();
+    runs_in(&world, "pinned", &calls);
+    // A worker of a checkout that pins nothing, at that revision.
+    let unpinned = format!("cd {dev} && git show {short}:src/d.rs");
+    runs_in(&world, "unpinned", &[(other, &unpinned)]);
+    assert_eq!(counted(&world), ["src/b.rs", "src/c.rs", "src/d.rs"]);
+}
+
 #[test]
 fn a_file_the_worker_s_issue_names_makes_no_friction_and_the_next_one_it_reads_does() {
     let world = hoisted("named");

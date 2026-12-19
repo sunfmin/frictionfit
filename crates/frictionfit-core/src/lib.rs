@@ -14,6 +14,7 @@ pub mod kept;
 pub mod mask;
 pub mod naming;
 pub mod origin;
+pub mod pin;
 pub mod record;
 pub mod report;
 pub mod shell;

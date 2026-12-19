@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**Only reads that name the commit**: one of the three keys, `examples`, was read beside `cat .bizkernel-rev` and `git cat-file -t <pin>`, not at the commit; it is the same comparison.",
+  "source": "docs/adr/0014-a-read-at-the-pinned-reference-is-no-friction.md:15"
+}

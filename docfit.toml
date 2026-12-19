@@ -17,6 +17,7 @@
 "docs/adr/0011-a-session-another-started-counts-as-its-starter-s.md" = "adr"
 "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md" = "adr"
 "docs/adr/0013-a-look-at-unlanded-work-is-no-friction.md" = "adr"
+"docs/adr/0014-a-read-at-the-pinned-reference-is-no-friction.md" = "adr"
 "docs/agents/domain.md" = "agent"
 "docs/agents/issue-tracker.md" = "agent"
 "fixtures/README.md" = "readme"
