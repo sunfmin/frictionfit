@@ -314,6 +314,12 @@
       "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
       "hash": "87a97d4b67723ba3",
       "reason": "Its assertions are on changes and db export (the store's version and tables, init's dry run and no-op write each appending no change, a scan's friction/ran/used changes once each with masked evidence, reported changes, the cursor, bad_cursor); next_all checks the reports filed and doctor's counts, none of these. The setups conflict: it needs the store before init, next_all a world begun with both fixtures, and a merge would hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing",
+      "hash": "add5415128e81826",
+      "reason": "A unit test of Issue::names, the pure rule, in 2ms: it checks cases the binary's beside-thing test does not (the thing written as a path, another tool's thing, a part of a directory's name as the thing, another file beside the thing, a file not below the thing); the binary test checks the rule end to end through a worker's session. Moving these cases into the binary would cost a process per case and hide which part failed."
     }
   ],
   "kept_files": [
