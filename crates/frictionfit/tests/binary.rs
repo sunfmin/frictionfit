@@ -1612,6 +1612,11 @@ fn a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction() {
     let files = [".", "src", "src/keep.rs"];
     reads_in(&world, "bump.jsonl", "bump", &bumps, 9, &files);
     assert_eq!(counted(&world), ["src/keep.rs"]);
+    // A task of idle work that moves the pin of the tool bumps it too.
+    let task = "## Task 2: drift\n\n```json\n{\n  \"kind\": \"drift-slimfit\",\n}\n```";
+    let drifts = world.worker("hoist", "Idle work's tasks", task);
+    reads_in(&world, "drift.jsonl", "drift", &drifts, 9, &["src"]);
+    assert_eq!(counted(&world), ["src/keep.rs"]);
     // Another issue's worker, and one that bumps another tool.
     let title = "Bump agent-xcode to its base tip (e977ced)";
     for (session, title, file) in [("other", "Hoist more", "."), ("xcode", title, "src")] {
