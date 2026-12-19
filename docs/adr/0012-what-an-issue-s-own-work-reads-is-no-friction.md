@@ -7,6 +7,7 @@ Two workers read pstack-cli as their issues asked, and neither ran it. One issue
 - **A file beside a surveyed one**: read by the same call, in the directory of a file the session read in several checkouts, not the root.
 - **A file named beside a thing of the tool's**: one sentence holds `<tool>'s <thing>` and the end of the file's path, and a directory above that end holds the thing between its hyphens. A worker sent to do "as agent-cli's skeleton does it" in factorium.toml read its crates/agent-cli-skeleton/templates/factorium.toml, and the root to find it: the root, read by a session whose other reads of the tool are each so named or spared, is none either.
 - **Another tool's skill, read by a worker of a missed-tool report**: its when-to-use sentence is data for the one the worker rewrites, as a survey reads.
+- **A name the issue writes alone beside the tool's**: one sentence, or list item, holds the tool's name and the file's name with no directory ("tide-xcode: … claimed through `Claims.swift`"), where of the checkouts the issue mentions and the worker's own only the tool's tracks a file of that name.
 
 Each is decided as the frictions are counted, from what the store keeps.
 

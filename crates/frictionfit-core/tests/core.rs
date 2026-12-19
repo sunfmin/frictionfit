@@ -567,6 +567,37 @@ fn an_issue_names_a_tool_s_file_by_the_whole_components_its_path_ends_in() {
 }
 
 #[test]
+fn an_issue_names_a_file_by_its_name_alone_in_the_sentence_of_the_tool_s_name() {
+    let file = "runtime/Sources/TideHost/Claims.swift";
+    let named = |body: &str| {
+        let (title, body) = (String::from("Port"), body.to_owned());
+        Issue { title, body }.names_by_name("tide-xcode", file)
+    };
+    let item = "- tide-xcode: the kept simulators of `Simulator.swift`, claimed through `Claims.swift`; 2 slots.";
+    assert_eq!(named(item), Some("Claims.swift"));
+    // Another sentence, another tool, a part of the name.
+    assert_eq!(
+        named("Of tide-xcode. Claimed through `Claims.swift`."),
+        None
+    );
+    assert_eq!(
+        named("- agent-xcode: claimed through `Claims.swift`."),
+        None
+    );
+    assert_eq!(
+        named("- tide-xcode: claimed through `OldClaims.swift`."),
+        None
+    );
+    // A name at the root, and one with no `.`, a word.
+    let root = Issue {
+        title: String::new(),
+        body: String::from("tide-xcode's `Claims.swift` and its Makefile"),
+    };
+    assert_eq!(root.names_by_name("tide-xcode", "Claims.swift"), None);
+    assert_eq!(root.names_by_name("tide-xcode", "build/Makefile"), None);
+}
+
+#[test]
 fn an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing() {
     let file = "crates/agent-cli-skeleton/templates/factorium.toml";
     let names = |body: &str, file| {

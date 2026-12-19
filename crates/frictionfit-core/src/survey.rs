@@ -7,9 +7,9 @@ use crate::shell::{reads, simple_commands};
 /// The files and directories of a checkout other tools keep about it, read
 /// as data, never to learn the tool: how factorium and its fits run it and
 /// what the fits recorded, what agent-cli made it from, and what it installs
-/// for the agents that work on it. The skill it publishes, under `skills/`,
-/// is none of them.
-pub const CONFIG: [&str; 12] = [
+/// for the agents that work on it, and git's own configuration of it. The
+/// skill it publishes, under `skills/`, is none of them.
+pub const CONFIG: [&str; 16] = [
     "factorium.toml",
     "truefit.toml",
     "slimfit.toml",
@@ -22,6 +22,10 @@ pub const CONFIG: [&str; 12] = [
     "rolesmith.toml",
     ".claude/skills",
     ".agents/skills",
+    ".git",
+    ".gitmodules",
+    ".gitattributes",
+    ".gitignore",
 ];
 
 /// Whether `file`, of a checkout that tracks `tracked` and whose gate
@@ -249,6 +253,9 @@ mod tests {
             ".slimfit/baseline.json",
             ".truefit",
             ".docfit/baseline.json",
+            ".gitmodules",
+            ".gitattributes",
+            ".git/config",
         ] {
             assert!(is_config(file, &scripts, &[]), "{file}");
         }
@@ -259,6 +266,8 @@ mod tests {
             "skills/slimfit/SKILL.md",
             ".claude/skills-old/SKILL.md",
             ".claude/settings.json",
+            ".github/workflows/gate.yml",
+            "src/.gitmodules",
         ] {
             assert!(!is_config(file, &scripts, &[]), "{file}");
         }

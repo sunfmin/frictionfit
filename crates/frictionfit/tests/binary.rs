@@ -1722,6 +1722,39 @@ fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
     }
 }
 
+/// A file an issue names by its name alone, in the sentence of the tool's
+/// name, is the tool's only where, of the checkouts it may mean, the tool's
+/// alone tracks a file of that name, below whichever directory.
+#[test]
+fn a_name_the_issue_writes_beside_the_tool_s_is_the_tool_s_alone_file_of_that_name() {
+    let named = "- pstack-cli: its mutants fail in `coverage_wbtest.mbt`; slimfit 0.1.186.";
+    let other = "Of pstack-cli. Its mutants fail in `coverage_wbtest.mbt`.";
+    let two = format!("{named}\n- mattpocock-cli passes.");
+    let world = made_alike("by-name");
+    let worktree = world.worker("slimfit", "MoonBit mutants fail the baseline", named);
+    let ran = ".local/share/factorium-rex/worktrees/slimfit/slimfit-333-1";
+    let (both, none) = (&TESTED_KEYS[..], &[][..]);
+    // The tool tracks no file of that name.
+    assert_eq!(
+        replayed_by(&world, "named-path-alone.jsonl", ran, &worktree),
+        both,
+        "untracked"
+    );
+    track(&world, "pstack-cli", TESTED);
+    for (test, body, extra, keys) in [
+        ("other-sentence", other, None, both),
+        ("named", named, None, none),
+        // Another checkout it names tracks a file of that name elsewhere.
+        ("two", &two, Some("mattpocock-cli"), both),
+    ] {
+        world.issue_body("slimfit", 1, body);
+        if let Some(name) = extra {
+            track(&world, name, "src/coverage_wbtest.mbt");
+        }
+        assert_eq!(counted_keys(&world), keys, "{test}");
+    }
+}
+
 /// Replays the fixture `name` as the session of the worker at `worktree`,
 /// the fixture's worker having run in `ran`, a path under the home: the
 /// keys counted.
