@@ -435,6 +435,14 @@
       "commits_90d": 12,
       "commits_total": 12,
       "reason": "The store's row types, one struct per table, each with the kind and id its changes name (ADR 0002): data, not behaviour behind an interface. Its churn is new tables (ADR 0009-0011), each a struct of its own; a shared trait would fold only the KIND/id pair and hide nothing more."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/keep.rs",
+      "prod_lines": 162,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Keeping is already deep: keep each thing once with its change in one transaction (ADR 0002), the SQL and the change log hidden behind one method per kind and commit. The per-kind methods differ in their tables and columns; a generic keep over a trait would move that SQL into the row types or a side table, saving a line per kind and spreading the store's schema."
     }
   ],
   "kept_spans": [
