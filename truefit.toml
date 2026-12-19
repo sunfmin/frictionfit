@@ -284,6 +284,12 @@ says = "its when-to-use sentence is data for the one the worker rewrites, as a s
 source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:9"
 check = ["test a_missed_report_s_worker_reading_another_tool_s_skill_surveys_its_when_to_use_sentence"]
 
+[[promise]]
+name = "a-name-alone-is-the-one-tool-s-that-tracks-it"
+says = "where of the checkouts the issue mentions and the worker's own only the tool's tracks a file of that name."
+source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:10"
+check = ["test a_name_the_issue_writes_beside_the_tool_s_is_the_tool_s_alone_file_of_that_name", "test an_issue_names_a_file_by_its_name_alone_in_the_sentence_of_the_tool_s_name"]
+
 # ADR 0013's.
 [[promise]]
 name = "a-look-at-unlanded-work-is-no-friction"

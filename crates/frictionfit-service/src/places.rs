@@ -247,6 +247,22 @@ pub(crate) fn tracked(clone: &Path, files: &[&str]) -> Result<Vec<String>, Findi
     Ok(files.map(str::to_owned).collect())
 }
 
+/// Whether the repository at `clone` tracks a file named `name`, at its
+/// root or below a directory; the finding, when git is held.
+pub(crate) fn tracks_name(clone: &Path, name: &str) -> Result<bool, Finding> {
+    // Glob magic, each of its special characters escaped in the name.
+    let mut escaped = String::new();
+    for c in name.chars() {
+        if matches!(c, '*' | '?' | '[' | ']' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    let anywhere = format!(":(glob)**/{escaped}");
+    let files = git(clone, &["ls-files", "-z", "--", &anywhere])?;
+    Ok(files.is_some_and(|files| !files.is_empty()))
+}
+
 /// Whether `path` is a directory: not one when its file system is held.
 pub(crate) fn is_dir(path: &Path) -> bool {
     matches!(locate(path), Ok(Some((_, rest))) if rest.as_os_str().is_empty())
