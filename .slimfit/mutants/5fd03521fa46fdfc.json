@@ -1,0 +1,16 @@
+{
+  "tree": "52f75a624ed65221706e01de001fc3f266ea8d29+c151b791b10622dd",
+  "picker": "agy:7013c4d4-8725-44ca-ac5f-96ca653fd92f:default",
+  "author": "agy:a1760aba-1767-52b4-a7d5-c57c609f3bea:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-service/src/counts.rs:228:27: replace == with != in only",
+        "why": "Inverting `*name == worker.checkout` skips an unmentioned worker checkout and checks unmentioned third checkouts, neither of which the new test exercises because `slimfit` tracks no matching file and `mattpocock-cli` is mentioned when given one.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 54
+}

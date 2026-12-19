@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 4707,
-      "test_lines": 5018,
-      "tests": 132,
+      "prod_lines": 4757,
+      "test_lines": 5083,
+      "tests": 134,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 3257,
+      "covered_lines": 3297,
       "uncovered_lines": 33
     }
   },
@@ -275,12 +275,6 @@
     },
     {
       "suite": "rust",
-      "test": "frictionfit-core::survey::tests::configuration_is_the_fits_files_the_agent_setup_and_the_scripts_factorium_runs",
-      "hash": "87f4b00bd79e213a",
-      "reason": "Its table checks which files are configuration (each fit's, the agent setup, a script factorium runs) and which are not; the binary test checks the directory rule on one checkout: those cases are not its assertions"
-    },
-    {
-      "suite": "rust",
       "test": "frictionfit-core::glance::tests::a_namesake_is_a_program_whose_help_is_asked_and_whose_name_is_a_whole_part",
       "hash": "e712d8dc94075e62",
       "reason": "It checks a namesake needs its help asked (not --version), its name a whole part of the tool's, and not the tool itself; the binary test checks the glance through four worlds: those cases are not its assertions"
@@ -504,8 +498,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 87,
-      "test_seconds": 21.109
+      "uncovered_lines": 90,
+      "test_seconds": 21.597
     }
   }
 }

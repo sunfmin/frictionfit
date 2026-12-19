@@ -1783,10 +1783,11 @@ fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
 /// alone tracks a file of that name, below whichever directory.
 #[test]
 fn a_name_the_issue_writes_beside_the_tool_s_is_the_tool_s_alone_file_of_that_name() {
-    let named = "- pstack-cli: its mutants fail in `coverage_wbtest.mbt`; slimfit 0.1.186.";
+    let named = "- pstack-cli: its mutants fail in `coverage_wbtest.mbt`.";
     let other = "Of pstack-cli. Its mutants fail in `coverage_wbtest.mbt`.";
     let two = format!("{named}\n- mattpocock-cli passes.");
     let world = made_alike("by-name");
+    let checkouts = world.home().join("checkouts");
     let worktree = world.worker("slimfit", "MoonBit mutants fail the baseline", named);
     let ran = ".local/share/factorium-rex/worktrees/slimfit/slimfit-333-1";
     let (both, none) = (&TESTED_KEYS[..], &[][..]);
@@ -1799,7 +1800,10 @@ fn a_name_the_issue_writes_beside_the_tool_s_is_the_tool_s_alone_file_of_that_na
     track(&world, "pstack-cli", TESTED);
     for (test, body, extra, keys) in [
         ("other-sentence", other, None, both),
-        ("named", named, None, none),
+        // The worker's own checkout tracks a file of that name, though unmentioned.
+        ("own", named, Some("slimfit"), both),
+        // Another checkout it does not mention tracks one: not meant, so spared.
+        ("unmentioned", named, Some("mattpocock-cli"), none),
         // Another checkout it names tracks a file of that name elsewhere.
         ("two", &two, Some("mattpocock-cli"), both),
     ] {
@@ -1808,6 +1812,9 @@ fn a_name_the_issue_writes_beside_the_tool_s_is_the_tool_s_alone_file_of_that_na
             track(&world, name, "src/coverage_wbtest.mbt");
         }
         assert_eq!(counted_keys(&world), keys, "{test}");
+        if let Some(name) = extra {
+            let _ = std::fs::remove_file(checkouts.join(name).join(".git/index"));
+        }
     }
 }
 
