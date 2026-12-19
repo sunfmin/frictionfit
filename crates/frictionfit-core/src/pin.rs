@@ -15,12 +15,7 @@ pub fn names_tool(file: &str, tool: &str) -> bool {
 pub fn commits(log: &str) -> Vec<String> {
     let mut commits = Vec::new();
     for line in log.lines() {
-        let Some(added) = line.strip_prefix('+') else {
-            continue;
-        };
-        if added.starts_with("++") {
-            continue;
-        }
+        let added = line.strip_prefix('+').unwrap_or_default();
         for word in added.split(|c: char| !c.is_ascii_alphanumeric()) {
             let word = word.to_ascii_lowercase();
             if word.len() == 40 && is_hex(&word) && !commits.contains(&word) {
