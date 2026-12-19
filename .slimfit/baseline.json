@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 4702,
-      "test_lines": 4988,
-      "tests": 131,
+      "prod_lines": 4707,
+      "test_lines": 5018,
+      "tests": 132,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 3251,
+      "covered_lines": 3257,
       "uncovered_lines": 33
     }
   },
@@ -32,12 +32,6 @@
       "test": "frictionfit::binary::a_scan_starts_at_init_and_since_reads_back_by_hand",
       "hash": "f4ea217da29435c0",
       "reason": "Its setup writes the session record dated before init and runs init after it, to check a scan starts at init (tools [] unread) and that --since reads back past it, from a friction at the start itself, then a second init changes nothing; slimfit_s_keep_read_in_a_clone_is_frictions_with_its_help_before (and every begun() test) writes the record after init, so folding one into the other changes what it checks."
-    },
-    {
-      "suite": "rust",
-      "test": "frictionfit::binary::a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction",
-      "hash": "b06fd26cc2c1d3b0",
-      "reason": "It checks the rule of a bump's issue, on directories, against an issue that bumps another tool or none; the other checks the rule of a file an issue names. Each rule must fail by its own name"
     },
     {
       "suite": "rust",
@@ -510,8 +504,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 88,
-      "test_seconds": 28.59
+      "uncovered_lines": 87,
+      "test_seconds": 21.109
     }
   }
 }
