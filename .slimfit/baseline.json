@@ -427,6 +427,14 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "Compact Flux-verified pure module (131 lines) behind five focused functions (is_config, beside, factorium_commands, runs, steps) with no pass-throughs and no tests reaching past its interface; the filesystem walk stays in frictionfit-service/src/gate.rs per the pure-core split, and its 12-commit churn is new survey and gate-step rules landing in their one home."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/kept.rs",
+      "prod_lines": 109,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "The store's row types, one struct per table, each with the kind and id its changes name (ADR 0002): data, not behaviour behind an interface. Its churn is new tables (ADR 0009-0011), each a struct of its own; a shared trait would fold only the KIND/id pair and hide nothing more."
     }
   ],
   "kept_spans": [
