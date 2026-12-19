@@ -139,8 +139,7 @@ pub(crate) fn counted(
             // git held, the read waits.
             let pinned = pins.entry((&worker.checkout, tool.clone()));
             let pinned = pinned.or_insert_with(|| {
-                let pinned = pinned_by(host, &worker.checkout, tool);
-                pinned.map_err(|held| findings.push(held)).ok()
+                (pinned_by(host, &worker.checkout, tool).map_err(|held| findings.push(held))).ok()
             });
             let Some(pinned) = pinned else {
                 return false;
@@ -264,10 +263,7 @@ fn pinned_by(host: &Host, checkout: &str, tool: &str) -> Result<Vec<Pin>, Findin
     };
     let root = git(clone, &["ls-tree", "-z", "HEAD"])?.unwrap_or_default();
     let mut pins = Vec::new();
-    for entry in root.split('\0') {
-        let Some((kind, file)) = entry.split_once('\t') else {
-            continue;
-        };
+    for (kind, file) in root.split('\0').filter_map(|entry| entry.split_once('\t')) {
         if !kind.contains(" blob ") || !pin::names_tool(file, tool) {
             continue;
         }

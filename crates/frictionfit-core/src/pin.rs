@@ -18,7 +18,10 @@ pub fn commits(log: &str) -> Vec<String> {
         let added = line.strip_prefix('+').unwrap_or_default();
         for word in added.split(|c: char| !c.is_ascii_alphanumeric()) {
             let word = word.to_ascii_lowercase();
-            if word.len() == 40 && is_hex(&word) && !commits.contains(&word) {
+            if word.len() == 40
+                && word.chars().all(|c| c.is_ascii_hexdigit())
+                && !commits.contains(&word)
+            {
                 commits.push(word);
             }
         }
@@ -34,14 +37,9 @@ pub fn named(shown: &str, file: &str, commit: &str) -> bool {
     let below = format!("/{file}");
     shown.split(apart).any(|word| {
         let hash = word.to_ascii_lowercase();
-        let revision = hash.len() >= 7 && is_hex(&hash) && commit.starts_with(&hash);
+        let revision = hash.len() >= 7 && commit.starts_with(&hash);
         revision || word == file || word.ends_with(&below)
     })
-}
-
-/// Whether `word` is all hex digits.
-fn is_hex(word: &str) -> bool {
-    word.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 #[cfg(test)]
