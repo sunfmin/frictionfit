@@ -296,3 +296,16 @@ name = "a-worker-that-never-landed-leaves-unlanded-work"
 says = "A worker that stopped otherwise never landed."
 source = "docs/adr/0013-a-look-at-unlanded-work-is-no-friction.md:5"
 check = ["test a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after_it_is"]
+
+# ADR 0014's.
+[[promise]]
+name = "a-read-at-the-pinned-reference-is-no-friction"
+says = "a read of a tool is no friction when the worker's checkout pins the tool and the call that read it is about the pin"
+source = "docs/adr/0014-a-read-at-the-pinned-reference-is-no-friction.md:5"
+check = ["test a_worker_reading_the_tool_at_the_revision_its_checkout_pins_makes_no_friction"]
+
+[[promise]]
+name = "a-read-off-the-pin-still-counts"
+says = "A read of the tool at another commit, or of its working tree in a call that names no pin, still counts"
+source = "docs/adr/0014-a-read-at-the-pinned-reference-is-no-friction.md:10"
+check = ["test a_worker_reading_the_tool_at_the_revision_its_checkout_pins_makes_no_friction"]

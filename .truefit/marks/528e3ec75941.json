@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**Every read by a worker whose checkout pins the tool**: a port's worker also learns how to run the tool, which is the help's to say.",
+  "source": "docs/adr/0014-a-read-at-the-pinned-reference-is-no-friction.md:14"
+}
