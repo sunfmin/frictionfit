@@ -1484,3 +1484,31 @@ fn a_new_person_request_clears_the_previous_request_s_agent_text() {
     ];
     check(agy);
 }
+
+#[test]
+fn an_issue_bumps_a_tool_by_its_title_or_a_task_that_drifts_from_its_pin() {
+    let task = |kind: &str| {
+        format!(
+            "## Task 12: drift\n\n```json\n{{\n  \"kind\": \"{kind}\",\n  \"steps\": \"read agent-cli's changes\"\n}}\n```\n"
+        )
+    };
+    for (title, body, bumps) in [
+        ("Bump agent-cli to v0.1.110 (6912146a)", String::new(), true),
+        ("Idle work", task("drift-agent_cli"), true),
+        // Another tool's drift, another kind, and the kind's name in prose.
+        ("Idle work", task("drift-agent_xcode"), false),
+        ("Idle work", task("drift-release"), false),
+        (
+            "Idle work",
+            String::from("Not a \"drift-agent_cli\" task."),
+            false,
+        ),
+        ("Bump agent-xcode to its base tip", String::new(), false),
+    ] {
+        let issue = Issue {
+            title: title.to_owned(),
+            body,
+        };
+        assert_eq!(issue.bumps("agent-cli"), bumps, "{title}: {}", issue.body);
+    }
+}

@@ -143,7 +143,7 @@ check = ["test a_checkout_with_no_program_gets_no_report_and_one_that_builds_one
 
 [[promise]]
 name = "a-bump-s-look-is-no-friction"
-says = "Its reads of the tool's directories are that look; a single file it reads may still hold what the help lacks, and counts."
+says = "Reads of the tool's directories are that look; a single file may still hold what the help lacks, and counts."
 source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:8"
 check = ["test a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction"]
 
