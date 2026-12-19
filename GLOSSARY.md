@@ -14,6 +14,8 @@ The words frictionfit uses, each once.
 
   Nor is a glance: a session that never runs the tool reads only its root or README, in the call that asks the help of another program, no tool here, whose name is a part of the tool's (`rex`, of factorium-rex).
 
+  Nor is a read at a pinned reference: by a worker whose checkout pins the tool (a file at its root naming the tool and holding a commit of it), in a call that names that commit or reads that file.
+
   Nor is a look at unlanded work: a read in the worktree of a worker of the tool before its work landed.
 
   Nor is a survey: the same file of several checkouts and what one call reads beside it in its directory, several checkouts in one call (a library or the checkout the session works on among them), another tool's skill read by a worker of a missed-tool report, for its when-to-use sentence, or a checkout's configuration (`factorium.toml`, the fits' files and records, `agent-cli.toml`, its agent setup, the scripts its gate and its cut run, and those they run).
