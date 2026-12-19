@@ -1,0 +1,7 @@
+{
+  "tree": "3cb7cfb4ffe4cfb6000d6a0c577a2879339a66ef+d1fba762150c532c",
+  "picker": "agy:a2337dec-9a2b-4d69-bc6b-2362d334aa47:default",
+  "author": "agy:81143dbd-7995-50b5-92a3-a928531b994d:default",
+  "none": "All four candidates in Issue::bumps (true, false, !=, &&) are directly killed by the new unit test covering title-only, drift-task-only, other-kind, and non-matching cases.",
+  "added_lines": 6
+}

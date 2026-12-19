@@ -22,7 +22,7 @@ use frictionfit_core::survey::{beside, is_config};
 use crate::factorium::{Host, PROGRAM, Worker, finding};
 use crate::gate::factorium_run;
 use crate::keep::friction;
-use crate::places::{git, ignored, is_dir, tracked};
+use crate::places::{git, ignored, is_dir, tracked, tracks_name};
 use crate::{failed, home};
 
 /// A friction, and the record line it is kept by.
@@ -203,10 +203,11 @@ pub(crate) fn counted(
 /// A tool's root, as a friction's file names it.
 const ROOT: &str = ".";
 
-/// Whether `worker`'s `issue` names `tool`'s `file`: as the tool's, or by
-/// its path alone, where of the checkouts the issue mentions, and the
-/// worker's own, only `tool`, mentioned, tracks it (ADR 0012). The finding,
-/// when git is held in one.
+/// Whether `worker`'s `issue` names `tool`'s `file`: as the tool's; by its
+/// path alone, where of the checkouts the issue mentions, and the worker's
+/// own, only `tool`, mentioned, tracks it; or by its name alone beside the
+/// tool's, where of those only `tool` tracks a file of that name (ADR 0012).
+/// The finding, when git is held in one.
 fn sent(
     host: &Host,
     worker: &Worker,
@@ -217,13 +218,33 @@ fn sent(
     if issue.names(tool, file) {
         return Ok(true);
     }
-    if !issue.writes(file) || !issue.mentions(tool) {
+    if issue.writes(file) && issue.mentions(tool) {
+        // Of a directory, git lists the files below it.
+        return only(host, worker, issue, tool, |clone| {
+            Ok(tracked(clone, &[file])? == [file])
+        });
+    }
+    match issue.names_by_name(tool, file) {
+        Some(name) => only(host, worker, issue, tool, |clone| tracks_name(clone, name)),
+        None => Ok(false),
+    }
+}
+
+/// Whether, of the checkouts `issue` mentions and `worker`'s own, `tool`'s
+/// alone `tracks`, `tool` mentioned; the finding, when git is held in one.
+fn only(
+    host: &Host,
+    worker: &Worker,
+    issue: &Issue,
+    tool: &str,
+    mut tracks: impl FnMut(&Path) -> Result<bool, Finding>,
+) -> Result<bool, Finding> {
+    if !issue.mentions(tool) {
         return Ok(false);
     }
     for (name, clone) in host.clones.iter().chain(&host.libraries) {
         let meant = *name == worker.checkout || issue.mentions(name);
-        // Of a directory, git lists the files below it.
-        if meant && (tracked(clone, &[file])? == [file]) != (name == tool) {
+        if meant && tracks(clone)? != (name == tool) {
             return Ok(false);
         }
     }

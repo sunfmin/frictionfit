@@ -59,6 +59,30 @@ impl Issue {
         false
     }
 
+    /// The name of `file`, a path below a directory, when a sentence of it
+    /// (a list item at most) writes that name alone beside `tool`'s name:
+    /// "tide-xcode: … claimed through `Claims.swift`" names
+    /// `runtime/Sources/TideHost/Claims.swift`. A name with no `.` is a word.
+    /// Whether the name is the tool's alone, of the checkouts the issue
+    /// names, is git's to say.
+    pub fn names_by_name<'a>(&self, tool: &str, file: &'a str) -> Option<&'a str> {
+        let (_, name) = file.rsplit_once('/')?;
+        let lines = self.title.lines().chain(self.body.lines());
+        let mut sentences = lines.flat_map(|line| line.split(". "));
+        let beside = |sentence: &str| {
+            let words = sentence
+                .split(apart)
+                .map(|word| word.trim_end_matches(['/', '.']));
+            let (mut tooled, mut named) = (false, false);
+            for word in words {
+                tooled |= ends(word, tool);
+                named |= word == name;
+            }
+            tooled && named
+        };
+        (name.contains('.') && sentences.any(beside)).then_some(name)
+    }
+
     /// Whether it writes the path `file` whole, whoever's it is: one below a
     /// directory, as a name at the root is every repository's.
     pub fn writes(&self, file: &str) -> bool {
