@@ -359,6 +359,12 @@
       "test": "frictionfit-core::core::an_issue_names_a_file_by_its_name_alone_in_the_sentence_of_the_tool_s_name",
       "hash": "c99c8d8b2d797087",
       "reason": "Pure 2ms unit test of Issue::names_by_name (also listed in truefit.toml for a-name-alone-is-the-one-tool-s-that-tracks-it) checking cases the binary test does not exercise: another tool naming the file (agent-xcode), a filename that only ends in the target name (OldClaims.swift), a root-level file (Claims.swift), and a filename without a dot (build/Makefile)."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::survey::tests::configuration_is_the_fits_files_the_agent_setup_and_the_scripts_factorium_runs",
+      "hash": "50ec27c6253857c3",
+      "reason": "Pure 2ms unit test of survey::is_config asserting 14 config paths (fits files, .claude/skills, .agents/skills, .git*, scripts/slow.sh) and 8 non-config paths (src/gate.sh, skills/slimfit/SKILL.md, .claude/skills-old/SKILL.md, .claude/settings.json, src/.gitmodules); an_absent_gitignored_directory_is_excluded_while_tracked_and_regular_files_still_count checks .gitignore handling on non-config paths and asserts none of is_config's rules."
     }
   ],
   "kept_files": [
