@@ -317,6 +317,54 @@
       "seconds": 1.475,
       "suite_seconds": 28.129,
       "reason": "Its time is the real binary's doctor once per case (8 cases, plus one next), each asking the stand-in factorium for the worker's issue and the real git which checkout tracks the named path: that tracking is what it checks. It already runs on one world, one init and one scan of the record (frictionfit#171 task 6, #18 task 4); fewer runs would drop a case."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it",
+      "hash": "62c49ce6a378c86f",
+      "reason": "Checks ADR 0012's path-alone rule (truefit promise a-path-alone-is-the-one-tool-s-that-tracks-it: untracked, neither, tool, unnamed, own, two, ops-library, alone, and next filing nothing); the other checks ADR 0012's distinct name-alone-beside-tool rule without ops-library (truefit promise a-name-alone-is-the-one-tool-s-that-tracks-it). Zero assertions map, folding ops-library alters the other's checkout list, and merging two ADR promises would hide which rule failed while saving only one init."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction",
+      "hash": "210448ec9bfa212e",
+      "reason": "Checks ADR 0005's tool-bump rule (truefit promise a-bump-s-look-is-no-friction: bumping by title or drift-<tool> task excludes directories but counts files, while unrelated or other-tool bumps count directories and next files 3 frictions); the other checks ADR 0005's file-named-by-issue rule. Zero assertions map, both assert exact counted() and next() results on slimfit so setups conflict, and each rule must fail by its own name."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::pin::tests::a_call_names_the_pin_by_its_commit_or_its_file",
+      "hash": "b9cb02febf7271ef",
+      "reason": "Pure 2ms unit test of pin::named asserting cases the binary test does not check: the 6-hex minimum length boundary (05b05f rejected), a 10-hex hash in git grep, a path-suffixed pin file (/w/m/.bizkernel-rev), and rejecting a pin filename with an extra suffix (.bizkernel-rev.bak); merging into the binary test would spawn git and binary processes per case and obscure which boundary failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::pin::tests::a_pin_file_names_the_tool_as_a_whole_part",
+      "hash": "20273529f068b7f1",
+      "reason": "Pure 2ms unit test of pin::names_tool asserting cases the binary test does not check: hyphenated tool name (.agent-cli-rev), dot-separated filename (bizkernel.rev), non-matching tool (moonbit-cli), and substring/plural rejection (bizkernels.rev); the binary test only creates .slimfit-rev and tests none of those cases."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::pin::tests::the_commits_are_the_whole_hashes_added",
+      "hash": "db552435eb2b0410",
+      "reason": "Pure 2ms unit test of pin::commits asserting that removed '-' 40-hex hashes and short 7-hex hashes in git log -p output are excluded while added 40-hex hashes are kept; the binary test only commits one file with a single 40-hex hash and asserts none of those exclusions."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_bumps_a_tool_by_its_title_or_a_task_that_drifts_from_its_pin",
+      "hash": "fa0f0d0dfd5efcaa",
+      "reason": "Pure 2ms unit test of Issue::bumps asserting hyphen-to-underscore normalization (drift-agent_cli for agent-cli), rejection of other tools' drift tasks (drift-agent_xcode), non-tool drift kinds (drift-release), and prose mentions of drift-agent_cli; a_session_another_started_counts_as_that_one_s_and_at_any_depth asserts none of Issue::bumps (it tests session lineage), and the binary bump test only checks drift-slimfit without hyphens or prose/kind rejections."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_names_a_file_by_its_name_alone_in_the_sentence_of_the_tool_s_name",
+      "hash": "c99c8d8b2d797087",
+      "reason": "Pure 2ms unit test of Issue::names_by_name (also listed in truefit.toml for a-name-alone-is-the-one-tool-s-that-tracks-it) checking cases the binary test does not exercise: another tool naming the file (agent-xcode), a filename that only ends in the target name (OldClaims.swift), a root-level file (Claims.swift), and a filename without a dot (build/Makefile)."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::survey::tests::configuration_is_the_fits_files_the_agent_setup_and_the_scripts_factorium_runs",
+      "hash": "50ec27c6253857c3",
+      "reason": "Pure 2ms unit test of survey::is_config asserting 14 config paths (fits files, .claude/skills, .agents/skills, .git*, scripts/slow.sh) and 8 non-config paths (src/gate.sh, skills/slimfit/SKILL.md, .claude/skills-old/SKILL.md, .claude/settings.json, src/.gitmodules); an_absent_gitignored_directory_is_excluded_while_tracked_and_regular_files_still_count checks .gitignore handling on non-config paths and asserts none of is_config's rules."
     }
   ],
   "kept_files": [
@@ -460,6 +508,15 @@
       "function": "counted (closure)",
       "hash": "cf7da403fcad2e30",
       "reason": "Reached only when git is held in a clone at sent's ls-files, after the same clone's earlier asks answered: git past FRICTIONFIT_BOUND, at least a second of waiting, so no fast test reaches it; what it decides (the finding pushed, the read taken as named) is the held-git rule the slow held-git tests check at the scan and the checkouts"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "start": 174,
+      "end": 176,
+      "function": "counted (closure)",
+      "hash": "cf7da403fcad2e30",
+      "reason": "Reached only when git is held in a clone at sent's ls-files after the same clone's earlier asks answered: git must hang past FRICTIONFIT_BOUND (at least 1 s), so no fast test without process spawns and waiting can reach it; what it decides (pushing the finding and treating the file as named so the read waits) is the held-git rule already verified by the slow held-git tests."
     }
   ],
   "kept_mutants": [
