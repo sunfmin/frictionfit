@@ -347,6 +347,18 @@
       "test": "frictionfit-core::pin::tests::the_commits_are_the_whole_hashes_added",
       "hash": "db552435eb2b0410",
       "reason": "Pure 2ms unit test of pin::commits asserting that removed '-' 40-hex hashes and short 7-hex hashes in git log -p output are excluded while added 40-hex hashes are kept; the binary test only commits one file with a single 40-hex hash and asserts none of those exclusions."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_bumps_a_tool_by_its_title_or_a_task_that_drifts_from_its_pin",
+      "hash": "fa0f0d0dfd5efcaa",
+      "reason": "Pure 2ms unit test of Issue::bumps asserting hyphen-to-underscore normalization (drift-agent_cli for agent-cli), rejection of other tools' drift tasks (drift-agent_xcode), non-tool drift kinds (drift-release), and prose mentions of drift-agent_cli; a_session_another_started_counts_as_that_one_s_and_at_any_depth asserts none of Issue::bumps (it tests session lineage), and the binary bump test only checks drift-slimfit without hyphens or prose/kind rejections."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_names_a_file_by_its_name_alone_in_the_sentence_of_the_tool_s_name",
+      "hash": "c99c8d8b2d797087",
+      "reason": "Pure 2ms unit test of Issue::names_by_name (also listed in truefit.toml for a-name-alone-is-the-one-tool-s-that-tracks-it) checking cases the binary test does not exercise: another tool naming the file (agent-xcode), a filename that only ends in the target name (OldClaims.swift), a root-level file (Claims.swift), and a filename without a dot (build/Makefile)."
     }
   ],
   "kept_files": [
