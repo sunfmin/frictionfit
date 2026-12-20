@@ -460,6 +460,15 @@
       "function": "counted (closure)",
       "hash": "cf7da403fcad2e30",
       "reason": "Reached only when git is held in a clone at sent's ls-files, after the same clone's earlier asks answered: git past FRICTIONFIT_BOUND, at least a second of waiting, so no fast test reaches it; what it decides (the finding pushed, the read taken as named) is the held-git rule the slow held-git tests check at the scan and the checkouts"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "start": 174,
+      "end": 176,
+      "function": "counted (closure)",
+      "hash": "cf7da403fcad2e30",
+      "reason": "Reached only when git is held in a clone at sent's ls-files after the same clone's earlier asks answered: git must hang past FRICTIONFIT_BOUND (at least 1 s), so no fast test without process spawns and waiting can reach it; what it decides (pushing the finding and treating the file as named so the read waits) is the held-git rule already verified by the slow held-git tests."
     }
   ],
   "kept_mutants": [
