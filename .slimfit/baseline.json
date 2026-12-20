@@ -317,6 +317,18 @@
       "seconds": 1.475,
       "suite_seconds": 28.129,
       "reason": "Its time is the real binary's doctor once per case (8 cases, plus one next), each asking the stand-in factorium for the worker's issue and the real git which checkout tracks the named path: that tracking is what it checks. It already runs on one world, one init and one scan of the record (frictionfit#171 task 6, #18 task 4); fewer runs would drop a case."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it",
+      "hash": "62c49ce6a378c86f",
+      "reason": "Checks ADR 0012's path-alone rule (truefit promise a-path-alone-is-the-one-tool-s-that-tracks-it: untracked, neither, tool, unnamed, own, two, ops-library, alone, and next filing nothing); the other checks ADR 0012's distinct name-alone-beside-tool rule without ops-library (truefit promise a-name-alone-is-the-one-tool-s-that-tracks-it). Zero assertions map, folding ops-library alters the other's checkout list, and merging two ADR promises would hide which rule failed while saving only one init."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction",
+      "hash": "210448ec9bfa212e",
+      "reason": "Checks ADR 0005's tool-bump rule (truefit promise a-bump-s-look-is-no-friction: bumping by title or drift-<tool> task excludes directories but counts files, while unrelated or other-tool bumps count directories and next files 3 frictions); the other checks ADR 0005's file-named-by-issue rule. Zero assertions map, both assert exact counted() and next() results on slimfit so setups conflict, and each rule must fail by its own name."
     }
   ],
   "kept_files": [
