@@ -508,6 +508,15 @@
       "function": "counted (closure)",
       "hash": "cf7da403fcad2e30",
       "reason": "Reached only when git is held in a clone at sent's ls-files after the same clone's earlier asks answered: git must hang past FRICTIONFIT_BOUND (at least 1 s), so no fast test without process spawns and waiting can reach it; what it decides (pushing the finding and treating the file as named so the read waits) is the held-git rule already verified by the slow held-git tests."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "start": 212,
+      "end": 214,
+      "function": "counted (closure)",
+      "hash": "cf7da403fcad2e30",
+      "reason": "Reached only when git is held in a clone during sent's tracked/tracks_name ls-files call: places::git returns Err(held) only after hanging past FRICTIONFIT_BOUND (>= 1s), so no fast test without process spawns and waiting can reach it; pushing the finding and treating the file as named so the read waits is ADR 0004's held-git rule (same span cf7da403fcad2e30 previously kept at lines 174-176 before lines were added above it)."
     }
   ],
   "kept_mutants": [
