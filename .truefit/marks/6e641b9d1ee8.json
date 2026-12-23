@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**The directory above a directory the issue names**: sent to one crate, a worker searched every crate for a rule.",
+  "source": "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:20",
+  "why": "a rejected option, not a promise"
+}

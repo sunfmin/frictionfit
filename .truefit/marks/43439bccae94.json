@@ -1,6 +1,0 @@
-{
-  "mark": "not",
-  "sentence": "**The directory above a directory the issue names**: a worker sent to agent-cli's crate agent-help searched every crate for a rule the help should say.",
-  "source": "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:20",
-  "why": "a rejected option, not a promise"
-}

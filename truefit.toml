@@ -203,7 +203,7 @@ check = ["test a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_no
 name = "a-run-the-session-was-sent-to-is-no-miss"
 says = "a run that sentence had no part in must not count."
 source = "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:3"
-check = ["test a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none", "test a_worker_whose_issue_names_either_tool_of_a_detour_misses_none"]
+check = ["test a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none", "test a_worker_whose_issue_names_either_tool_of_a_detour_misses_none", "test tools_run_by_calls_of_one_message_are_no_detour_but_by_those_of_two_are"]
 
 [[promise]]
 name = "a-record-read-again-drops-what-it-no-longer-shows"
@@ -262,9 +262,9 @@ check = ["test a_glance_at_a_checkout_named_after_the_program_studied_is_no_fric
 # ADR 0012's.
 [[promise]]
 name = "a-path-alone-is-the-one-tool-s-that-tracks-it"
-says = "of the checkouts it mentions and the worker's own, only the tool's tracks the file."
+says = "of the checkouts whose name it holds and the worker's own, only the tool's tracks the file."
 source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:5"
-check = ["test a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it"]
+check = ["test a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it", "test a_directory_of_the_tool_s_name_in_the_issue_names_the_tool_for_a_path_alone"]
 
 [[promise]]
 name = "a-file-beside-a-surveyed-one-is-surveyed"
@@ -298,7 +298,7 @@ check = ["test a_missed_report_s_worker_reading_another_tool_s_skill_surveys_its
 
 [[promise]]
 name = "a-name-alone-is-the-one-tool-s-that-tracks-it"
-says = "where of the checkouts the issue mentions and the worker's own only the tool's tracks a file of that name."
+says = "where of the checkouts whose name the issue holds and the worker's own only the tool's tracks a file of that name."
 source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:11"
 check = ["test a_name_the_issue_writes_beside_the_tool_s_is_the_tool_s_alone_file_of_that_name", "test an_issue_names_a_file_by_its_name_alone_in_the_sentence_of_the_tool_s_name"]
 

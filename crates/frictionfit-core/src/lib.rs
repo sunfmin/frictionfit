@@ -112,6 +112,10 @@ pub const STEPS: &[&str] = &[
     "UPDATE scanned SET placed = 0 WHERE record IN (SELECT f.record FROM friction f \
        WHERE NOT EXISTS (SELECT 1 FROM working w \
          WHERE w.session = f.session AND w.tool = f.tool))",
+    // Those with a missed tool, once more: one run by a call of the message
+    // that read the other tool's help is dropped (ADR 0010).
+    "UPDATE scanned SET placed = 0 WHERE record IN (SELECT record FROM friction \
+       WHERE file LIKE '%#description')",
 ];
 
 /// How many days back `doctor` counts frictions.

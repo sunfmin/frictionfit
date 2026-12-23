@@ -707,6 +707,22 @@ fn an_issue_writes_a_path_alone_only_whole_and_from_a_directory_on() {
 }
 
 #[test]
+fn an_issue_holds_a_tool_s_name_as_a_word_or_a_whole_directory_of_a_path() {
+    for (text, held) in [
+        ("as moontractor does", true),
+        ("W=/h/worktrees/Moontractor/moontractor-90-1; cd $W", true),
+        ("cd ~/Developments/moontractor; ls", true),
+        // A part of a directory's name, and no path.
+        ("cd /h/worktrees/moontractor-90-1", false),
+        ("moontractor-90-1", false),
+    ] {
+        let (title, body) = (String::from("Keep"), text.to_owned());
+        let issue = Issue { title, body };
+        assert_eq!(issue.holds("moontractor"), held, "{text}");
+    }
+}
+
+#[test]
 fn a_survey_takes_in_the_files_beside_the_surveyed_one() {
     for (file, surveyed, taken) in [
         ("core/core.mbt", "core/json.mbt", true),

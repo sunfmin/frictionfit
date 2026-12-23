@@ -1013,7 +1013,7 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(11), "{export}");
+    assert_eq!(export["version"], json!(12), "{export}");
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
         "derived",
@@ -1781,6 +1781,52 @@ fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
         if let Some(name) = extra {
             let _ = std::fs::remove_file(checkouts.join(name).join(".git/index"));
         }
+    }
+}
+
+/// The words of the issue of `named-below-directory.jsonl`'s worker that
+/// hold moontractor's name: another session's call, its worktree's path.
+const NAMED_BELOW: &str = "Files read: `crates/factorium/src`, `service/factorium.mbt`, `service/named.mbt`\n\nW=/Users/felix/.local/share/factorium-rex/worktrees/moontractor/moontractor-90-1; cd $W; sed -n 30,75p service/factorium.mbt; sed -n 1,80p service/named.mbt";
+
+/// A path an issue names alone is the tool's where only a directory of a
+/// path in the issue is the tool's name; another checkout so named may be
+/// the one meant, as one named by a word may.
+#[test]
+fn a_directory_of_the_tool_s_name_in_the_issue_names_the_tool_for_a_path_alone() {
+    let world = surveyed("below-directory");
+    let origin = "git@github.com:sunfmin/moontractor.git";
+    let checkout = world.repo("checkouts/moontractor", origin);
+    world.repo("Developments/moontractor", origin);
+    world.checkouts(&[("moontractor", &checkout)]);
+    let (filing, named) = ("service/factorium.mbt", "service/named.mbt");
+    track(&world, "moontractor", filing);
+    track(&world, "moontractor", named);
+    let worktree = world.worker("factorium", "friction report factorium", NAMED_BELOW);
+    let ran = ".local/share/factorium-rex/worktrees/factorium/factorium-1021-1";
+    assert_eq!(
+        replayed_by(&world, "named-below-directory.jsonl", ran, &worktree),
+        Vec::<String>::new()
+    );
+    // slimfit tracks one of the two: its own only where the issue names it.
+    track(&world, "slimfit", named);
+    let one = &["moontractor:service/named.mbt"][..];
+    for (test, body, keys) in [
+        ("unmentioned", NAMED_BELOW.to_owned(), &[][..]),
+        ("word", format!("{NAMED_BELOW}\nAs slimfit does."), one),
+        (
+            "directory",
+            format!("{NAMED_BELOW}\ncd ~/Developments/slimfit"),
+            one,
+        ),
+        // A file the issue does not name.
+        (
+            "unnamed",
+            NAMED_BELOW.replace(named, "service/other.mbt"),
+            one,
+        ),
+    ] {
+        world.issue_body("factorium", 1, &body);
+        assert_eq!(counted_keys(&world), keys, "{test}");
     }
 }
 
@@ -3303,7 +3349,7 @@ fn a_v10_store_migrates_and_backfills_working_on_already_scanned_agy_records_wit
     assert_eq!(doctor["tools"][0]["sessions"], 3, "{doctor}");
 
     let (export, _) = world.run(&["db", "export"]);
-    assert_eq!(export["version"], json!(11), "{export}");
+    assert_eq!(export["version"], json!(12), "{export}");
     assert_eq!(
         export["tables"]["friction"].as_array().unwrap().len(),
         frictions_before,
@@ -3548,6 +3594,44 @@ fn a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none() {
     let both = ["truefit --help", "truefit model --help; lightbox --help"];
     runs(&world, "s-both", &both);
     misses_none(&world);
+}
+
+#[test]
+fn tools_run_by_calls_of_one_message_are_no_detour_but_by_those_of_two_are() {
+    let world = missing("missed-message", &["missed-not-one-message.jsonl"]);
+    listed(&world, &["tide-cli"]);
+    misses_none(&world);
+    // The second call in a message of its own.
+    let one = world.fixture("missed-not-one-message.jsonl", &date(1));
+    let (before, last) = one.trim_end().rsplit_once('\n').unwrap();
+    let two = format!("{before}\n{}\n", last.replace("msg_1", "msg_2"));
+    assert_ne!(two, one);
+    world.write_record("missed-not-one-message.jsonl", &two);
+    let store = world.0.join("store.db");
+    world.doctor(&["--since", &date(0)]);
+    let key = "tide-cli:skills/tide-cli/SKILL.md#description";
+    assert_eq!(counted_keys(&world), [key]);
+    // One the version before kept is dropped, its record read again, once.
+    world.write_record("missed-not-one-message.jsonl", &one);
+    let back = "PRAGMA user_version = 11";
+    let status = Command::new("sqlite3").arg(store).arg(back).status();
+    assert!(status.unwrap().success());
+    misses_none(&world);
+    // An `agy` entry is one message, whatever calls it holds.
+    let at = format!("{}T10:00:00Z", date(1));
+    let call = |command: &str| {
+        let line = agy_call_line(&at, "run_command", "CommandLine", command);
+        serde_json::from_str::<Value>(&line).unwrap()
+    };
+    let (mut both, tool) = (call("slimfit --help"), call("tide-cli --help"));
+    let calls = both["tool_calls"].as_array_mut().unwrap();
+    calls.push(tool["tool_calls"][0].clone());
+    let desk = world.outside().join("desk");
+    world.write_agy("conv-one", &format!("{both}\n"), &[&desk], None);
+    misses_none(&world);
+    let two = format!("{}\n{tool}\n", call("slimfit --help"));
+    world.write_agy("conv-two", &two, &[&desk], None);
+    assert_eq!(counted_keys(&world), [key]);
 }
 
 #[test]

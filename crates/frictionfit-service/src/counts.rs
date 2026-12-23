@@ -247,10 +247,10 @@ pub(crate) fn counted(
 const ROOT: &str = ".";
 
 /// Whether `worker`'s `issue` names `tool`'s `file`: as the tool's; by its
-/// path alone, where of the checkouts the issue mentions, and the worker's
-/// own, only `tool`, mentioned, tracks it; or by its name alone beside the
-/// tool's, where of those only `tool` tracks a file of that name (ADR 0012).
-/// The finding, when git is held in one.
+/// path alone, where of the checkouts whose name the issue holds, and the
+/// worker's own, only `tool`, its name held, tracks it; or by its name alone
+/// beside the tool's, where of those only `tool` tracks a file of that name
+/// (ADR 0012). The finding, when git is held in one.
 fn sent(
     host: &Host,
     worker: &Worker,
@@ -261,7 +261,7 @@ fn sent(
     if issue.names(tool, file) {
         return Ok(true);
     }
-    if issue.writes(file) && issue.mentions(tool) {
+    if issue.writes(file) && issue.holds(tool) {
         // Of a directory, git lists the files below it.
         return only(host, worker, issue, tool, |clone| {
             Ok(tracked(clone, &[file])? == [file])
@@ -273,8 +273,8 @@ fn sent(
     }
 }
 
-/// Whether, of the checkouts `issue` mentions and `worker`'s own, `tool`'s
-/// alone `tracks`, `tool` mentioned; the finding, when git is held in one.
+/// Whether, of the checkouts whose name `issue` holds and `worker`'s own,
+/// `tool`'s alone `tracks`, its name held; the finding, when git is held in one.
 fn only(
     host: &Host,
     worker: &Worker,
@@ -282,11 +282,11 @@ fn only(
     tool: &str,
     mut tracks: impl FnMut(&Path) -> Result<bool, Finding>,
 ) -> Result<bool, Finding> {
-    if !issue.mentions(tool) {
+    if !issue.holds(tool) {
         return Ok(false);
     }
     for (name, clone) in host.clones.iter().chain(&host.libraries) {
-        let meant = *name == worker.checkout || issue.mentions(name);
+        let meant = *name == worker.checkout || issue.holds(name);
         if meant && tracks(clone)? != (name == tool) {
             return Ok(false);
         }
