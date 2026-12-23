@@ -299,12 +299,6 @@
     },
     {
       "suite": "rust",
-      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
-      "hash": "87a97d4b67723ba3",
-      "reason": "Its assertions are on changes and db export (the store's version and tables, init's dry run and no-op write each appending no change, a scan's friction/ran/used changes once each with masked evidence, reported changes, the cursor, bad_cursor); next_all checks the reports filed and doctor's counts, none of these. The setups conflict: it needs the store before init, next_all a world begun with both fixtures, and a merge would hide which behaviour failed."
-    },
-    {
-      "suite": "rust",
       "test": "frictionfit-core::core::an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing",
       "hash": "add5415128e81826",
       "reason": "A unit test of Issue::names, the pure rule, in 2ms: it checks cases the binary's beside-thing test does not (the thing written as a path, another tool's thing, a part of a directory's name as the thing, another file beside the thing, a file not below the thing); the binary test checks the rule end to end through a worker's session. Moving these cases into the binary would cost a process per case and hide which part failed."
@@ -365,6 +359,24 @@
       "test": "frictionfit-core::survey::tests::configuration_is_the_fits_files_the_agent_setup_and_the_scripts_factorium_runs",
       "hash": "50ec27c6253857c3",
       "reason": "Pure 2ms unit test of survey::is_config asserting 14 config paths (fits files, .claude/skills, .agents/skills, .git*, scripts/slow.sh) and 8 non-config paths (src/gate.sh, skills/slimfit/SKILL.md, .claude/skills-old/SKILL.md, .claude/settings.json, src/.gitmodules); an_absent_gitignored_directory_is_excluded_while_tracked_and_regular_files_still_count checks .gitignore handling on non-config paths and asserts none of is_config's rules."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
+      "hash": "3682b86dc844d68e",
+      "reason": "Asserts the change-log and db export contract (ADR 0002 truefit promise one-change-per-thing: store version 12 and all 9 tables, init --dry-run and idempotent init appending one started change, scan appending friction/ran/used changes once each with evidence.text redacted vs unredacted in store, next --dry-run appending none and next appending reported changes once, cursor equality, and bad_cursor refusal); next_all checks report/comment filing and doctor counts and asserts none of these. Setups conflict because changes_since must start before init whereas next_all starts from both() already initialized with fixtures, and merging would hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_survey_takes_in_the_files_beside_the_surveyed_one",
+      "hash": "57b0eb32b111741d",
+      "reason": "Pure 2ms unit test of survey::beside (also referenced in truefit.toml for a-file-beside-a-surveyed-one-is-surveyed) asserting boundary cases the binary test a_file_read_alone_after_a_surveyed_one_of_its_directory_is_surveyed_too never checks: nested subdirectory rejection (core/a/core.mbt vs core/json.mbt), surveyed directory without a dot (docs/design.md vs docs/adr), and root-level files (README.md vs Cargo.toml); folding into the binary test would add process spawns per case and obscure which beside rule failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_holds_a_tool_s_name_as_a_word_or_a_whole_directory_of_a_path",
+      "hash": "c0b5b545c644db15",
+      "reason": "Pure 2ms unit test of Issue::holds asserting boundary cases the binary test a_directory_of_the_tool_s_name_in_the_issue_names_the_tool_for_a_path_alone never checks: case-insensitive directory matching (Moontractor), rejecting a directory name that only contains the tool name as a prefix (cd /h/worktrees/moontractor-90-1), and rejecting a hyphenated non-path word (moontractor-90-1); folding into the binary test would add process spawns per case and obscure which Issue::holds rule failed."
     }
   ],
   "kept_files": [
@@ -479,6 +491,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Keeping is already deep: keep each thing once with its change in one transaction (ADR 0002), the SQL and the change log hidden behind one method per kind and commit. The per-kind methods differ in their tables and columns; a generic keep over a trait would move that SQL into the row types or a side table, saving a line per kind and spreading the store's schema."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/issue.rs",
+      "prod_lines": 101,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "Compact Flux-verified pure module (101 lines) behind one struct (Issue) and six cohesive domain predicates (bumps, mentions, holds, names, names_by_name, writes) for ADR 0005, ADR 0010, and ADR 0012. Hides tokenization, path-suffix/thing-beside/sentence matching (names_beside, ends, apart), and drift-task matching behind the interface; word/path tokenization stays localized in naming.rs (shared with record.rs) and git-tracking checks stay in frictionfit-service/src/counts.rs per the pure-core split. Every test crosses the public Issue interface from tests/core.rs; its 9 commits in 90 days are new issue-matching rules landing in their one home (locality), not pass-throughs or fragmentation."
     }
   ],
   "kept_spans": [
@@ -508,6 +528,15 @@
       "function": "counted (closure)",
       "hash": "cf7da403fcad2e30",
       "reason": "Reached only when git is held in a clone at sent's ls-files after the same clone's earlier asks answered: git must hang past FRICTIONFIT_BOUND (at least 1 s), so no fast test without process spawns and waiting can reach it; what it decides (pushing the finding and treating the file as named so the read waits) is the held-git rule already verified by the slow held-git tests."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/counts.rs",
+      "start": 212,
+      "end": 214,
+      "function": "counted (closure)",
+      "hash": "cf7da403fcad2e30",
+      "reason": "Reached only when git is held in a clone during sent's tracked/tracks_name ls-files call: places::git returns Err(held) only after hanging past FRICTIONFIT_BOUND (>= 1s), so no fast test without process spawns and waiting can reach it; pushing the finding and treating the file as named so the read waits is ADR 0004's held-git rule (same span cf7da403fcad2e30 previously kept at lines 174-176 before lines were added above it)."
     }
   ],
   "kept_mutants": [
