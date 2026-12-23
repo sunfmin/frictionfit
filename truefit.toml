@@ -203,7 +203,7 @@ check = ["test a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_no
 name = "a-run-the-session-was-sent-to-is-no-miss"
 says = "a run that sentence had no part in must not count."
 source = "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:3"
-check = ["test a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none", "test a_worker_whose_issue_names_either_tool_of_a_detour_misses_none"]
+check = ["test a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none", "test a_worker_whose_issue_names_either_tool_of_a_detour_misses_none", "test tools_run_by_calls_of_one_message_are_no_detour_but_by_those_of_two_are"]
 
 [[promise]]
 name = "a-record-read-again-drops-what-it-no-longer-shows"
