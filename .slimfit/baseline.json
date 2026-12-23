@@ -365,6 +365,18 @@
       "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
       "hash": "3682b86dc844d68e",
       "reason": "Asserts the change-log and db export contract (ADR 0002 truefit promise one-change-per-thing: store version 12 and all 9 tables, init --dry-run and idempotent init appending one started change, scan appending friction/ran/used changes once each with evidence.text redacted vs unredacted in store, next --dry-run appending none and next appending reported changes once, cursor equality, and bad_cursor refusal); next_all checks report/comment filing and doctor counts and asserts none of these. Setups conflict because changes_since must start before init whereas next_all starts from both() already initialized with fixtures, and merging would hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_survey_takes_in_the_files_beside_the_surveyed_one",
+      "hash": "57b0eb32b111741d",
+      "reason": "Pure 2ms unit test of survey::beside (also referenced in truefit.toml for a-file-beside-a-surveyed-one-is-surveyed) asserting boundary cases the binary test a_file_read_alone_after_a_surveyed_one_of_its_directory_is_surveyed_too never checks: nested subdirectory rejection (core/a/core.mbt vs core/json.mbt), surveyed directory without a dot (docs/design.md vs docs/adr), and root-level files (README.md vs Cargo.toml); folding into the binary test would add process spawns per case and obscure which beside rule failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::an_issue_holds_a_tool_s_name_as_a_word_or_a_whole_directory_of_a_path",
+      "hash": "c0b5b545c644db15",
+      "reason": "Pure 2ms unit test of Issue::holds asserting boundary cases the binary test a_directory_of_the_tool_s_name_in_the_issue_names_the_tool_for_a_path_alone never checks: case-insensitive directory matching (Moontractor), rejecting a directory name that only contains the tool name as a prefix (cd /h/worktrees/moontractor-90-1), and rejecting a hyphenated non-path word (moontractor-90-1); folding into the binary test would add process spawns per case and obscure which Issue::holds rule failed."
     }
   ],
   "kept_files": [
