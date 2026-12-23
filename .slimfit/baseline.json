@@ -491,6 +491,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Keeping is already deep: keep each thing once with its change in one transaction (ADR 0002), the SQL and the change log hidden behind one method per kind and commit. The per-kind methods differ in their tables and columns; a generic keep over a trait would move that SQL into the row types or a side table, saving a line per kind and spreading the store's schema."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-core/src/issue.rs",
+      "prod_lines": 101,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "Compact Flux-verified pure module (101 lines) behind one struct (Issue) and six cohesive domain predicates (bumps, mentions, holds, names, names_by_name, writes) for ADR 0005, ADR 0010, and ADR 0012. Hides tokenization, path-suffix/thing-beside/sentence matching (names_beside, ends, apart), and drift-task matching behind the interface; word/path tokenization stays localized in naming.rs (shared with record.rs) and git-tracking checks stay in frictionfit-service/src/counts.rs per the pure-core split. Every test crosses the public Issue interface from tests/core.rs; its 9 commits in 90 days are new issue-matching rules landing in their one home (locality), not pass-throughs or fragmentation."
     }
   ],
   "kept_spans": [
