@@ -97,6 +97,18 @@ pub fn mentions(words: &[String], tool: &str) -> bool {
     false
 }
 
+/// Whether a directory of a path among `words` is `tool`'s name
+/// (`~/developments/<tool>`, `…/worktrees/<tool>/…`).
+pub fn holds_directory(words: &[String], tool: &str) -> bool {
+    let tool = tool.to_ascii_lowercase();
+    for word in words {
+        if word.contains('/') && word.split('/').any(|part| part == tool.as_str()) {
+            return true;
+        }
+    }
+    false
+}
+
 /// `text` without each block from `open` to `close`; one never closed runs
 /// to its end.
 fn without(text: &str, open: &str, close: &str) -> String {
