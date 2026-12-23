@@ -1,0 +1,7 @@
+{
+  "tree": "a994e3dcc505ad99d0b5c30795f3804e6121d21f+d1fba762150c532c",
+  "picker": "codex:01a2a2f1-49eb-70a3-9513-1f8d9920602f:default",
+  "author": "agy:438ef84f-9f00-5e1d-9e3b-774a5bceca80:default",
+  "none": "The core tests distinguish word and directory matches from partial names, and the binary tests cover unnamed files and competing checkouts both named and unnamed, exercising every listed decision.",
+  "added_lines": 16
+}
