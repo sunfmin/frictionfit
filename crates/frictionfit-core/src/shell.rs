@@ -22,8 +22,8 @@ pub struct Help {
 }
 
 /// What a command line reads: its help commands, the local paths it
-/// reads (absolute), the repositories it fetches (origin, file), the
-/// issues it files (`factorium worker file`, `factorium issue add`) or
+/// reads (absolute), those of them only `ls` read (`listed`), the
+/// repositories it fetches (origin, file), the issues it files (`factorium worker file`, `factorium issue add`) or
 /// comments on (`factorium issue comment`), each as its words after the
 /// subcommand that are no option, its checkout among them, one for each
 /// word of a `for` loop whose variable is one of them, the checkouts it
@@ -32,6 +32,7 @@ pub struct Help {
 pub struct Reads {
     pub helps: Vec<Help>,
     pub local: Vec<String>,
+    pub listed: Vec<String>,
     pub remote: Vec<(String, String)>,
     pub filings: Vec<Vec<String>>,
     pub registrations: Vec<String>,
@@ -126,9 +127,16 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             read_paths(name, args)
         };
         for word in words {
-            if let Some(path) = path_of(&word, &here, home)
-                && !reads.local.contains(&path)
-            {
+            let Some(path) = path_of(&word, &here, home) else {
+                continue;
+            };
+            let known = reads.local.contains(&path);
+            if name != "ls" {
+                reads.listed.retain(|listed| *listed != path);
+            } else if !known {
+                reads.listed.push(path.clone());
+            }
+            if !known {
                 reads.local.push(path);
             }
         }
