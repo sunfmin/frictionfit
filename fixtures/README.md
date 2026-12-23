@@ -6,10 +6,11 @@ Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fiel
 - `slimfit-keep-source.jsonl`: a real worker measuring a slow test (2026-12-05), its first 20 entries, cut before it filed on slimfit. After `slimfit keep` refuses, it reads src/keep.rs in a clone of slimfit. Expected: frictions for tool `slimfit`, file src/keep.rs; the help read before them `slimfit keep --help`, `slimfit help`.
 - `own-worktree-not-friction.jsonl`: synthetic. A session whose `cwd` is a worktree of agent-xcode itself reads agent-xcode's source. Expected: no friction.
 - `survey-cut-limits.jsonl`: a real worker of agent-cli (05efaa4d, 2026-12-08) measuring whether cut limits fit, its first 18 entries. It reads factorium's and bizkernel's `factorium.toml` in one call, then greps factorium's `crates`. Expected: no friction of bizkernel; `factorium:crates` counts.
-- `survey-lightbox-callers.jsonl`: a real worker of lightbox (8486f923, 2026-12-09) finding lightbox's callers, its first 15 entries: one `grep` over about ten repos' gate scripts, bizkernel's gate.sh among them. Expected: no friction.
-- `survey-library-callers.jsonl`: a real worker of factum (4e4e8579, 2026-12-09), its lines 112 and 118: checking factum's downstream users, each call greps opcore, a library, beside factorium (`Cargo.toml`s, `crates`). Expected: no friction.
+- `survey-lightbox-callers.jsonl`: one of lightbox (8486f923), its first 15 entries: one `grep` over about ten repos' gate scripts, bizkernel's among them. Expected: no friction.
+- `survey-library-callers.jsonl`: one of factum (4e4e8579), lines 112 and 118: each call greps opcore, a library, beside factorium (`Cargo.toml`s, `crates`). Expected: no friction.
 - `survey-gate-script.jsonl`: a real session of factorium's watch (bdecf7c0, 2026-12-09), its line 2045: it reads factorium's models/margin.sh, which factorium's gate.sh and slow.sh run. Expected: no friction.
 - `named-path-alone.jsonl`: one of slimfit (9ac6cdd8), line 406, its issue naming the path alone. Expected: no friction.
+- `named-below-directory.jsonl`: one of factorium (b96cf87a), line 88, its issue holding `moontractor` only in a path. Expected: no friction.
 - `survey-beside.jsonl`: one of tide-cli (cf95a447), lines 90 and 324. Expected: no friction.
 - `named-beside-thing.jsonl`: one of testopt (924d79a8), lines 83 to 121. Expected: no friction.
 - `survey-missed-description.jsonl`: one of tide-cli (3741224a), lines 111 and 128. Expected: no friction.

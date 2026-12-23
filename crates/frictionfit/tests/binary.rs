@@ -1778,6 +1778,52 @@ fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
     }
 }
 
+/// The words of the issue of `named-below-directory.jsonl`'s worker that
+/// hold moontractor's name: another session's call, its worktree's path.
+const NAMED_BELOW: &str = "Files read: `crates/factorium/src`, `service/factorium.mbt`, `service/named.mbt`\n\nW=/Users/felix/.local/share/factorium-rex/worktrees/moontractor/moontractor-90-1; cd $W; sed -n 30,75p service/factorium.mbt; sed -n 1,80p service/named.mbt";
+
+/// A path an issue names alone is the tool's where only a directory of a
+/// path in the issue is the tool's name; another checkout so named may be
+/// the one meant, as one named by a word may.
+#[test]
+fn a_directory_of_the_tool_s_name_in_the_issue_names_the_tool_for_a_path_alone() {
+    let world = surveyed("below-directory");
+    let origin = "git@github.com:sunfmin/moontractor.git";
+    let checkout = world.repo("checkouts/moontractor", origin);
+    world.repo("Developments/moontractor", origin);
+    world.checkouts(&[("moontractor", &checkout)]);
+    let (filing, named) = ("service/factorium.mbt", "service/named.mbt");
+    track(&world, "moontractor", filing);
+    track(&world, "moontractor", named);
+    let worktree = world.worker("factorium", "friction report factorium", NAMED_BELOW);
+    let ran = ".local/share/factorium-rex/worktrees/factorium/factorium-1021-1";
+    assert_eq!(
+        replayed_by(&world, "named-below-directory.jsonl", ran, &worktree),
+        Vec::<String>::new()
+    );
+    // slimfit tracks one of the two: its own only where the issue names it.
+    track(&world, "slimfit", named);
+    let one = &["moontractor:service/named.mbt"][..];
+    for (test, body, keys) in [
+        ("unmentioned", NAMED_BELOW.to_owned(), &[][..]),
+        ("word", format!("{NAMED_BELOW}\nAs slimfit does."), one),
+        (
+            "directory",
+            format!("{NAMED_BELOW}\ncd ~/Developments/slimfit"),
+            one,
+        ),
+        // A file the issue does not name.
+        (
+            "unnamed",
+            NAMED_BELOW.replace(named, "service/other.mbt"),
+            one,
+        ),
+    ] {
+        world.issue_body("factorium", 1, &body);
+        assert_eq!(counted_keys(&world), keys, "{test}");
+    }
+}
+
 /// A file an issue names by its name alone, in the sentence of the tool's
 /// name, is the tool's only where, of the checkouts it may mean, the tool's
 /// alone tracks a file of that name, below whichever directory.
