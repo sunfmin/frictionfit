@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 4757,
-      "test_lines": 5083,
-      "tests": 134,
+      "prod_lines": 4837,
+      "test_lines": 5221,
+      "tests": 140,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 3297,
+      "covered_lines": 3361,
       "uncovered_lines": 33
     }
   },
@@ -503,15 +503,6 @@
     {
       "suite": "rust",
       "file": "crates/frictionfit-service/src/counts.rs",
-      "start": 157,
-      "end": 159,
-      "function": "counted (closure)",
-      "hash": "cf7da403fcad2e30",
-      "reason": "Reached only when git is held in a clone at sent's ls-files, after the same clone's earlier asks answered: git past FRICTIONFIT_BOUND, at least a second of waiting, so no fast test reaches it; what it decides (the finding pushed, the read taken as named) is the held-git rule the slow held-git tests check at the scan and the checkouts"
-    },
-    {
-      "suite": "rust",
-      "file": "crates/frictionfit-service/src/counts.rs",
       "start": 174,
       "end": 176,
       "function": "counted (closure)",
@@ -555,8 +546,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 90,
-      "test_seconds": 21.597
+      "uncovered_lines": 94,
+      "test_seconds": 29.767
     }
   }
 }
