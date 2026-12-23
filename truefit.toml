@@ -268,26 +268,38 @@ check = ["test a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_trac
 
 [[promise]]
 name = "a-file-beside-a-surveyed-one-is-surveyed"
-says = "read by the same call, in the directory of a file the session read in several checkouts, not the root."
+says = "read by the same call, in the directory of a file the session read in several checkouts, not the root; or alone by a later call, two other checkouts surveyed."
 source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:7"
-check = ["test a_file_read_beside_a_surveyed_one_in_its_directory_and_call_is_surveyed_too", "test a_survey_takes_in_the_files_beside_the_surveyed_one"]
+check = ["test a_file_read_beside_a_surveyed_one_in_its_directory_and_call_is_surveyed_too", "test a_survey_takes_in_the_files_beside_the_surveyed_one", "test a_file_read_alone_after_a_surveyed_one_of_its_directory_is_surveyed_too"]
+
+[[promise]]
+name = "a-named-file-s-directory-is-its-look-around"
+says = "read by the call that reads the file, or a later one: its look around it."
+source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:6"
+check = ["test a_named_file_s_directory_is_no_friction_once_the_session_read_the_file"]
+
+[[promise]]
+name = "a-directory-only-listed-beside-spared-reads"
+says = "by a call whose other reads of the tool are each spared, its configuration or a named file among them"
+source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:8"
+check = ["test a_directory_listed_beside_configuration_or_a_named_file_alone_is_no_friction", "test a_path_only_ls_reads_is_listed"]
 
 [[promise]]
 name = "a-file-named-beside-a-thing-of-the-tool-s"
 says = "one sentence holds `<tool>'s <thing>` and the end of the file's path, and a directory above that end holds the thing between its hyphens."
-source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:8"
+source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:9"
 check = ["test a_file_named_beside_the_tool_s_thing_is_the_one_below_it_and_the_root_read_for_it_too", "test an_issue_names_a_file_in_the_sentence_of_a_thing_of_the_tool_s_below_that_thing"]
 
 [[promise]]
 name = "a-missed-report-s-worker-surveys-other-skills"
 says = "its when-to-use sentence is data for the one the worker rewrites, as a survey reads."
-source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:9"
+source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:10"
 check = ["test a_missed_report_s_worker_reading_another_tool_s_skill_surveys_its_when_to_use_sentence"]
 
 [[promise]]
 name = "a-name-alone-is-the-one-tool-s-that-tracks-it"
 says = "where of the checkouts whose name the issue holds and the worker's own only the tool's tracks a file of that name."
-source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:10"
+source = "docs/adr/0012-what-an-issue-s-own-work-reads-is-no-friction.md:11"
 check = ["test a_name_the_issue_writes_beside_the_tool_s_is_the_tool_s_alone_file_of_that_name", "test an_issue_names_a_file_by_its_name_alone_in_the_sentence_of_the_tool_s_name"]
 
 # ADR 0013's.

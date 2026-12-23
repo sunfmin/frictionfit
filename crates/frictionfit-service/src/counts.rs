@@ -17,6 +17,7 @@ use frictionfit_core::issue::Issue;
 use frictionfit_core::pin;
 use frictionfit_core::record::{Friction, shown_paths, skill};
 use frictionfit_core::report::missed_titled;
+use frictionfit_core::shell::reads;
 use frictionfit_core::survey::{beside, is_config};
 
 use crate::factorium::{Host, PROGRAM, Worker, finding};
@@ -33,9 +34,18 @@ pub(crate) struct Kept {
     /// Whether the session never ran the tool, and read nothing of it but
     /// its root and its README.
     front: bool,
-    /// The tool's other files its call read, each with whether the session
-    /// read the same file of another tool.
-    others: Vec<(String, bool)>,
+    /// The tool's other files its session had read by then.
+    others: Vec<Other>,
+}
+
+/// Another file of a friction's tool, read by the friction's call or before.
+struct Other {
+    file: String,
+    /// How many other checkouts it was surveyed with: the tools whose same
+    /// file the session read, or the checkouts its call read too.
+    surveyed: u64,
+    /// Whether the friction's own call read it.
+    with: bool,
 }
 
 /// Which frictions are asked for.
@@ -74,14 +84,18 @@ pub(crate) fn counted(
         }
     }
     // The files read of each tool that its repository ignores, or that are its
-    // configuration, read as data (ADR 0006): none for what is no tool (no
-    // longer listed, or with no program), or while git is held.
-    let mut spared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // configuration, read as data (ADR 0006), each with whether it is that:
+    // none for what is no tool (no longer listed, or with no program), or
+    // while git is held.
+    let mut spared: BTreeMap<String, BTreeMap<String, bool>> = BTreeMap::new();
     for (tool, reads) in by_tool(&kept) {
         let Some(clone) = host.clones.get(tool) else {
             continue;
         };
-        let files: BTreeSet<&str> = reads.iter().map(|r| r.friction.file.as_str()).collect();
+        let mut files: BTreeSet<&str> = reads.iter().map(|r| r.friction.file.as_str()).collect();
+        // Those read by one call with them, surveyed and so not kept, too.
+        let others = reads.iter().flat_map(|r| &r.others);
+        files.extend(others.filter(|o| o.with).map(|o| o.file.as_str()));
         match unlearned(clone, &Vec::from_iter(files)) {
             Ok(files) => drop(spared.insert(tool.to_owned(), files)),
             Err(held) => findings.push(held),
@@ -100,11 +114,35 @@ pub(crate) fn counted(
             ..
         } = kept;
         let (tool, file) = (&friction.tool, &friction.file);
-        if spared.get(tool).is_none_or(|files| files.contains(file)) {
+        let Some(unlearned) = spared.get(tool).filter(|files| !files.contains_key(file)) else {
+            return false;
+        };
+        let with = || others.iter().filter(|other| other.with);
+        // Beside a surveyed file, in its directory and its call; or alone of
+        // the tool in a later one, two other checkouts surveyed: one may be
+        // the session's own (ADR 0012).
+        let alone = with().next().is_none();
+        let surveys = |other: &Other| match other.with {
+            true => other.surveyed > 0,
+            false => alone && other.surveyed > 1,
+        };
+        if (others.iter()).any(|other| surveys(other) && beside(file, &other.file)) {
             return false;
         }
-        // Beside a surveyed file, in its directory and its call (ADR 0012).
-        if (others.iter()).any(|(other, surveyed)| *surveyed && beside(file, other)) {
+        // A directory only listed, by a call whose other reads of the tool
+        // are each spared, its configuration among them (ADR 0012); a worker's
+        // issue may name those left.
+        let end = format!("/{file}");
+        let lists = |shown: &String| {
+            let listed = reads(shown, "", &home).listed;
+            listed.iter().any(|path| path.ends_with(&end))
+        };
+        let listed = friction.evidence.calls.iter().any(lists);
+        let left: Vec<&Other> = with()
+            .filter(|other| other.surveyed == 0 && !unlearned.contains_key(&other.file))
+            .collect();
+        let configured = with().any(|other| unlearned.get(&other.file) == Some(&true));
+        if listed && configured && left.is_empty() {
             return false;
         }
         // A glance at a checkout named after the program studied, one that is
@@ -182,17 +220,23 @@ pub(crate) fn counted(
                     .filter(|other| other.session == friction.session && other.tool == *tool)
                     .map(|other| &other.file)
                     .filter(|other| *other != ROOT);
-                let unspared = others
-                    .filter(|other| spared.get(tool).is_none_or(|files| !files.contains(*other)));
+                let unspared = others.filter(|other| !unlearned.contains_key(*other));
                 let named: Vec<bool> = unspared.map(|other| names(other)).collect();
                 if !named.is_empty() && !named.contains(&false) {
                     return false;
                 }
             }
-            // The file itself, or the directory of one its call read; git
-            // held, the read waits.
-            let around = (others.iter().map(|(other, _)| other))
-                .filter(|other| other.rsplit_once('/').is_some_and(|(dir, _)| dir == file));
+            if listed && !left.is_empty() && left.iter().all(|other| names(&other.file)) {
+                return false;
+            }
+            // The file itself, or the directory of one its call read, or of
+            // a file (a name with a `.`) one before did; git held, the read
+            // waits.
+            let around = others.iter().filter(|other| {
+                (other.file.rsplit_once('/'))
+                    .is_some_and(|(dir, name)| dir == file && (other.with || name.contains('.')))
+            });
+            let around = around.map(|other| &other.file);
             !std::iter::once(file).chain(around).any(|file| names(file))
         })
     });
@@ -279,15 +323,16 @@ fn pinned_by(host: &Host, checkout: &str, tool: &str) -> Result<Vec<Pin>, Findin
 }
 
 /// Those of `files`, paths in the checkout at `clone`, read to learn nothing
-/// of its tool: the ones it ignores and its configuration; the finding, when
-/// git is held.
-fn unlearned(clone: &Path, files: &[&str]) -> Result<BTreeSet<String>, Finding> {
-    let mut spared = ignored(clone, files)?;
+/// of its tool: the ones it ignores (false) and its configuration (true); the
+/// finding, when git is held.
+fn unlearned(clone: &Path, files: &[&str]) -> Result<BTreeMap<String, bool>, Finding> {
+    let ignored = ignored(clone, files)?;
+    let mut spared: BTreeMap<_, _> = ignored.into_iter().map(|file| (file, false)).collect();
     let (scripts, tracked) = (factorium_run(clone), tracked(clone, files)?);
     let config = files
         .iter()
         .filter(|file| is_config(file, &scripts, &tracked));
-    spared.extend(config.map(|file| (*file).to_owned()));
+    spared.extend(config.map(|file| ((*file).to_owned(), true)));
     Ok(spared)
 }
 
@@ -342,10 +387,14 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
                  WHERE g.session = f.session AND g.tool = f.tool AND g.file <> '.' \
                  AND (g.file NOT GLOB 'README*' OR g.file GLOB '*/*')), \
                (SELECT json_group_array(json_array(o.file, \
-                   json(iif(EXISTS (SELECT 1 FROM friction g WHERE g.tool <> o.tool \
-                     AND g.session = o.session AND g.file = o.file), 'true', 'false')))) \
-                 FROM friction o WHERE o.record = f.record AND o.line = f.line \
-                 AND o.tool = f.tool AND o.file <> f.file) \
+                   max((SELECT count(DISTINCT g.tool) FROM friction g WHERE g.tool <> o.tool \
+                       AND g.session = o.session AND g.file = o.file), \
+                     (SELECT count(*) FROM surveyed s WHERE s.record = o.record \
+                       AND s.line = o.line AND s.checkout <> o.tool)), \
+                   json(iif(o.record = f.record AND o.line = f.line, 'true', 'false')))) \
+                 FROM friction o WHERE o.session = f.session \
+                 AND o.tool = f.tool AND o.file <> f.file \
+                 AND (o.at < f.at OR (o.record = f.record AND o.line = f.line))) \
              FROM friction f \
              WHERE NOT EXISTS (SELECT 1 FROM lineage l JOIN working w ON w.session = l.whose \
                WHERE l.session = f.session AND w.tool = f.tool) \
@@ -368,14 +417,19 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
     let rows = statement
         .query_map((&host.control_center, from), |row| {
             let others: String = row.get(8)?;
-            let others = serde_json::from_str(&others)
+            let others: Vec<(String, u64, bool)> = serde_json::from_str(&others)
                 .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+            let others = others.into_iter().map(|(file, surveyed, with)| Other {
+                file,
+                surveyed,
+                with,
+            });
             Ok(Kept {
                 record: row.get(0)?,
                 line: row.get(1)?,
                 friction: friction(row, 2)?,
                 front: row.get(7)?,
-                others,
+                others: others.collect(),
             })
         })
         .map_err(failed)?;

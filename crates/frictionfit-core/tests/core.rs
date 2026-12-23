@@ -736,6 +736,19 @@ fn a_survey_takes_in_the_files_beside_the_surveyed_one() {
     }
 }
 
+#[test]
+fn a_path_only_ls_reads_is_listed() {
+    let listed = |line: &str| frictionfit_core::shell::reads(line, "", "/h").listed;
+    assert_eq!(listed("ls ~/w/a /w/b; cat /w/c"), ["/h/w/a", "/w/b"]);
+    for line in [
+        "ls /w/a; grep -rn x /w/a",
+        "grep -rn x /w/a; ls /w/a",
+        "ls -d /w/a",
+    ] {
+        assert_eq!(listed(line), Vec::<String>::new(), "{line}");
+    }
+}
+
 /// An assistant line of the record whose message holds `content`.
 fn assistant(content: serde_json::Value) -> String {
     serde_json::json!({

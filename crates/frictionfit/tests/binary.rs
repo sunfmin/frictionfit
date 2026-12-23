@@ -1708,12 +1708,18 @@ fn track(world: &World, name: &str, file: &str) {
 /// A world begun now with two more tools, pstack-cli and mattpocock-cli,
 /// made alike, each cloned under `~/Developments`.
 fn made_alike(test: &str) -> World {
+    cloned(test, &["pstack-cli", "mattpocock-cli"])
+}
+
+/// A world begun now with each of `names` a tool more, cloned under
+/// `~/Developments`.
+fn cloned(test: &str, names: &[&str]) -> World {
     let world = bare(test);
-    for name in ["pstack-cli", "mattpocock-cli"] {
+    for name in names {
         let origin = format!("git@github.com:sunfmin/{name}.git");
         let checkout = world.repo(&format!("checkouts/{name}"), &origin);
         world.repo(&format!("Developments/{name}"), &origin);
-        world.checkouts(&[(name, &checkout)]);
+        world.checkouts(&[(*name, &checkout)]);
     }
     world
 }
@@ -2366,8 +2372,8 @@ fn a_file_read_beside_a_surveyed_one_in_its_directory_and_call_is_surveyed_too()
     let world = made_alike("beside");
     world.record("survey-beside.jsonl", &date(1));
     assert_eq!(counted_keys(&world), Vec::<String>::new());
-    // The same read in a call of its own, with no survey read; and one in
-    // the survey's call, of another directory.
+    // The same read in a call of its own, of a file surveyed in only two
+    // checkouts; and one in the survey's call, of another directory.
     let clone = "cd ~/Developments/pstack-cli";
     runs(
         &world,
@@ -2379,6 +2385,125 @@ fn a_file_read_beside_a_surveyed_one_in_its_directory_and_call_is_surveyed_too()
         ],
     );
     let keys = ["pstack-cli:cmd/main/main.mbt", "pstack-cli:core/core.mbt"];
+    assert_eq!(counted_keys(&world), keys);
+}
+
+/// The surveyed file's directory is a survey's in a later call too, another
+/// directory of the checkout is not.
+#[test]
+fn a_file_read_alone_after_a_surveyed_one_of_its_directory_is_surveyed_too() {
+    let names = [
+        "tide-xcode",
+        "moonlight",
+        "dockhand",
+        "moontractor",
+        "drumbeat",
+    ];
+    let world = cloned("survey-later", &names);
+    let worktree = world.worker("drumbeat", "The ledger", "Read the counts live.");
+    let ran = ".local/share/factorium-rex/worktrees/drumbeat/drumbeat-1-1";
+    let none = Vec::<String>::new();
+    assert_eq!(
+        replayed_by(&world, "survey-later.jsonl", ran, &worktree),
+        none
+    );
+    let clones = "cd ~/Developments";
+    runs(
+        &world,
+        "elsewhere",
+        &[
+            // Read before the survey.
+            &format!("{clones}; cat tide-xcode/service/early.mbt"),
+            &format!(
+                "{clones}; cat tide-xcode/service/a.mbt moonlight/live/b.mbt dockhand/core/c.mbt"
+            ),
+            &format!("{clones}; cat tide-xcode/core/moon.pkg"),
+            // Beside another read of the tool.
+            &format!("{clones}; cat tide-xcode/service/more.mbt tide-xcode/live/live.mbt"),
+        ],
+    );
+    let keys = [
+        "tide-xcode:core/moon.pkg",
+        "tide-xcode:live/live.mbt",
+        "tide-xcode:service/early.mbt",
+        "tide-xcode:service/more.mbt",
+    ];
+    assert_eq!(counted_keys(&world), keys);
+}
+
+/// Every other read of the call must be spared, and the directory only
+/// listed (`ls`).
+#[test]
+fn a_directory_listed_beside_configuration_or_a_named_file_alone_is_no_friction() {
+    let world = cloned("listed", &["tide-xcode", "md2json"]);
+    let cut = "[cut]\nsteps = [\"packaging/release.sh prepare $FACTORIUM_VERSION\"]\n";
+    let checkout = world.home().join("checkouts/tide-xcode");
+    std::fs::write(checkout.join("factorium.toml"), cut).unwrap();
+    track(&world, "tide-xcode", "packaging/release.sh");
+    let named = "tide-xcode's `[cut]` is an example, its test tide-xcode's `src/keep.rs`.";
+    let worktree = world.worker("md2json", "Cut on Linux", named);
+    let ran = ".local/share/factorium-rex/worktrees/md2json/md2json-15-1";
+    let none = Vec::<String>::new();
+    assert_eq!(
+        replayed_by(&world, "listed-beside-cut.jsonl", ran, &worktree),
+        none
+    );
+    // Beside the file its issue names; and that call by no worker.
+    let clone = "cd ~/Developments/tide-xcode";
+    let beside_named = format!("{clone}; cat src/keep.rs; ls docs");
+    let worktree = worktree.to_str().unwrap();
+    runs_in(&world, "named", &[(worktree, &beside_named)]);
+    assert_eq!(counted_keys(&world), none);
+    runs(
+        &world,
+        "counted",
+        &[
+            &beside_named,
+            // Beside configuration and a counted read; searched, not only
+            // listed; and listed alone.
+            &format!("{clone}; cat factorium.toml src/next.rs; ls tests"),
+            &format!("{clone}; cat factorium.toml; ls models; grep -rn cut models"),
+            &format!("{clone}; ls live"),
+        ],
+    );
+    let keys = [
+        "docs",
+        "live",
+        "models",
+        "src/keep.rs",
+        "src/next.rs",
+        "tests",
+    ];
+    assert_eq!(
+        counted_keys(&world),
+        keys.map(|file| format!("tide-xcode:{file}"))
+    );
+}
+
+/// The words of the issue of `named-directory-later.jsonl`'s worker.
+const NAMED_FUNCTION: &str = "tide-xcode now leaves `simhangar reap` out of what it counts, by its command line (`is_simulator_timer`, `project/clean.mbt`), so it does not wait for this.\n\nWrite as tide-xcode's `crates/help` does.";
+
+#[test]
+fn a_named_file_s_directory_is_no_friction_once_the_session_read_the_file() {
+    let world = cloned("named-later", &["tide-xcode", "simhangar"]);
+    track(&world, "tide-xcode", "project/clean.mbt");
+    let worktree = world.worker("simhangar", "The reaper stays", NAMED_FUNCTION);
+    let ran = ".local/share/factorium-rex/worktrees/simhangar/simhangar-17-1";
+    let (name, none) = ("named-directory-later.jsonl", Vec::<String>::new());
+    assert_eq!(replayed_by(&world, name, ran, &worktree), none);
+    // A session that reads the file only after its directory; and one that
+    // read a directory the issue names, then the one above it.
+    let worktree = worktree.to_str().unwrap();
+    let grep = "grep -rn timer ~/Developments/tide-xcode/project";
+    let calls = [grep, "cat ~/Developments/tide-xcode/project/clean.mbt"];
+    runs_in(&world, "never", &calls.map(|call| (worktree, call)));
+    assert_eq!(counted_keys(&world), ["tide-xcode:project"]);
+    let calls = [
+        "ls ~/Developments/tide-xcode/crates/help",
+        "grep -rn pipe ~/Developments/tide-xcode/crates",
+    ];
+    runs_in(&world, "above", &calls.map(|call| (worktree, call)));
+    let keys = ["tide-xcode:crates", "tide-xcode:project"];
     assert_eq!(counted_keys(&world), keys);
 }
 

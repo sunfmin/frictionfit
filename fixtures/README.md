@@ -9,11 +9,7 @@ Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fiel
 - `survey-lightbox-callers.jsonl`: one of lightbox (8486f923), its first 15 entries: one `grep` over about ten repos' gate scripts, bizkernel's among them. Expected: no friction.
 - `survey-library-callers.jsonl`: one of factum (4e4e8579), lines 112 and 118: each call greps opcore, a library, beside factorium (`Cargo.toml`s, `crates`). Expected: no friction.
 - `survey-gate-script.jsonl`: one of factorium's watch (bdecf7c0), line 2045: it reads factorium's models/margin.sh, which factorium's gate.sh and slow.sh run. Expected: no friction.
-- `named-path-alone.jsonl`: one of slimfit (9ac6cdd8), line 406, its issue naming the path alone. Expected: no friction.
-- `named-below-directory.jsonl`: one of factorium (b96cf87a), line 88, its issue holding `moontractor` only in a path. Expected: no friction.
-- `survey-beside.jsonl`: one of tide-cli (cf95a447), lines 90 and 324. Expected: no friction.
-- `named-beside-thing.jsonl`: one of testopt (924d79a8), lines 83 to 121. Expected: no friction.
-- `survey-missed-description.jsonl`: one of tide-cli (3741224a), lines 111 and 128. Expected: no friction.
+- Real, by checkout, session, lines, no friction expected of any: `named-path-alone` (slimfit 9ac6cdd8, 406), `named-below-directory` (factorium b96cf87a, 88; its issue holds `moontractor` only in a path), `survey-beside` (tide-cli cf95a447, 90, 324), `named-beside-thing` (testopt 924d79a8, 83–121), `survey-missed-description` (tide-cli 3741224a, 111, 128), `survey-later` (drumbeat f306854d, 228, 262, 347), `named-directory-later` (simhangar 5a6cde63, 128, 136), `listed-beside-cut` (md2json d4b42133, 42, 98).
 - `missed-named.jsonl`: synthetic. The person names `mattpocock-cli`, and the agent's next call runs `mattpocock-cli help upstream`. Expected: one missed-tool friction of it; none when it ran in the control center. Its message holds `USER-SAID-THIS`, which no report may quote.
 - `missed-detour.jsonl`: synthetic. For one request the agent runs `slimfit --help`, then `mattpocock-cli help upstream`. Expected: one missed-tool friction of the second, none of `slimfit`.
 - `missed-not-<shape>.jsonl`: synthetic, real shapes wrongly counted. Expected: no missed tool. The `issue-names-…` ran in hoist's workers' worktrees, 1 to 3, `gate-step` in 1's. `main-ran-subagent` is of `main-ran`'s subagent.
