@@ -8,7 +8,7 @@ Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fiel
 - `survey-cut-limits.jsonl`: a real worker of agent-cli (05efaa4d, 2026-12-08) measuring whether cut limits fit, its first 18 entries. It reads factorium's and bizkernel's `factorium.toml` in one call, then greps factorium's `crates`. Expected: no friction of bizkernel; `factorium:crates` counts.
 - `survey-lightbox-callers.jsonl`: one of lightbox (8486f923), its first 15 entries: one `grep` over about ten repos' gate scripts, bizkernel's among them. Expected: no friction.
 - `survey-library-callers.jsonl`: one of factum (4e4e8579), lines 112 and 118: each call greps opcore, a library, beside factorium (`Cargo.toml`s, `crates`). Expected: no friction.
-- `survey-gate-script.jsonl`: a real session of factorium's watch (bdecf7c0, 2026-12-09), its line 2045: it reads factorium's models/margin.sh, which factorium's gate.sh and slow.sh run. Expected: no friction.
+- `survey-gate-script.jsonl`: one of factorium's watch (bdecf7c0), line 2045: it reads factorium's models/margin.sh, which factorium's gate.sh and slow.sh run. Expected: no friction.
 - `named-path-alone.jsonl`: one of slimfit (9ac6cdd8), line 406, its issue naming the path alone. Expected: no friction.
 - `named-below-directory.jsonl`: one of factorium (b96cf87a), line 88, its issue holding `moontractor` only in a path. Expected: no friction.
 - `survey-beside.jsonl`: one of tide-cli (cf95a447), lines 90 and 324. Expected: no friction.
