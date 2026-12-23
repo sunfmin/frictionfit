@@ -63,7 +63,7 @@ const VERSION: &str = match option_env!("FRICTIONFIT_RELEASE") {
 /// It is no detour when the session was sent to either tool, or was at another step:
 ///
 /// - the help run first, or the tool run, was of `factorium worker …`, the worker's protocol: such help is passed over, so a help of another tool before or after it still counts;
-/// - one tool call ran both tools;
+/// - one tool call ran both tools, or tool calls of one assistant message did, the other tool's help and then the tool, whatever results came between (in a Claude Code record, entries of one `message.id`; in an `agy` transcript, one entry): neither was picked before the other;
 /// - the person's message spoke of the other tool, or a worker's issue, in its title or body as they are now, of either tool: by its name, by words that run together are its name (`Matt pocock CLI`), or by a file of its own (`factorium.toml`);
 /// - it was a subagent's, whose prompt, or a message sent it later, spoke of either tool, or whose session's main record ran the tool or spoke of it (the person's message, or what the agent wrote) before the subagent ran it;
 /// - the instructions loaded into the session (its `CLAUDE.md` files) name the command run, its program and subcommand, as code (`rolesmith doctor <role>`); a help they name still counts;

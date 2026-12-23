@@ -1,6 +1,6 @@
 # Fixtures
 
-Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fields a scan reads: `type`, `cwd`, `sessionId`, `timestamp`, and each assistant entry's `text` and `tool_use` (`name`, `input`); of a person's message (`origin.kind` `human`), its `content`, only in the missed-tool fixtures. Tool results are left out, but the one `missed-not-not-installed.jsonl` is about.
+Claude Code session records (`~/.claude/projects/*.jsonl`), cut down to the fields a scan reads: `type`, `cwd`, `sessionId`, `timestamp`, and each assistant entry's `text` and `tool_use` (`name`, `input`); of a person's message (`origin.kind` `human`), its `content`, only in the missed-tool fixtures. Tool results are left out, but in `missed-not-not-installed.jsonl` and `missed-not-one-message.jsonl`.
 
 - `agent-xcode-render-runtime.jsonl`: a real worker building a todo app (2026-12-05). After `agent-xcode help render` it looks for the render runtime's source, locally, then through `gh api repos/sunfmin/agent-xcode/git/trees/…` and `gh api …/contents/…`. Expected: frictions for tool `agent-xcode`, the help read before them `agent-xcode help render`, `agent-xcode help l10n`, `agent-xcode inventory --help`.
 - `slimfit-keep-source.jsonl`: a real worker measuring a slow test (2026-12-05), its first 20 entries, cut before it filed on slimfit. After `slimfit keep` refuses, it reads src/keep.rs in a clone of slimfit. Expected: frictions for tool `slimfit`, file src/keep.rs; the help read before them `slimfit keep --help`, `slimfit help`.

@@ -17,10 +17,13 @@ use crate::{AgentText, Excerpt};
 /// of a person's message, only its words (`naming::said`), which a scan
 /// matches against the tools' names and never keeps, as of a subagent's
 /// prompt (`told`); of the instructions the harness loaded, the commands they
-/// name (`instructed`).
+/// name (`instructed`). `message` is the id of the message it is of, which
+/// Claude Code writes as an entry for each block: none where the record names
+/// none, the entry then a message of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub session: String,
+    pub message: Option<String>,
     pub cwds: Vec<String>,
     pub edits: Vec<String>,
     pub at: String,
@@ -98,6 +101,7 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
     };
     Some(Entry {
         session,
+        message: value.get("message").and_then(|said| text(said, "id")),
         cwds,
         edits,
         at,
@@ -292,6 +296,7 @@ pub fn agy_entry(line: &str, session: &str, workspaces: &[String], home: &str) -
     }
     Some(Entry {
         session: session.to_owned(),
+        message: None,
         cwds,
         edits,
         at,
@@ -645,6 +650,9 @@ fn is_false(value: &bool) -> bool {
 /// installed, and what it read of the tools and of the others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
+    /// The message its latest entry is of: that entry's line, where the
+    /// record names none.
+    message: String,
     helps: Vec<Help>,
     text: Option<String>,
     working: Vec<String>,
@@ -677,16 +685,20 @@ enum Search {
     #[default]
     Before,
     /// Its latest calls each ran one tool's help, and no other tool: that
-    /// tool, and the calls as evidence shows them.
-    Reading { tool: String, calls: Vec<String> },
+    /// tool, the calls as evidence shows them, and the last one's message.
+    Reading {
+        tool: String,
+        calls: Vec<String>,
+        message: String,
+    },
     /// Over: a tool's command, a second tool or other work came after.
     Over,
 }
 
 impl Search {
-    /// The search after a call, shown as `shown`, that ran `runs` of tools,
-    /// none of them the worker's protocol.
-    fn after(self, runs: &[&Run], shown: &str) -> Search {
+    /// The search after a call of `message`, shown as `shown`, that ran
+    /// `runs` of tools, none of them the worker's protocol.
+    fn after(self, runs: &[&Run], shown: &str, message: &str) -> Search {
         let Some(first) = runs.first() else {
             // Work before the first help is no step of the search; after it,
             // it is what the help was read for.
@@ -702,22 +714,23 @@ impl Search {
         }
         let mut read = match self {
             Search::Before => Vec::new(),
-            Search::Reading { tool, calls } if tool == first.name => calls,
+            Search::Reading { tool, calls, .. } if tool == first.name => calls,
             _ => return Search::Over,
         };
         push_unique(&mut read, shown);
         Search::Reading {
             tool: first.name.clone(),
             calls: read,
+            message: message.to_owned(),
         }
     }
 }
 
 impl Request {
-    /// Takes a call, shown as `shown`, that ran `runs` of tools, or an edit,
-    /// that ran none.
-    fn searched(&mut self, runs: &[&Run], shown: &str) {
-        self.search = std::mem::take(&mut self.search).after(runs, shown);
+    /// Takes a call of `message`, shown as `shown`, that ran `runs` of tools,
+    /// or an edit, that ran none.
+    fn searched(&mut self, runs: &[&Run], shown: &str, message: &str) {
+        self.search = std::mem::take(&mut self.search).after(runs, shown, message);
     }
 }
 
@@ -788,6 +801,7 @@ impl Session {
         checkouts: &[Checkout],
     ) -> Taken {
         let mut taken = Taken::default();
+        self.message = entry.message.clone().unwrap_or_else(|| line.to_string());
         if let Some(said) = &entry.said {
             self.request = Request {
                 said: said.clone(),
@@ -800,7 +814,7 @@ impl Session {
             self.instructed.insert((program.clone(), sub.clone()));
         }
         if !entry.edits.is_empty() {
-            self.request.searched(&[], "");
+            self.request.searched(&[], "", &self.message);
         }
         for path in entry.cwds.iter().chain(&entry.edits) {
             if let Some(place) = places.get(path) {
@@ -935,7 +949,7 @@ impl Session {
         }
         // A worker's read of its protocol's help is no step of a search.
         tools.retain(|run| !(protocol(run) && run.help));
-        self.request.searched(&tools, &call.shown);
+        self.request.searched(&tools, &call.shown, &self.message);
     }
 
     /// Whether `call` found `tool` not installed.
@@ -976,11 +990,16 @@ impl Session {
 
     /// The detour that ends in `run`, by `call`: the tool whose help alone
     /// was read before it, and those calls. None when something sent the
-    /// session to either tool (ADR 0010): the call runs the other too, the
-    /// person spoke of the other, a subagent's prompt of either, `run` is a
-    /// worker's protocol, or the session's instructions name the command run.
+    /// session to either tool (ADR 0010): the call, or its message,
+    /// runs the other too, the person spoke of the other, a subagent's prompt
+    /// of either, `run` is a worker's protocol, or the session's instructions name the command run.
     fn detour(&self, run: &Run, call: &Call) -> Option<(&str, &[String])> {
-        let Search::Reading { tool, calls } = &self.request.search else {
+        let Search::Reading {
+            tool,
+            calls,
+            message,
+        } = &self.request.search
+        else {
             return None;
         };
         let told = call.runs.iter().any(|ran| {
@@ -990,6 +1009,7 @@ impl Session {
         });
         let sent = told
             || protocol(run)
+            || *message == self.message
             || call.runs.iter().any(|ran| &ran.name == tool)
             || mentions(&self.request.said, tool)
             || mentions(&self.told, tool)
