@@ -29,6 +29,14 @@ impl Issue {
         mentioned(&self.title) || mentioned(&self.body)
     }
 
+    /// Whether it holds `tool`'s name: it speaks of it, or a directory of a
+    /// path it writes is that name. A tool's checkout is meant by either; a
+    /// person's words name none by a path.
+    pub fn holds(&self, tool: &str) -> bool {
+        let below = |text: &str| naming::holds_directory(&naming::words(text), tool);
+        self.mentions(tool) || below(&self.title) || below(&self.body)
+    }
+
     /// Whether a line of it names `file` as `tool`'s: below the tool's name
     /// (`~/Developments/<tool>/<file>`), or right after it
     /// (`<tool>'s <file>:77`), where a word with no `/` or `.` is a command's,
