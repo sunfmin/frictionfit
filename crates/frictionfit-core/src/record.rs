@@ -667,6 +667,10 @@ pub struct Session {
     /// Its reads of a tool it works on that a survey may yet pair, each by
     /// the record line it was on.
     waiting: Vec<(i64, Friction)>,
+    /// Named missed-tool candidates whose only runs so far asked for help or
+    /// version: confirmed once the session runs a non-help, non-version
+    /// command of the tool, each by the record line of its first run (ADR 0010).
+    pending: BTreeMap<String, (i64, Friction)>,
 }
 
 /// The request a session is on, from a person's message to their next (the
@@ -758,16 +762,18 @@ fn gate_step(run: &Run, places: &BTreeMap<String, Place>, checkouts: &[Checkout]
     false
 }
 
-/// What one entry gives: its frictions, missed tools (ADR 0008) among them; the tools whose own repository it
-/// ran in or that it filed or commented on an issue of, whose source the
-/// session reads, before and after, as their own; the tools its calls ran;
-/// the checkouts its calls read, tools or not, those it works on among them: reading several,
-/// it is a survey; and the session's reads of its own tools a survey pairs
-/// with the same file of another tool's (ADR 0006), by the record line each
-/// was read on, which never count but show that.
+/// What one entry gives: its read frictions; its missed-tool frictions
+/// (ADR 0008), each by the record line the tool was first run on; the tools
+/// whose own repository it ran in or that it filed or commented on an issue of,
+/// whose source the session reads, before and after, as their own; the tools
+/// its calls ran; the checkouts its calls read, tools or not, those it works on
+/// among them: reading several, it is a survey; and the session's reads of its
+/// own tools a survey pairs with the same file of another tool's (ADR 0006), by
+/// the record line each was read on, which never count but show that.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Taken {
     pub frictions: Vec<Friction>,
+    pub missed: Vec<(i64, Friction)>,
     pub working: Vec<String>,
     pub used: Vec<String>,
     pub read: Vec<String>,
@@ -865,7 +871,7 @@ impl Session {
                 self.mark_working(taken, name);
             }
         }
-        self.runs(entry, call, places, checkouts, taken);
+        self.runs(line, entry, call, places, checkouts, taken);
         // What it read, local or fetched: each repository's origin and file.
         let mut read: Vec<(&str, &str)> = Vec::new();
         for path in &call.local {
@@ -923,12 +929,15 @@ impl Session {
         }
     }
 
-    /// Takes the tools `call` of `entry` runs: one the session runs for the
-    /// first time, does not work on and has installed is missed (ADR 0008)
-    /// when the person named it in this request, or by a detour, unless that
-    /// run was a step of the gate.
+    /// Takes the tools `call` of `entry` on line `line` runs: one the session
+    /// runs for the first time, does not work on and has installed is missed
+    /// (ADR 0008) when the person named it in this request, or by a detour,
+    /// unless that run was a step of the gate. A named tool whose first run
+    /// only asks for its help or version waits until the session executes a
+    /// non-help, non-version command of it (ADR 0010).
     fn runs(
         &mut self,
+        line: i64,
         entry: &Entry,
         call: &Call,
         places: &BTreeMap<String, Place>,
@@ -938,13 +947,25 @@ impl Session {
         let mut tools = call.tools(checkouts);
         for run in &tools {
             push_unique(&mut taken.used, &run.name);
-            if self.ran.insert(run.name.clone())
+            if self.ran.insert(run.name.clone()) {
+                if !self.working.contains(&run.name)
+                    && !self.absent(call, &run.name)
+                    && let Some(missed) = self.missed(run, entry, call)
+                    && (missed.evidence.named || !gate_step(run, places, checkouts))
+                {
+                    if missed.evidence.named && run.inspects() {
+                        self.pending.insert(run.name.clone(), (line, missed));
+                    } else {
+                        taken.missed.push((line, missed));
+                    }
+                }
+            } else if !run.inspects()
                 && !self.working.contains(&run.name)
                 && !self.absent(call, &run.name)
-                && let Some(missed) = self.missed(run, entry, call)
-                && (missed.evidence.named || !gate_step(run, places, checkouts))
+                && let Some((first_line, mut missed)) = self.pending.remove(&run.name)
             {
-                taken.frictions.push(missed);
+                push_unique(&mut missed.evidence.calls, &call.shown);
+                taken.missed.push((first_line, missed));
             }
         }
         // A worker's read of its protocol's help is no step of a search.

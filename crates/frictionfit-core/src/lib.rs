@@ -116,6 +116,10 @@ pub const STEPS: &[&str] = &[
     // that read the other tool's help is dropped (ADR 0010).
     "UPDATE scanned SET placed = 0 WHERE record IN (SELECT record FROM friction \
        WHERE file LIKE '%#description')",
+    // Those with a missed tool, once more: a named tool only asked for its
+    // help or version is dropped (ADR 0010).
+    "UPDATE scanned SET placed = 0 WHERE record IN (SELECT record FROM friction \
+       WHERE file LIKE '%#description')",
 ];
 
 /// How many days back `doctor` counts frictions.

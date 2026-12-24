@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**Telling a subject from a tool to use** (\"point the skill at dockhand's commands\"): words alone do not say and user messages are never kept.",
+  "source": "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:25"
+}
