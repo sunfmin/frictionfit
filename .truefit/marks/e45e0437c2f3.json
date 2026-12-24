@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**It was not installed** when the call's answer says `command not found` of it (Claude Code records only): agents choose from installed tools.",
+  "source": "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:17"
+}

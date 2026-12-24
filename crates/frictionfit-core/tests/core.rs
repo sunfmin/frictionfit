@@ -1280,16 +1280,20 @@ fn git_show_of_a_revision_s_file_reads_it_where_git_runs() {
 
 #[test]
 fn the_programs_a_command_line_runs_are_told_once_each_in_order_with_their_subcommand() {
-    let line = "cd ~/r && slimfit --help; FOO=1 timeout 20 mattpocock-cli help upstream | head; slimfit check";
+    let line = "cd ~/r && command -v slimfit; command -V slimfit; command -pv slimfit; slimfit --version; slimfit -V; slimfit --help; FOO=1 timeout 20 mattpocock-cli help upstream | head; command -p slimfit check";
     let runs = reads(&format!("{line}; slimfit check"), "/w", "/h").runs;
-    let runs = Vec::from_iter(runs.iter().map(|run| (&*run.name, &*run.sub, run.help)));
+    let runs = Vec::from_iter(
+        runs.iter()
+            .map(|run| (&*run.name, &*run.sub, run.help, run.version)),
+    );
     assert_eq!(
         runs,
         [
-            ("slimfit", "", true),
-            ("mattpocock-cli", "help", true),
-            ("head", "", false),
-            ("slimfit", "check", false),
+            ("slimfit", "", false, true),
+            ("slimfit", "", true, false),
+            ("mattpocock-cli", "help", true, false),
+            ("head", "", false, false),
+            ("slimfit", "check", false, false),
         ]
     );
 }
@@ -1571,4 +1575,280 @@ fn an_issue_bumps_a_tool_by_its_title_or_a_task_that_drifts_from_its_pin() {
         };
         assert_eq!(issue.bumps("agent-cli"), bumps, "{title}: {}", issue.body);
     }
+}
+
+#[test]
+fn a_named_tool_only_asked_for_help_or_version_is_no_missed_tool() {
+    use std::collections::BTreeMap;
+
+    use frictionfit_core::record::{Checkout, Session, entry};
+    use serde_json::json;
+
+    let checkouts = [Checkout {
+        name: String::from("dockhand"),
+        origin: String::from("github.com/sunfmin/dockhand"),
+        program: true,
+        gate: Vec::new(),
+    }];
+    let places = BTreeMap::new();
+    let user = entry(
+        &json!({
+            "type": "user",
+            "sessionId": "s-inspect",
+            "timestamp": "2026-12-24T02:19:29Z",
+            "cwd": "/w",
+            "origin": {"kind": "human"},
+            "message": {"content": "Check how dockhand automated screen recording"},
+        })
+        .to_string(),
+        "/h",
+    )
+    .expect("user");
+    let bash = |at: &str, cmd: &str| {
+        entry(
+            &json!({
+                "type": "assistant",
+                "sessionId": "s-inspect",
+                "timestamp": at,
+                "cwd": "/w",
+                "message": {"content": [
+                    {"type": "tool_use", "id": at, "name": "Bash", "input": {"command": cmd}},
+                ]},
+            })
+            .to_string(),
+            "/h",
+        )
+        .expect("bash")
+    };
+
+    let mut session = Session::default();
+    assert!(
+        session
+            .take(0, &user, &places, &checkouts)
+            .missed
+            .is_empty()
+    );
+    for (line, cmd) in [
+        (
+            1,
+            "command -v dockhand; dockhand --version; dockhand --help 2>&1 | head -120",
+        ),
+        (2, "dockhand $c --help"),
+        (3, "dockhand help mac"),
+        (4, "dockhand -h"),
+        (5, "dockhand -V"),
+    ] {
+        let taken = session.take(
+            line,
+            &bash(&format!("2026-12-24T02:20:0{line}Z"), cmd),
+            &places,
+            &checkouts,
+        );
+        assert!(taken.missed.is_empty(), "{cmd}: {:?}", taken.missed);
+        assert!(taken.frictions.is_empty(), "{cmd}: {:?}", taken.frictions);
+    }
+}
+
+#[test]
+fn a_named_tool_asked_for_help_first_and_then_run_is_still_missed() {
+    use std::collections::BTreeMap;
+
+    use frictionfit_core::record::{Checkout, Place, Session, entry, missed_file};
+    use serde_json::json;
+
+    let checkouts = [Checkout {
+        name: String::from("dockhand"),
+        origin: String::from("github.com/sunfmin/dockhand"),
+        program: true,
+        gate: Vec::new(),
+    }];
+    let user = |at: &str, content: &str| {
+        entry(
+            &json!({
+                "type": "user",
+                "sessionId": "s-use",
+                "timestamp": at,
+                "cwd": "/w",
+                "origin": {"kind": "human"},
+                "message": {"content": content},
+            })
+            .to_string(),
+            "/h",
+        )
+        .expect("user")
+    };
+    let bash = |at: &str, cmd: &str| {
+        entry(
+            &json!({
+                "type": "assistant",
+                "sessionId": "s-use",
+                "timestamp": at,
+                "cwd": "/w",
+                "message": {"content": [
+                    {"type": "tool_use", "id": at, "name": "Bash", "input": {"command": cmd}},
+                ]},
+            })
+            .to_string(),
+            "/h",
+        )
+        .expect("bash")
+    };
+
+    // Help first, then a real command in the same request: emits on the real
+    // command, keyed by the first run's line and carrying both calls.
+    let places = BTreeMap::new();
+    let mut session = Session::default();
+    session.take(
+        0,
+        &user("2026-12-24T02:00:00Z", "Run dockhand"),
+        &places,
+        &checkouts,
+    );
+    let help = session.take(
+        1,
+        &bash("2026-12-24T02:00:10Z", "dockhand --help"),
+        &places,
+        &checkouts,
+    );
+    assert!(help.missed.is_empty());
+    let real = session.take(
+        2,
+        &bash("2026-12-24T02:00:20Z", "dockhand doctor"),
+        &places,
+        &checkouts,
+    );
+    assert_eq!(real.missed.len(), 1);
+    let (line, friction) = &real.missed[0];
+    assert_eq!(*line, 1);
+    assert_eq!(friction.tool, "dockhand");
+    assert_eq!(friction.file, missed_file("dockhand"));
+    assert_eq!(friction.at, "2026-12-24T02:00:10Z");
+    assert!(friction.evidence.named);
+    assert_eq!(
+        friction.evidence.calls,
+        ["dockhand --help", "dockhand doctor"]
+    );
+    // A further real command emits nothing more.
+    assert!(
+        session
+            .take(
+                3,
+                &bash("2026-12-24T02:00:30Z", "dockhand status"),
+                &places,
+                &checkouts,
+            )
+            .missed
+            .is_empty()
+    );
+
+    // Version in one request, real command in a later request without re-naming.
+    let mut across = Session::default();
+    across.take(
+        0,
+        &user("2026-12-24T03:00:00Z", "Use dockhand"),
+        &places,
+        &checkouts,
+    );
+    assert!(
+        across
+            .take(
+                1,
+                &bash("2026-12-24T03:00:10Z", "dockhand --version"),
+                &places,
+                &checkouts,
+            )
+            .missed
+            .is_empty()
+    );
+    across.take(
+        2,
+        &user("2026-12-24T03:00:20Z", "Go ahead"),
+        &places,
+        &checkouts,
+    );
+    let confirmed = across.take(
+        3,
+        &bash("2026-12-24T03:00:30Z", "dockhand doctor"),
+        &places,
+        &checkouts,
+    );
+    assert_eq!(confirmed.missed.len(), 1);
+    assert_eq!(confirmed.missed[0].0, 1);
+
+    // Version and real command in the same tool call: one call kept once.
+    let mut same = Session::default();
+    same.take(
+        0,
+        &user("2026-12-24T04:00:00Z", "Use dockhand"),
+        &places,
+        &checkouts,
+    );
+    let one = same.take(
+        1,
+        &bash(
+            "2026-12-24T04:00:10Z",
+            "dockhand --version; dockhand doctor",
+        ),
+        &places,
+        &checkouts,
+    );
+    assert_eq!(one.missed.len(), 1);
+    assert_eq!(
+        one.missed[0].1.evidence.calls,
+        ["dockhand --version; dockhand doctor"]
+    );
+
+    // Help first, then edits the tool's own repository before running a real command.
+    let mut worked = Session::default();
+    let mut edit_places = BTreeMap::new();
+    edit_places.insert(
+        String::from("/h/dockhand/src/main.rs"),
+        Place {
+            origin: String::from("github.com/sunfmin/dockhand"),
+            file: String::from("src/main.rs"),
+        },
+    );
+    worked.take(
+        0,
+        &user("2026-12-24T05:00:00Z", "Fix dockhand"),
+        &edit_places,
+        &checkouts,
+    );
+    assert!(
+        worked
+            .take(
+                1,
+                &bash("2026-12-24T05:00:10Z", "dockhand --help"),
+                &edit_places,
+                &checkouts,
+            )
+            .missed
+            .is_empty()
+    );
+    let edit = entry(
+        &json!({
+            "type": "assistant",
+            "sessionId": "s-use",
+            "timestamp": "2026-12-24T05:00:20Z",
+            "cwd": "/w",
+            "message": {"content": [
+                {"type": "tool_use", "id": "e1", "name": "Edit", "input": {"file_path": "/h/dockhand/src/main.rs"}},
+            ]},
+        })
+        .to_string(),
+        "/h",
+    )
+    .expect("edit");
+    worked.take(2, &edit, &edit_places, &checkouts);
+    assert!(
+        worked
+            .take(
+                3,
+                &bash("2026-12-24T05:00:30Z", "dockhand doctor"),
+                &edit_places,
+                &checkouts,
+            )
+            .missed
+            .is_empty()
+    );
 }

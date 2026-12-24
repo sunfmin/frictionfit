@@ -41,13 +41,22 @@ pub struct Reads {
 
 /// A program a command line runs: its name, its subcommand (its first word,
 /// empty when that is an option or it has none), whether it was asked for
-/// its help, and the directory it ran in.
+/// its help, whether it was asked for its version, and the directory it ran in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Run {
     pub name: String,
     pub sub: String,
     pub help: bool,
+    pub version: bool,
     pub dir: String,
+}
+
+impl Run {
+    /// Whether this run only inspects the program's help or version rather than
+    /// executing a command of it.
+    pub fn inspects(&self) -> bool {
+        self.help || self.version
+    }
 }
 
 /// What the command line `line` reads, run in `cwd` by a user whose home
@@ -85,6 +94,7 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             name: name.to_owned(),
             sub: subcommand(args),
             help: asks_help(args),
+            version: asks_version(args),
             dir: dir.clone(),
         };
         if !reads.runs.contains(&run) {
@@ -259,6 +269,17 @@ fn asks_help(args: &[String]) -> bool {
     false
 }
 
+/// Whether a program given `args` asks for its version: `--version` or `-V`
+/// anywhere.
+fn asks_version(args: &[String]) -> bool {
+    for arg in args {
+        if arg == "--version" || arg == "-V" {
+            return true;
+        }
+    }
+    false
+}
+
 /// `filing` once for each value of each of `loops` (a `for` loop's variable
 /// and values) whose variable is one of its words, the last such loop first.
 fn each_of(filing: Vec<String>, loops: &[(String, Vec<String>)]) -> Vec<Vec<String>> {
@@ -327,22 +348,36 @@ fn cd(args: &[String], dir: &str, before: &str, home: &str) -> Option<String> {
 
 /// The words of a simple command from the program it runs: assignments,
 /// keywords and programs that run another (`sudo`, `env`, `timeout 20`,
-/// `xargs`) left out. None for a `case` header.
+/// `xargs`) left out. None for a `case` header or `command -v`/`-V`, which
+/// queries a name without running it.
 fn command_words(words: Vec<String>) -> Vec<String> {
     let mut before: usize = 0;
     // The words a prefix takes before the program it runs.
     let mut skip_operand = false;
+    let mut command_builtin = false;
     for text in &words {
         let text = text.as_str();
         let prefix = if skip_operand && !text.starts_with('-') {
             skip_operand = false;
             true
+        } else if command_builtin && text.starts_with('-') {
+            if text == "--" {
+                command_builtin = false;
+            } else if !text.starts_with("--") && (text.contains('v') || text.contains('V')) {
+                return Vec::new();
+            }
+            true
         } else {
+            command_builtin = false;
             match text {
                 "case" | "select" | "function" => return Vec::new(),
                 "if" | "then" | "else" | "elif" | "fi" | "do" | "done" | "while" | "until"
-                | "!" | "{" | "}" | "time" | "sudo" | "env" | "command" | "nohup" | "exec"
-                | "builtin" | "nice" | "xargs" => true,
+                | "!" | "{" | "}" | "time" | "sudo" | "env" | "nohup" | "exec" | "builtin"
+                | "nice" | "xargs" => true,
+                "command" => {
+                    command_builtin = true;
+                    true
+                }
                 "timeout" => {
                     skip_operand = true;
                     true

@@ -223,12 +223,12 @@ fn scan_record(
         // pairs.
         let at = places.of(&entry.paths(scan.checkouts));
         let mut taken = session.take(index, &entry, &at, scan.checkouts);
-        taken.frictions.retain(|friction| {
-            let main = friction.missed().then(|| main_record(&file.path)).flatten();
+        taken.missed.retain(|(_, friction)| {
+            let main = main_record(&file.path);
             !main.is_some_and(|main| knew(&main, &friction.tool, &friction.at, scan.home))
         });
-        for friction in taken.frictions.iter().filter(|one| one.missed()) {
-            missed.insert((index, friction.tool.clone()), friction.clone());
+        for (line, friction) in &taken.missed {
+            missed.insert((*line, friction.tool.clone()), friction.clone());
         }
         for tool in &taken.used {
             used.insert((entry.session.clone(), tool.clone()));
@@ -253,7 +253,7 @@ fn scan_record(
             .frictions
             .into_iter()
             .map(|friction| (index, friction));
-        for (line, friction) in frictions.chain(taken.own) {
+        for (line, friction) in frictions.chain(taken.missed).chain(taken.own) {
             if friction.at.as_str() < scan.start {
                 continue;
             }

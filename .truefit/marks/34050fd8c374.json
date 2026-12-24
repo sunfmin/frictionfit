@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Help/version-only sessions are left out above; one that still runs a command counts, and its worker files it here.",
+  "source": "docs/adr/0010-a-run-the-session-was-sent-to-is-no-missed-tool.md:25"
+}

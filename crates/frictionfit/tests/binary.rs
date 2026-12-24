@@ -1013,7 +1013,11 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     assert_eq!(code, 0, "{export}");
     let before = export["cursor"].as_str().expect("export's cursor");
     // `db export` answers the store migrated, each of its tables.
-    assert_eq!(export["version"], json!(12), "{export}");
+    assert_eq!(
+        export["version"],
+        json!(frictionfit_core::STEPS.len()),
+        "{export}"
+    );
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
         "derived",
@@ -2838,7 +2842,7 @@ fn agy_transcript_records_frictions_incrementally_and_respects_since() {
         .partition(|row| row["file"] == "skills/slimfit/SKILL.md#description");
     assert_eq!(
         missed[0]["evidence"],
-        json!({ "calls": ["slimfit keep --help"], "helps": [], "named": true,
+        json!({ "calls": ["slimfit keep --help && slimfit check"], "helps": [], "named": true,
                 "text": "Checking slimfit help first." }),
         "{missed:?}"
     );
@@ -3349,7 +3353,11 @@ fn a_v10_store_migrates_and_backfills_working_on_already_scanned_agy_records_wit
     assert_eq!(doctor["tools"][0]["sessions"], 3, "{doctor}");
 
     let (export, _) = world.run(&["db", "export"]);
-    assert_eq!(export["version"], json!(12), "{export}");
+    assert_eq!(
+        export["version"],
+        json!(frictionfit_core::STEPS.len()),
+        "{export}"
+    );
     assert_eq!(
         export["tables"]["friction"].as_array().unwrap().len(),
         frictions_before,
@@ -3453,7 +3461,7 @@ fn a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_not_in_the_con
     assert_eq!(
         named["evidence"],
         json!({
-            "calls": ["mattpocock-cli help upstream"],
+            "calls": ["mattpocock-cli help upstream", "mattpocock-cli check"],
             "helps": [],
             "text": "Following mattpocock-cli's review steps for this repository.",
             "named": true,
@@ -3521,7 +3529,7 @@ fn next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_descr
         json!({ "type": "assistant", "cwd": desk, "sessionId": "s-later", "timestamp": at,
                 "message": { "role": "assistant", "content": [
                     { "type": "tool_use", "id": "t1", "name": "Bash", "input": {
-                        "command": "mattpocock-cli --help" } } ] } }),
+                        "command": "mattpocock-cli check" } } ] } }),
     ];
     let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
     world.write_record("s-later.jsonl", &text);
@@ -3799,4 +3807,84 @@ fn a_record_read_again_drops_or_rewrites_the_misses_it_shows_otherwise_each_a_ch
     assert!(status.unwrap().success());
     assert_eq!(counted_keys(&world), [MISSED_KEY]);
     assert_eq!(world.frictions(), kept);
+}
+
+#[test]
+fn a_named_tool_only_asked_for_help_or_version_is_not_missed_and_re_read_drops_it() {
+    let world = missing("missed-inspect", &[]);
+    listed(&world, &["dockhand"]);
+    let desk = world.outside().join("desk");
+    let at = |sec: &str| format!("{}T10:00:{sec}.000Z", date(1));
+    let user = |session: &str, text: &str| {
+        json!({ "type": "user", "cwd": desk, "sessionId": session, "timestamp": at("00"),
+                "origin": { "kind": "human" },
+                "message": { "role": "user", "content": text } })
+    };
+    let call = |session: &str, id: &str, sec: &str, cmd: &str| {
+        json!({ "type": "assistant", "cwd": desk, "sessionId": session, "timestamp": at(sec),
+                "message": { "role": "assistant", "content": [
+                    { "type": "tool_use", "id": id, "name": "Bash", "input": { "command": cmd } }
+                ] } })
+    };
+
+    // Inspecting help and version only: never counted.
+    let inspect = [
+        user("s-inspect", "Check how dockhand did it"),
+        call(
+            "s-inspect",
+            "t1",
+            "10",
+            "command -v dockhand; dockhand --version; dockhand --help 2>&1 | head -120",
+        ),
+        call("s-inspect", "t2", "20", "dockhand $c --help"),
+        call("s-inspect", "t3", "30", "dockhand help mac"),
+    ];
+    let inspect_text: String = inspect.iter().map(|line| format!("{line}\n")).collect();
+    world.write_record("inspect.jsonl", &inspect_text);
+    misses_none(&world);
+
+    // One an older release kept on line 1 is dropped when the migration
+    // re-reads records with a missed tool, once.
+    let record = world
+        .home()
+        .join(".claude/projects/-work/inspect.jsonl")
+        .to_string_lossy()
+        .into_owned();
+    let store = world.0.join("store.db");
+    let seed = format!(
+        "INSERT INTO friction (record, line, tool, file, session, at, evidence) \
+         VALUES ('{record}', 1, 'dockhand', 'skills/dockhand/SKILL.md#description', \
+           's-inspect', '{}', '{{\"calls\":[\"dockhand --help\"],\"helps\":[],\"named\":true}}'); \
+         PRAGMA user_version = 12;",
+        at("10")
+    );
+    let status = Command::new("sqlite3").arg(&store).arg(&seed).status();
+    assert!(status.unwrap().success());
+    misses_none(&world);
+
+    // Incremental scan: help first records nothing; once a real command is
+    // appended later, the missed tool is recorded at the first run's line.
+    let help_only = [
+        user("s-used", "Run dockhand"),
+        call("s-used", "u1", "10", "dockhand --help"),
+    ];
+    let help_text: String = help_only.iter().map(|line| format!("{line}\n")).collect();
+    world.write_record("used.jsonl", &help_text);
+    misses_none(&world);
+    let with_real = format!(
+        "{help_text}{}\n",
+        call("s-used", "u2", "20", "dockhand doctor")
+    );
+    world.write_record("used.jsonl", &with_real);
+    let dockhand = "dockhand:skills/dockhand/SKILL.md#description";
+    assert_eq!(counted_keys(&world), [dockhand]);
+    let [row] = &world.frictions()[..] else {
+        panic!("not one friction: {:?}", world.frictions());
+    };
+    assert_eq!(row["line"], 1, "{row}");
+    assert_eq!(
+        row["evidence"]["calls"],
+        json!(["dockhand --help", "dockhand doctor"]),
+        "{row}"
+    );
 }
