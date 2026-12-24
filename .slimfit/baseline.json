@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 4837,
-      "test_lines": 5221,
-      "tests": 140,
+      "prod_lines": 4950,
+      "test_lines": 5717,
+      "tests": 148,
       "failures": 0,
       "test_seconds": 0.192,
-      "covered_lines": 3361,
+      "covered_lines": 3439,
       "uncovered_lines": 33
     }
   },
@@ -362,12 +362,6 @@
     },
     {
       "suite": "rust",
-      "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
-      "hash": "3682b86dc844d68e",
-      "reason": "Asserts the change-log and db export contract (ADR 0002 truefit promise one-change-per-thing: store version 12 and all 9 tables, init --dry-run and idempotent init appending one started change, scan appending friction/ran/used changes once each with evidence.text redacted vs unredacted in store, next --dry-run appending none and next appending reported changes once, cursor equality, and bad_cursor refusal); next_all checks report/comment filing and doctor counts and asserts none of these. Setups conflict because changes_since must start before init whereas next_all starts from both() already initialized with fixtures, and merging would hide which behaviour failed."
-    },
-    {
-      "suite": "rust",
       "test": "frictionfit-core::core::a_survey_takes_in_the_files_beside_the_surveyed_one",
       "hash": "57b0eb32b111741d",
       "reason": "Pure 2ms unit test of survey::beside (also referenced in truefit.toml for a-file-beside-a-surveyed-one-is-surveyed) asserting boundary cases the binary test a_file_read_alone_after_a_surveyed_one_of_its_directory_is_surveyed_too never checks: nested subdirectory rejection (core/a/core.mbt vs core/json.mbt), surveyed directory without a dot (docs/design.md vs docs/adr), and root-level files (README.md vs Cargo.toml); folding into the binary test would add process spawns per case and obscure which beside rule failed."
@@ -523,15 +517,6 @@
     {
       "suite": "rust",
       "file": "crates/frictionfit-service/src/counts.rs",
-      "start": 174,
-      "end": 176,
-      "function": "counted (closure)",
-      "hash": "cf7da403fcad2e30",
-      "reason": "Reached only when git is held in a clone at sent's ls-files after the same clone's earlier asks answered: git must hang past FRICTIONFIT_BOUND (at least 1 s), so no fast test without process spawns and waiting can reach it; what it decides (pushing the finding and treating the file as named so the read waits) is the held-git rule already verified by the slow held-git tests."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/frictionfit-service/src/counts.rs",
       "start": 212,
       "end": 214,
       "function": "counted (closure)",
@@ -575,8 +560,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 94,
-      "test_seconds": 29.767
+      "uncovered_lines": 92,
+      "test_seconds": 25.6
     }
   }
 }

@@ -1280,7 +1280,7 @@ fn git_show_of_a_revision_s_file_reads_it_where_git_runs() {
 
 #[test]
 fn the_programs_a_command_line_runs_are_told_once_each_in_order_with_their_subcommand() {
-    let line = "cd ~/r && command -v slimfit; command -V slimfit; command -pv slimfit; slimfit --version; slimfit -V; slimfit --help; FOO=1 timeout 20 mattpocock-cli help upstream | head; command -p slimfit check";
+    let line = "cd ~/r && command -v slimfit; command -V slimfit; command -pv slimfit; slimfit --version; slimfit -V; slimfit --help; FOO=1 timeout 20 mattpocock-cli help upstream | head; command -p docfit check; command -- truefit check; slimfit check";
     let runs = reads(&format!("{line}; slimfit check"), "/w", "/h").runs;
     let runs = Vec::from_iter(
         runs.iter()
@@ -1293,6 +1293,8 @@ fn the_programs_a_command_line_runs_are_told_once_each_in_order_with_their_subco
             ("slimfit", "", true, false),
             ("mattpocock-cli", "help", true, false),
             ("head", "", false, false),
+            ("docfit", "check", false, false),
+            ("truefit", "check", false, false),
             ("slimfit", "check", false, false),
         ]
     );
