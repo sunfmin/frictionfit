@@ -1,0 +1,39 @@
+{
+  "tip": "79ce5bfd900059e7429c046a82bcc9375efee91d",
+  "from": "1e35509e3234d10736713c707d18192054bf3fe1",
+  "pool": 32,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:276:16: replace == with != in asks_version",
+        "outcome": "killed",
+        "at": "3:16"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:954:47: replace || with && in Session::runs",
+        "outcome": "killed",
+        "at": "17:47"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:953:21: replace && with || in Session::runs",
+        "outcome": "unviable",
+        "at": "16:21"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:956:46: replace && with || in Session::runs",
+        "outcome": "killed",
+        "at": "19:46"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:962:23: delete ! in Session::runs",
+        "outcome": "killed",
+        "at": "25:23"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:854:9: replace Session::call with ()",
+        "outcome": "killed",
+        "at": "10:9"
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "tree": "79ce5bfd900059e7429c046a82bcc9375efee91d+12d9456adb166d87",
+  "picker": "agy:8b1aa29a-a1f2-49ff-9d6e-845af94c08bf:default",
+  "author": "agy:2f789f94-ea43-5d7f-8376-5b8222dc30b5:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:366:47: replace && with || in command_words",
+        "why": "Makes any short flag to `command` (like `command -p slimfit check`) return empty, which is masked because the test immediately appends a duplicate `; slimfit check`.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:363:35: replace && with || in command_words",
+        "why": "Keeps skipping non-flag words after `command -p` (dropping `command -p slimfit check`), which the trailing duplicate `; slimfit check` in the shell test masks.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 57
+}
