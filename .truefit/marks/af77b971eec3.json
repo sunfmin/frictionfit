@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**Every shell command that may write (a script given the file, a redirection, `git push`)**: what a script does cannot be read from the call, and a push may carry no change of the session's own.",
+  "source": "docs/adr/0015-a-session-that-changes-a-tool-s-repository-works-on-it.md:11"
+}

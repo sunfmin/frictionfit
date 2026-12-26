@@ -162,7 +162,7 @@ check = ["test the_watch_makes_no_friction_but_with_factorium"]
 [[promise]]
 name = "unknown-workers-file-nothing"
 says = "One issue it does not answer is a finding, and its worker's frictions wait for the next run."
-source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:14"
+source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:13"
 check = ["test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
 
 # ADR 0006's.
@@ -345,3 +345,16 @@ name = "a-read-off-the-pin-still-counts"
 says = "A read of the tool at another commit, or of its working tree in a call that names no pin, still counts"
 source = "docs/adr/0014-a-read-at-the-pinned-reference-is-no-friction.md:10"
 check = ["test a_worker_reading_the_tool_at_the_revision_its_checkout_pins_makes_no_friction"]
+
+# ADR 0015's.
+[[promise]]
+name = "a-session-that-changes-the-repository-works-on-the-tool"
+says = "a commit in another repository spares no read."
+source = "docs/adr/0015-a-session-that-changes-a-tool-s-repository-works-on-it.md:7"
+check = ["test a_shell_change_of_the_tool_s_repository_spares_its_reads_and_one_elsewhere_does_not", "test a_commit_and_a_sed_in_place_change_files_and_what_only_reads_changes_none"]
+
+[[promise]]
+name = "a-commit-only-shown-changes-nothing"
+says = "One that only shows what it would commit (`--dry-run` and the options that imply it) changes nothing."
+source = "docs/adr/0015-a-session-that-changes-a-tool-s-repository-works-on-it.md:7"
+check = ["test a_commit_and_a_sed_in_place_change_files_and_what_only_reads_changes_none"]

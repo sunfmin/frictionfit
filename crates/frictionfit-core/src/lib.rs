@@ -43,7 +43,7 @@ agent_help::binary!(BINARY);
 /// - `friction`: each friction found, by the record line it was found on,
 ///   its evidence as JSON (`record::Evidence`).
 /// - `working`: each session that ran in a tool's own repository, edited a
-///   file in it, filed or commented on an issue of it, or registered its
+///   file in it or committed to it, filed or commented on an issue of it, or registered its
 ///   checkout, whose reads of that tool's source are no frictions.
 /// - `reported`: each friction `next --all` filed or commented, and the
 ///   report it went into, so none is filed twice. Which tools have reports
@@ -129,6 +129,12 @@ pub const STEPS: &[&str] = &[
            WHERE w.session = f.session AND w.tool = f.tool) \
          AND NOT EXISTS (SELECT 1 FROM surveyed s \
            WHERE s.record = f.record AND s.line = f.line AND s.checkout <> f.tool))",
+    // Each record with an unexcluded friction is read again, once: `working`
+    // rows of shell commands that change a repository (`shell::Reads::edits`)
+    // are backfilled.
+    "UPDATE scanned SET placed = 0 WHERE record IN (SELECT f.record FROM friction f \
+       WHERE NOT EXISTS (SELECT 1 FROM working w \
+         WHERE w.session = f.session AND w.tool = f.tool))",
 ];
 
 /// How many days back `doctor` counts frictions.
