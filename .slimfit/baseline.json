@@ -426,14 +426,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/frictionfit-service/src/scan.rs",
-      "prod_lines": 318,
-      "commits_90d": 12,
-      "commits_total": 12,
-      "reason": "Deep already: one pub(crate) entry, scan(store, host, since, findings, read), hides multi-engine record discovery (Claude Code JSONL and agy transcripts with inherited workspace chains from conversation_summaries.db), incremental byte/line/placed scanning, path placement, and transactional persistence behind private helpers; tests go strictly through doctor and next. Its recent growth from 210 to 318 lines was agy discovery landing cleanly inside the same seam; splitting it out would create a single-caller shallow module."
-    },
-    {
-      "suite": "rust",
       "file": "crates/frictionfit-service/src/places.rs",
       "prod_lines": 242,
       "commits_90d": 6,
@@ -511,6 +503,14 @@
       "commits_90d": 9,
       "commits_total": 9,
       "reason": "Compact Flux-verified pure module (101 lines) behind one struct (Issue) and six cohesive domain predicates (bumps, mentions, holds, names, names_by_name, writes) for ADR 0005, ADR 0010, and ADR 0012. Hides tokenization, path-suffix/thing-beside/sentence matching (names_beside, ends, apart), and drift-task matching behind the interface; word/path tokenization stays localized in naming.rs (shared with record.rs) and git-tracking checks stay in frictionfit-service/src/counts.rs per the pure-core split. Every test crosses the public Issue interface from tests/core.rs; its 9 commits in 90 days are new issue-matching rules landing in their one home (locality), not pass-throughs or fragmentation."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/frictionfit-service/src/scan.rs",
+      "prod_lines": 359,
+      "commits_90d": 25,
+      "commits_total": 25,
+      "reason": "Still deep: scan() is its one entry, and hides finding both engines' records (Claude Code's files; agy's transcripts with workspaces inherited through conversation_summaries.db), what of each record is new or owed a second reading (lines, bytes, placed), and one transaction a record; its own tests go through scan(), the rest through the binary. Since the last keep the entry only gained home as an argument; the growth is each new rule's rows (used, derived, missed, surveyed by unregistered repositories) carried from Session::take, which decides them, to Keeping, which writes them. Two alternatives weighed: discovery with the engine kinds as a module of its own would move some 120 lines behind a seam only scan crosses and simplify no caller, worth it when a third engine comes; the cursor's SQL moved into Keeping would add two methods used once each, while Keeping leaves it out on purpose, as no thing a follower acts on"
     }
   ],
   "kept_spans": [
