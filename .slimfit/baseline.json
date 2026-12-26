@@ -377,6 +377,18 @@
       "test": "frictionfit::binary::changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none",
       "hash": "53e65557b757da9b",
       "reason": "Asserts the ADR 0002 change-log and db export contract (truefit promise one-change-per-thing: store version STEPS.len() and all 9 tables, init --dry-run and idempotent init appending one started change, doctor scan appending friction/ran/used changes once each with evidence.text redacted vs unredacted in store, next --dry-run appending none and next appending reported changes once, cursor equality, and bad_cursor refusal); next_all checks report/comment filing and doctor counts and asserts none of these. Setups conflict because changes_since must start before init and run doctor twice before next --dry-run so scan changes are separate from reported changes, whereas next_all starts post-init via both() and scans on next --dry-run, and merging would hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_path_only_ls_reads_is_listed",
+      "hash": "17375716d858b2fc",
+      "reason": "Pure 3ms unit test of shell::reads().listed (ADR 0012 truefit promise a-directory-only-listed-beside-spared-reads) asserting tilde expansion on multi-arg ls beside cat, exclusion when grep reads the same path after or before ls, and ls -d exclusion; glance::tests::a_namesake_is_a_program_whose_help_is_asked_and_whose_name_is_a_whole_part checks ADR 0009's glance::namesakes and never asserts reads().listed, nor does the binary listed test check grep-before-ls or ls -d. Merging unrelated ADR rules across modules saves zero setup and hides which rule failed."
+    },
+    {
+      "suite": "rust",
+      "test": "frictionfit-core::core::a_named_tool_only_asked_for_help_or_version_is_no_missed_tool",
+      "hash": "c433daeb389d1f9e",
+      "reason": "Pure 2ms unit test of Session::take (ADR 0010 truefit promise an-inspected-named-tool-is-no-miss) asserting that dockhand --version, --help, $c --help, help mac, -h, and -V each yield empty missed and frictions; the binary test a_named_tool_only_asked_for_help_or_version_is_not_missed_and_re_read_drops_it never tests -h or -V and checks end-to-end migration re-read and incremental scans. Merging a 2ms pure core unit test into a slow binary test saves zero setup, drops direct frictionfit-core coverage of -h/-V, and obscures whether pure Session::take or binary scanning failed."
     }
   ],
   "kept_files": [
