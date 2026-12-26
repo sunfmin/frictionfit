@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**Only a commit that succeeded**: a scan reads no tool output, and a refused commit was work on the tool as much.",
+  "source": "docs/adr/0015-a-session-that-changes-a-tool-s-repository-works-on-it.md:12"
+}

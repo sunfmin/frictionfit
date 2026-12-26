@@ -3079,6 +3079,39 @@ fn a_comment_on_the_tool_s_issue_and_a_filing_in_a_for_loop_spare_its_reads_too(
     assert_eq!(counted(&world), ["src/lib.rs"]);
 }
 
+#[test]
+fn a_shell_change_of_the_tool_s_repository_spares_its_reads_and_one_elsewhere_does_not() {
+    let world = bare("shell-edit");
+    world.dir(".claude/projects/-work/committed/subagents");
+    let subagent = "committed/subagents/agent-a.jsonl";
+    let tmp = world.outside();
+    reads_in(&world, subagent, "committed", &tmp, 8, &["agent.rs"]);
+    let sessions = [
+        ("committed", "cd ~/Developments/slimfit && git commit -qm x"),
+        ("sed", "sed -i '' 's/a/b/' ~/Developments/slimfit/sed.rs"),
+        ("none", "cd ~/Developments/slimfit && git status"),
+        ("other", "cd ~/Developments/agent-xcode && git commit -qm x"),
+    ];
+    let session = |name: &str, change: &str| {
+        let read = format!("cat ~/Developments/slimfit/{name}.rs");
+        runs(&world, name, &[&read, change]);
+    };
+    for (name, change) in sessions {
+        session(name, change);
+    }
+    assert_eq!(counted(&world), ["none.rs", "other.rs"]);
+
+    // A store that scanned them before these were taken as changes reads
+    // them again, once, by itself.
+    let status = Command::new("sqlite3")
+        .arg(world.0.join("store.db"))
+        .arg("DELETE FROM working; PRAGMA user_version = 14;")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(counted(&world), ["none.rs", "other.rs"]);
+}
+
 /// One `PLANNER_RESPONSE` line of an `agy` transcript calling `tool` with
 /// JSON-encoded string argument `key = value` at `at`.
 fn agy_call_line(at: &str, tool: &str, key: &str, value: &str) -> String {

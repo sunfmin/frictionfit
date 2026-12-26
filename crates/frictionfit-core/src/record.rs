@@ -45,7 +45,8 @@ pub enum Part {
 /// A tool call, read: its id, by which a later line answers it (none in an
 /// `agy` transcript, which has none), what evidence shows of it (secrets masked), the help
 /// commands it ran, the local paths it read, the repositories it fetched
-/// (origin, file), the issues it filed or commented on
+/// (origin, file), the local paths it changed (`shell::Reads::edits`), the
+/// issues it filed or commented on
 /// (`shell::Reads::filings`), the checkouts it registered
 /// (`shell::Reads::registrations`), and the programs it ran
 /// (`shell::Reads::runs`).
@@ -56,6 +57,7 @@ pub struct Call {
     pub helps: Vec<Help>,
     pub local: Vec<String>,
     pub remote: Vec<(String, String)>,
+    pub edits: Vec<String>,
     pub filings: Vec<Vec<String>>,
     pub registrations: Vec<String>,
     pub runs: Vec<Run>,
@@ -464,6 +466,7 @@ fn shell_call(command: &str, cwd: &str, home: &str) -> Call {
         helps: read.helps,
         local: read.local,
         remote: read.remote,
+        edits: read.edits,
         filings: read.filings,
         registrations: read.registrations,
         runs: read.runs,
@@ -513,6 +516,7 @@ fn path_call(name: &str, path: &str, pattern: Option<&str>, cwd: &str, home: &st
         helps: Vec::new(),
         local,
         remote: Vec::new(),
+        edits: Vec::new(),
         filings: Vec::new(),
         registrations: Vec::new(),
         runs: Vec::new(),
@@ -534,8 +538,8 @@ impl Call {
 
 impl Entry {
     /// The local paths the scan needs to know the repository of: where
-    /// the entry ran, each file it edited, each path its calls read, and
-    /// where they ran a tool of `checkouts`.
+    /// the entry ran, each file it edited, each path its calls read or
+    /// changed, and where they ran a tool of `checkouts`.
     pub fn paths(&self, checkouts: &[Checkout]) -> Vec<String> {
         let mut paths = Vec::new();
         for path in self.cwds.iter().chain(&self.edits) {
@@ -543,7 +547,7 @@ impl Entry {
         }
         for part in &self.parts {
             if let Part::Call(call) = part {
-                for path in &call.local {
+                for path in call.local.iter().chain(&call.edits) {
                     push_unique(&mut paths, path);
                 }
                 for run in call.tools(checkouts) {
@@ -645,7 +649,7 @@ fn is_false(value: &bool) -> bool {
 
 /// What one session's lines read so far tell of the next: the help
 /// commands it ran, what the agent last wrote, the tools it works on (it
-/// ran in their repository, or filed or commented on an issue of theirs), the
+/// ran in their repository, changed it, or filed or commented on an issue of theirs), the
 /// tools it ran, the request it is on, what it was told as a subagent, the
 /// commands its instructions name, the programs a call of it found not
 /// installed, and what it read of the tools and of the others.
@@ -825,7 +829,11 @@ impl Session {
         if !entry.edits.is_empty() {
             self.request.searched(&[], "", &self.message);
         }
-        for path in entry.cwds.iter().chain(&entry.edits) {
+        let changed = entry.parts.iter().flat_map(|part| match part {
+            Part::Call(call) => call.edits.as_slice(),
+            Part::Text(_) => &[],
+        });
+        for path in entry.cwds.iter().chain(&entry.edits).chain(changed) {
             if let Some(place) = places.get(path) {
                 for tool in checkouts.iter().filter(|checkout| checkout.program) {
                     if tool.origin == place.origin {

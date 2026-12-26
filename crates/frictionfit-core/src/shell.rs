@@ -23,7 +23,8 @@ pub struct Help {
 
 /// What a command line reads: its help commands, the local paths it
 /// reads (absolute), those of them only `ls` read (`listed`), the
-/// repositories it fetches (origin, file), the issues it files (`factorium worker file`, `factorium issue add`) or
+/// repositories it fetches (origin, file), the local paths it changes
+/// (`edited`), the issues it files (`factorium worker file`, `factorium issue add`) or
 /// comments on (`factorium issue comment`), each as its words after the
 /// subcommand that are no option, its checkout among them, one for each
 /// word of a `for` loop whose variable is one of them, the checkouts it
@@ -34,6 +35,7 @@ pub struct Reads {
     pub local: Vec<String>,
     pub listed: Vec<String>,
     pub remote: Vec<(String, String)>,
+    pub edits: Vec<String>,
     pub filings: Vec<Vec<String>>,
     pub registrations: Vec<String>,
     pub runs: Vec<Run>,
@@ -68,6 +70,9 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
     let mut loops = Vec::new();
     // Where the last `cd` left: here, until there is one.
     let mut before = cwd.to_owned();
+    // Where a change is made: `dir`, but empty past a `cd` to a directory
+    // the shell would expand, so none is taken as made where the call was.
+    let mut known = cwd.to_owned();
     for simple in simple_commands(line) {
         let discarded = simple.discarded;
         let words = command_words(simple.words);
@@ -83,6 +88,7 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             continue;
         }
         if name == "cd" {
+            known = cd(args, &known, &before, home).unwrap_or_default();
             let to = match cd(args, &dir, &before, home) {
                 Some(to) => to,
                 None => dir.clone(),
@@ -109,6 +115,11 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
                 reads.registrations.push(checkout);
             }
         }
+        for path in edited(name, args, &known, home) {
+            if !reads.edits.contains(&path) {
+                reads.edits.push(path);
+            }
+        }
         if discarded {
             continue;
         }
@@ -125,11 +136,11 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
         let words = if name == "gh" || name == "git" {
             remote(name, args, &mut reads.remote);
             if name == "git" {
-                let (at, shown) = git_shown(args);
+                let (at, words) = git_command(args);
                 if let Some(at) = at.and_then(|at| path_of(&at, &dir, home)) {
                     here = at;
                 }
-                shown
+                git_shown(words)
             } else {
                 Vec::new()
             }
@@ -585,12 +596,9 @@ fn read_paths(name: &str, args: &[String]) -> Vec<String> {
         "cat" | "less" | "more" | "bat" | "wc" | "nl" => parted(args, &[]).operands,
         "head" | "tail" => parted(args, &["-n", "-c"]).operands,
         "sed" => {
-            let args = parted(args, &["-e", "-f", "--expression", "--file"]);
-            // In place, it writes the file: an edit, not a read.
-            if args.short('i') || args.given(&["--in-place"]) {
-                return Vec::new();
-            }
-            args.past_pattern(&PATTERN)
+            // In place, it writes the files: an edit, not a read.
+            let (in_place, files) = sed_files(args);
+            if in_place { Vec::new() } else { files }
         }
         "grep" | "egrep" | "fgrep" => {
             let args = parted(args, &GREP_VALUED);
@@ -610,6 +618,64 @@ fn read_paths(name: &str, args: &[String]) -> Vec<String> {
         "find" => or_here(find_paths(args), true),
         _ => Vec::new(),
     }
+}
+
+/// The local paths `name args` changes, run in `dir` (empty when not known)
+/// by a user whose home is `home`: where git commits, and the files sed
+/// writes in place.
+fn edited(name: &str, args: &[String], dir: &str, home: &str) -> Vec<String> {
+    let mut paths = Vec::new();
+    if name == "git" {
+        let (at, words) = git_command(args);
+        if commits(words) {
+            let at = at.unwrap_or_else(|| String::from("."));
+            paths.extend(path_of(&at, dir, home));
+        }
+    } else if name == "sed" {
+        let (in_place, files) = sed_files(args);
+        if in_place {
+            for file in files {
+                for expanded in expand_braces(&file) {
+                    paths.extend(path_of(&expanded, dir, home));
+                }
+            }
+        }
+    }
+    paths
+}
+
+/// Whether `git words` makes a commit: not when it asks for help or only
+/// shows what it would commit.
+fn commits(words: &[String]) -> bool {
+    let Some((first, args)) = words.split_first() else {
+        return false;
+    };
+    // Each of the last three implies the first.
+    let shows = ["--dry-run", "--short", "--porcelain", "--long"];
+    first == "commit" && !asks_help(args) && !args.iter().any(|arg| shows.contains(&arg.as_str()))
+}
+
+/// Whether `sed args` writes its files in place, and those files.
+fn sed_files(args: &[String]) -> (bool, Vec<String>) {
+    let mut args = parted(args, &["-e", "-f", "--expression", "--file"]);
+    let mut in_place = args.given(&["--in-place"]);
+    for flag in &args.flags {
+        if flag.starts_with("--") {
+            continue;
+        }
+        for c in flag.chars() {
+            // Past these, the cluster is a script or its file.
+            if c == 'e' || c == 'f' {
+                break;
+            }
+            in_place = in_place || c == 'i';
+        }
+    }
+    // BSD's `-i ''`: the suffix of the backup it does not keep.
+    if in_place && nth(&args.operands, 0).is_empty() && !args.operands.is_empty() {
+        args.operands.remove(0);
+    }
+    (in_place, args.past_pattern(&PATTERN))
 }
 
 /// `paths`, or `.` when there are none and the program then reads where
@@ -638,35 +704,43 @@ fn find_paths(args: &[String]) -> Vec<String> {
     paths
 }
 
-/// The files `git args` shows from a revision (`git show <rev>:<path>`),
-/// each as a path from where git runs, and the directory `-C` moves it to.
-/// `<rev>:` alone shows its root.
-fn git_shown(args: &[String]) -> (Option<String>, Vec<String>) {
+/// The directory `-C` moves `git args` to, and its words from the
+/// subcommand on.
+fn git_command(args: &[String]) -> (Option<String>, &[String]) {
     let mut at = None;
     let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        match arg.as_str() {
-            "-C" => at = rest.next().cloned(),
-            "-c" | "--git-dir" | "--work-tree" | "--namespace" => {
+    loop {
+        let words = rest.as_slice();
+        match rest.next().map(String::as_str) {
+            Some("-C") => at = rest.next().cloned(),
+            Some("-c" | "--git-dir" | "--work-tree" | "--namespace") => {
                 rest.next();
             }
-            "show" => {
-                let mut shown = Vec::new();
-                for arg in rest {
-                    if let Some((rev, file)) = arg.split_once(':')
-                        && !rev.is_empty()
-                        && !arg.starts_with('-')
-                    {
-                        shown.push(String::from(if file.is_empty() { "." } else { file }));
-                    }
-                }
-                return (at, shown);
-            }
-            flag if flag.starts_with('-') => {}
-            _ => break,
+            Some(flag) if flag.starts_with('-') => {}
+            _ => return (at, words),
         }
     }
-    (at, Vec::new())
+}
+
+/// The files `git words` shows from a revision (`git show <rev>:<path>`),
+/// each as a path from where git runs. `<rev>:` alone shows its root.
+fn git_shown(words: &[String]) -> Vec<String> {
+    let mut shown = Vec::new();
+    let Some((first, args)) = words.split_first() else {
+        return shown;
+    };
+    if first != "show" {
+        return shown;
+    }
+    for arg in args {
+        if let Some((rev, file)) = arg.split_once(':')
+            && !rev.is_empty()
+            && !arg.starts_with('-')
+        {
+            shown.push(String::from(if file.is_empty() { "." } else { file }));
+        }
+    }
+    shown
 }
 
 /// The repositories `gh args` or `git args` fetches, added to `remote`:

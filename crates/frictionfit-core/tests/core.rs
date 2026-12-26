@@ -774,6 +774,36 @@ fn an_entry_keeps_what_the_agent_wrote_and_drops_thinking_and_a_call_without_inp
 }
 
 #[test]
+fn a_commit_and_a_sed_in_place_change_files_and_what_only_reads_changes_none() {
+    let edits = |line: &str| reads(line, "/w", "/h").edits;
+    for (line, changed) in [
+        (
+            "cd ~/r && git add . && git commit -q -F - >/dev/null",
+            "/h/r",
+        ),
+        (
+            "git -c user.name=x -C ~/r commit -m '--dry-run no more'",
+            "/h/r",
+        ),
+        ("sed -i '' -e 's/a/b/' ~/r/a.rs", "/h/r/a.rs"),
+        ("cd ~/r; sed -i.bak 's/a/b/' src/*.rs", "/h/r/src"),
+        ("cd ~/r; cd $X; sed --in-place s/a/b/ /o/a.rs", "/o/a.rs"),
+    ] {
+        assert_eq!(edits(line), [changed], "{line}");
+    }
+    for line in [
+        "cd ~/r && git log --grep commit; git show commit",
+        "cd ~/r && git commit --dry-run; git commit --short; git commit --help",
+        "sed -n -e's/i/j/p' ~/r/a.rs ~/r/b.rs",
+        // Where these run is not known.
+        "cd ~/r; cd $(mktemp -d) && git commit -m x; cd sub && git commit -m x",
+        "cd ~/r; git -C \"$X\" commit -m x",
+    ] {
+        assert_eq!(edits(line), Vec::<String>::new(), "{line}");
+    }
+}
+
+#[test]
 fn grep_and_glob_read_their_path_and_a_tool_that_reads_no_file_is_no_call() {
     use frictionfit_core::record::{Part, entry};
     let line = assistant(serde_json::json!([

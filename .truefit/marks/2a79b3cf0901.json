@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A session that changed the tool only from the shell (`cd <tool> && git commit …`) was not seen as one, and all its reads were reported.",
+  "source": "docs/adr/0015-a-session-that-changes-a-tool-s-repository-works-on-it.md:3"
+}
