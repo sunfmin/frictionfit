@@ -3925,7 +3925,11 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
 
     // 1. Fresh scan of the recorded MoonBit manifest survey call: neither
     // `dockhand:moon.mod` nor `dockhand:.` counts in `doctor` or `next --all`.
-    world.record("survey-brace-repositories.jsonl", &date(1));
+    // The line before it is the same call from before the scan's start, which
+    // keeps no friction and so is no survey, on either scan.
+    let survey = "survey-brace-repositories.jsonl";
+    let lines = world.fixture(survey, &date(-1)) + &world.fixture(survey, &date(1));
+    world.write_record(survey, &lines);
     let doctor = world.doctor(&[]);
     assert_eq!(doctor["tools"], json!([]), "{doctor}");
     assert_eq!(doctor["findings"], json!([]), "{doctor}");

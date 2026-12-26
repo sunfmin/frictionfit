@@ -1915,6 +1915,17 @@ fn brace_listed_paths_expand_without_running_a_shell() {
         local("cat ~/Developments/{a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}/moon.pkg"),
         ["/h/Developments"]
     );
+    // 64 words, the most a chain may expand to, still expand.
+    let most = local("cat ~/Developments/{a,b}{c,d}{e,f}{g,h}{i,j}{k,l}/moon.pkg");
+    assert_eq!(most.len(), 64);
+    assert_eq!(most[0], "/h/Developments/acegik/moon.pkg");
+    assert_eq!(most[63], "/h/Developments/bdfhjl/moon.pkg");
+    // The braces nested in a variable expansion are the shell's, to its last
+    // `}`: they do not count toward the 64.
+    assert_eq!(
+        local("cat ~/Developments/{a,b}/${V:-{x}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}}"),
+        ["/h/Developments/a", "/h/Developments/b"]
+    );
 }
 
 #[test]

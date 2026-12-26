@@ -1,0 +1,34 @@
+{
+  "tip": "f3a320533971caf7da36a4c52f156d616961128e",
+  "from": "2c9a8fb3fdd53a0ad8dfe0680bb964837a51949b",
+  "pool": 54,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:184:5: replace first_brace -> Option<(String, Vec<String>, String)> with Some((String::new(), vec![String::new()], String::new()))",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:184:5: replace first_brace -> Option<(String, Vec<String>, String)> with Some((\"xyzzy\".into(), vec![\"xyzzy\".into()], String::new()))",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:184:5: replace first_brace -> Option<(String, Vec<String>, String)> with None",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:171:53: replace > with < in expand_braces",
+        "outcome": "killed",
+        "at": "9:53"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:184:5: replace first_brace -> Option<(String, Vec<String>, String)> with Some((\"xyzzy\".into(), vec![String::new()], \"xyzzy\".into()))",
+        "outcome": "killed",
+        "at": "2:5"
+      }
+    ]
+  }
+}
