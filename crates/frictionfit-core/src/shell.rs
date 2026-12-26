@@ -137,7 +137,10 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             read_paths(name, args)
         };
         for word in words {
-            for path in paths_of(&word, &here, home) {
+            for expanded in expand_braces(&word) {
+                let Some(path) = path_of(&expanded, &here, home) else {
+                    continue;
+                };
                 let known = reads.local.contains(&path);
                 if name != "ls" {
                     reads.listed.retain(|listed| *listed != path);
@@ -153,30 +156,10 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
     reads
 }
 
-/// The most words one brace expansion produces: past it, brace expansion
-/// stops and the word stays as written (to be cut before `{`), so a chain
-/// like `{a,b}{a,b}…` cannot grow exponentially.
 const MAX_BRACES: usize = 64;
 
-/// The paths `text` names, run in `dir` by a user whose home is `home`:
-/// shell brace lists (`{a,b,…}`) expanded without running a shell, each
-/// resulting path absolute and normal, cut before its first part a shell
-/// still expands (`$`, a glob). Deduplicated in order.
-pub fn paths_of(text: &str, dir: &str, home: &str) -> Vec<String> {
-    let mut paths = Vec::new();
-    for word in expand_braces(text) {
-        if let Some(path) = path_of(&word, dir, home)
-            && !paths.contains(&path)
-        {
-            paths.push(path);
-        }
-    }
-    paths
-}
-
-/// `text` with its shell brace lists (`{a,b,…}`) expanded, without running
-/// a shell. Returns `[text]` when there is no brace list or expansion would
-/// exceed `MAX_BRACES`.
+/// `text` with comma-separated brace lists (`{a,b,…}`, skipping `${…}`)
+/// expanded without a shell; falls back to `[text]` past `MAX_BRACES`.
 fn expand_braces(text: &str) -> Vec<String> {
     let mut words = vec![text.to_owned()];
     loop {
@@ -185,83 +168,58 @@ fn expand_braces(text: &str) -> Vec<String> {
         for word in words {
             if let Some((prefix, alts, suffix)) = first_brace(&word) {
                 changed = true;
-                if next.len().saturating_add(alts.len()) > MAX_BRACES {
-                    return vec![text.to_owned()];
-                }
-                for alt in alts {
-                    next.push(format!("{prefix}{alt}{suffix}"));
-                }
+                next.extend(alts.into_iter().map(|a| format!("{prefix}{a}{suffix}")));
             } else {
-                if next.len() >= MAX_BRACES {
-                    return vec![text.to_owned()];
-                }
                 next.push(word);
             }
+            if next.len() > MAX_BRACES {
+                return vec![text.to_owned()];
+            }
+        }
+        if !changed {
+            return next;
         }
         words = next;
-        if !changed {
-            return words;
-        }
     }
 }
 
-/// The first comma-separated brace list in `text` that is not a variable
-/// expansion (`${…}`): what comes before `{`, its comma-separated
-/// alternatives, and what follows `}`. None when there is no balanced
-/// brace list with at least one comma.
+/// The first balanced comma-separated brace list in `text` outside `${…}`:
+/// `(before, alternatives, after)`.
 fn first_brace(text: &str) -> Option<(String, Vec<String>, String)> {
-    let mut prefix = String::new();
-    let mut chars = text.chars();
+    let (mut prefix, mut chars, mut var_depth) = (String::new(), text.chars(), 0u32);
     let mut prev = None;
     while let Some(c) = chars.next() {
-        if c == '{' && prev == Some('$') {
-            prefix.push(c);
-            let mut depth: u32 = 1;
-            for next in chars.by_ref() {
-                prefix.push(next);
-                match next {
-                    '{' => depth = depth.saturating_add(1),
-                    '}' => {
-                        depth = depth.saturating_sub(1);
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
+        if var_depth > 0 {
+            if c == '{' {
+                var_depth = var_depth.saturating_add(1);
+            } else if c == '}' {
+                var_depth = var_depth.saturating_sub(1);
             }
-            prev = Some('}');
-            continue;
-        }
-        if c == '{' {
-            let mut look = chars.clone();
-            let mut depth: u32 = 0;
-            let mut alts = Vec::new();
-            let mut current = String::new();
-            let mut closed = false;
+        } else if c == '{' && prev == Some('$') {
+            var_depth = 1;
+        } else if c == '{' {
+            let (mut look, mut depth) = (chars.clone(), 0u32);
+            let (mut alts, mut cur) = (Vec::new(), String::new());
             for next in look.by_ref() {
                 match next {
                     '{' => {
                         depth = depth.saturating_add(1);
-                        current.push(next);
+                        cur.push(next);
                     }
                     '}' if depth == 0 => {
-                        alts.push(current);
-                        closed = true;
+                        alts.push(cur);
+                        if alts.len() > 1 {
+                            return Some((prefix, alts, look.as_str().to_owned()));
+                        }
                         break;
                     }
                     '}' => {
                         depth = depth.saturating_sub(1);
-                        current.push(next);
+                        cur.push(next);
                     }
-                    ',' if depth == 0 => {
-                        alts.push(std::mem::take(&mut current));
-                    }
-                    _ => current.push(next),
+                    ',' if depth == 0 => alts.push(std::mem::take(&mut cur)),
+                    _ => cur.push(next),
                 }
-            }
-            if closed && alts.len() > 1 {
-                return Some((prefix, alts, look.as_str().to_owned()));
             }
         }
         prefix.push(c);
