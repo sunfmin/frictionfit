@@ -1,0 +1,40 @@
+{
+  "tree": "f3a320533971caf7da36a4c52f156d616961128e+5dbe2d1b15e6cd7d",
+  "picker": "codex:01a2b0bc-0af7-7851-a7f4-4fe107854707:default",
+  "author": "claude-code:871d154e-005a-5533-9c90-fd715b288f61:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:171:53: replace > with >= in expand_braces",
+        "why": "The oversized chain tests fallback at 128 combinations but never verifies that exactly 64 still expand.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:189:17: delete match arm '{' in first_brace",
+        "why": "Nested variable braces could end variable tracking early, while the tested variable expressions yield no local path either way.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:146:58: replace != with == in reads",
+        "why": "The mixed ls and grep example checks repository identities and friction counts without directly checking which expanded paths remain listed-only.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:242:60: replace > with >= in scan_record",
+        "why": "Single-repository reads could create spurious surveyed rows while counted friction keys remain unchanged because the survey contains only the tool itself.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:247:21: replace && with || in scan_record",
+        "why": "The migration fixture has a kept friction on its only line, leaving backfill of old lines without a kept friction unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 113
+}
