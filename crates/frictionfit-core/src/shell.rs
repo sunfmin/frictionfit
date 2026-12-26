@@ -650,19 +650,9 @@ fn commits(words: &[String]) -> bool {
     let Some((first, args)) = words.split_first() else {
         return false;
     };
-    if first != "commit" || asks_help(args) {
-        return false;
-    }
-    for arg in args {
-        // Each of the last three implies the first.
-        if matches!(
-            arg.as_str(),
-            "--dry-run" | "--short" | "--porcelain" | "--long"
-        ) {
-            return false;
-        }
-    }
-    true
+    // Each of the last three implies the first.
+    let shows = ["--dry-run", "--short", "--porcelain", "--long"];
+    first == "commit" && !asks_help(args) && !args.iter().any(|arg| shows.contains(&arg.as_str()))
 }
 
 /// Whether `sed args` writes its files in place, and those files.
@@ -718,24 +708,18 @@ fn find_paths(args: &[String]) -> Vec<String> {
 /// subcommand on.
 fn git_command(args: &[String]) -> (Option<String>, &[String]) {
     let mut at = None;
-    let mut rest = args;
-    while let Some((arg, after)) = rest.split_first() {
-        if !arg.starts_with('-') {
-            break;
-        }
-        rest = after;
-        if matches!(
-            arg.as_str(),
-            "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace"
-        ) && let Some((value, after)) = rest.split_first()
-        {
-            if arg == "-C" {
-                at = Some(value.clone());
+    let mut rest = args.iter();
+    loop {
+        let words = rest.as_slice();
+        match rest.next().map(String::as_str) {
+            Some("-C") => at = rest.next().cloned(),
+            Some("-c" | "--git-dir" | "--work-tree" | "--namespace") => {
+                rest.next();
             }
-            rest = after;
+            Some(flag) if flag.starts_with('-') => {}
+            _ => return (at, words),
         }
     }
-    (at, rest)
 }
 
 /// The files `git words` shows from a revision (`git show <rev>:<path>`),

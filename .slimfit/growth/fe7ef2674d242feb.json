@@ -1,0 +1,10 @@
+{
+  "tree": "3eff36d1ba709e524959f355e3c3f81d057e6ce3+56124544a0bcf1b9",
+  "lines": 67,
+  "serves": "frictionfit#200",
+  "considered": "Entry.edits and its working loop, read_paths' sed branch, git_shown's walk of git's flags",
+  "reviewer": "codex:01a2b3ec-9f36-7ae3-9b5c-6ad81fc0e74f:default",
+  "author": "claude-code:14832c41-50b5-5cfd-a7b7-9d3a6d1e4ca9:opus",
+  "cut": "record.rs: collect shell edits into Entry.edits and reuse the original paths and working loops. shell.rs: parse git and sed once per command, reuse the brace expansion loop, simplify git_command with the iterator and as_slice() and commits with iter().any().",
+  "answer": "Reused the one working loop, simplified git_command and commits: 90 lines to 67. Kept Call.edits: in Entry.edits a shell change would end a detour's search early, needing a second flag. Kept edited apart from reads: it resolves from another directory (none past an unknown cd) and holds for discarded output."
+}

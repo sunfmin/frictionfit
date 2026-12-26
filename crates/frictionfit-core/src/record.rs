@@ -803,25 +803,6 @@ impl Session {
         push_unique(&mut self.working, tool);
     }
 
-    /// Marks each tool whose repository one of `paths` is in as worked on.
-    fn works_at(
-        &mut self,
-        paths: &[String],
-        places: &BTreeMap<String, Place>,
-        checkouts: &[Checkout],
-        taken: &mut Taken,
-    ) {
-        for path in paths {
-            if let Some(place) = places.get(path) {
-                for tool in checkouts.iter().filter(|checkout| checkout.program) {
-                    if tool.origin == place.origin {
-                        self.mark_working(taken, &tool.name);
-                    }
-                }
-            }
-        }
-    }
-
     /// Takes the session's next entry, on the record's line `line`:
     /// `places` holds the place of each of its `paths` that is in a
     /// repository with an origin.
@@ -848,8 +829,19 @@ impl Session {
         if !entry.edits.is_empty() {
             self.request.searched(&[], "", &self.message);
         }
-        self.works_at(&entry.cwds, places, checkouts, &mut taken);
-        self.works_at(&entry.edits, places, checkouts, &mut taken);
+        let changed = entry.parts.iter().flat_map(|part| match part {
+            Part::Call(call) => call.edits.as_slice(),
+            Part::Text(_) => &[],
+        });
+        for path in entry.cwds.iter().chain(&entry.edits).chain(changed) {
+            if let Some(place) = places.get(path) {
+                for tool in checkouts.iter().filter(|checkout| checkout.program) {
+                    if tool.origin == place.origin {
+                        self.mark_working(&mut taken, &tool.name);
+                    }
+                }
+            }
+        }
         for part in &entry.parts {
             match part {
                 Part::Text(said) => self.text = Some(around(said)),
@@ -875,7 +867,6 @@ impl Session {
                 self.helps.push(help.clone());
             }
         }
-        self.works_at(&call.edits, places, checkouts, taken);
         // A tool it files or comments on an issue of, or whose checkout it
         // registers, it was diagnosing or onboarding: its reads of it, before
         // and after, are its own.
