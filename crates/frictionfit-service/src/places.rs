@@ -172,10 +172,9 @@ fn ask(dir: &Path) -> Result<Option<(PathBuf, String)>, Finding> {
     };
     let root = real(Path::new(&root));
     let url = git(dir, &["config", "--get", "remote.origin.url"])?;
-    let id = match url.and_then(|url| origin(&url)) {
-        Some(origin) => origin,
-        None => root.to_string_lossy().into_owned(),
-    };
+    let id = url
+        .and_then(|url| origin(&url))
+        .unwrap_or_else(|| root.to_string_lossy().into_owned());
     Ok(Some((root, id)))
 }
 

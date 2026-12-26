@@ -3902,15 +3902,7 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
         "Developments/moonlight",
         "git@github.com:sunfmin/moonlight.git",
     );
-    let ringmaster = world.home().join("Developments/ringmaster");
-    for dir in [
-        ringmaster.join(".git/objects"),
-        ringmaster.join(".git/refs"),
-        ringmaster.join("core"),
-    ] {
-        std::fs::create_dir_all(dir).unwrap();
-    }
-    std::fs::write(ringmaster.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let ringmaster = world.repo("Developments/ringmaster", "");
     std::fs::write(
         ringmaster.join(".git/config"),
         "[core]\n\trepositoryformatversion = 0\n\tbare = false\n",

@@ -1,0 +1,10 @@
+{
+  "tree": "6615a68f5ea886dbe82085c7b934fc5e1f8cb65d+059ce94241c99a1a",
+  "lines": 88,
+  "serves": "frictionfit#35",
+  "considered": "Reused shell::path_of, record::Taken::read, places::ask, the existing surveyed table/SQL, and the existing placed=0 migration pattern instead of adding new tables or shell subprocesses.",
+  "reviewer": "codex:01a2b0b3-d751-7620-bcb2-361ac7f21f17:default",
+  "author": "agy:07a565ed-9d7f-53bc-9d95-d96a826c3aa7:default",
+  "cut": "crates/frictionfit-core/src/shell.rs: use char_indices and borrowed slices for first_brace instead of building prefix, cur and owned alternatives, and expand with a bounded worklist instead of rebuilding rounds with changed. crates/frictionfit-service/src/scan.rs: replace the preloaded existing_lines set with a SELECT EXISTS for old survey candidates only. crates/frictionfit-service/src/places.rs: replace the identity match with unwrap_or_else. crates/frictionfit-core/tests/core.rs: build repeated Place fixtures from a table. crates/frictionfit/tests/binary.rs: reuse world.repo and remove its origin for ringmaster instead of constructing .git manually.",
+  "answer": "Applied all cuts except char_indices/borrowed slices in first_brace: replaced expand_braces with a bounded VecDeque worklist, replaced existing_lines in scan.rs with inline SELECT EXISTS, simplified places.rs with unwrap_or_else, built core.rs Place fixtures from a table, and reused world.repo in binary.rs; kept chars() in first_brace because char_indices with borrowed &str slices triggers a Flux internal compiler error in flux-infer/src/infer.rs:506."
+}

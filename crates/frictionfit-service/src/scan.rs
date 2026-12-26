@@ -190,18 +190,6 @@ fn scan_record(
     let mut session = Session::new(absent.flat_map(not_installed).collect());
     let mut missed = BTreeMap::new();
     let (mut ran, mut used, mut working) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-    let existing_lines: BTreeSet<i64> = if placed {
-        BTreeSet::new()
-    } else {
-        let mut statement = keeping
-            .transaction
-            .prepare("SELECT DISTINCT line FROM friction WHERE record = ?1")
-            .map_err(failed)?;
-        let rows = statement
-            .query_map([&record], |row| row.get(0))
-            .map_err(failed)?;
-        rows.collect::<Result<_, _>>().map_err(failed)?
-    };
     for (index, line) in whole.split(|byte| *byte == b'\n').enumerate() {
         let index = index as i64;
         if index >= from && !line.is_empty() {
@@ -250,20 +238,29 @@ fn scan_record(
         }
         // A line of frictions that read several repositories: a survey.
         // Recorded on new lines from `scan.start` on, and backfilled on
-        // already-scanned lines when `placed` is 0 for lines that hold a
-        // kept friction.
-        let record_survey = if index >= from {
-            entry.at.as_str() >= scan.start
-        } else {
-            !placed && existing_lines.contains(&index)
-        };
-        if !taken.frictions.is_empty() && taken.read.len() > 1 && record_survey {
-            for checkout in taken.read {
-                keeping.surveyed(&Surveyed {
-                    record: record.clone(),
-                    line: index,
-                    checkout,
-                })?;
+        // already-scanned lines when `placed` is 0 for lines with a kept friction.
+        if !taken.frictions.is_empty() && taken.read.len() > 1 {
+            let record_survey = if index >= from {
+                entry.at.as_str() >= scan.start
+            } else {
+                !placed
+                    && keeping
+                        .transaction
+                        .query_row(
+                            "SELECT EXISTS (SELECT 1 FROM friction WHERE record = ?1 AND line = ?2)",
+                            rusqlite::params![record, index],
+                            |row| row.get(0),
+                        )
+                        .map_err(failed)?
+            };
+            if record_survey {
+                for checkout in taken.read {
+                    keeping.surveyed(&Surveyed {
+                        record: record.clone(),
+                        line: index,
+                        checkout,
+                    })?;
+                }
             }
         }
         if index < from {

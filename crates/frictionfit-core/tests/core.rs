@@ -1930,49 +1930,49 @@ fn a_call_reading_a_tool_beside_unregistered_repositories_is_a_survey_and_one_re
         program: true,
         gate: Vec::new(),
     }];
-    let mut places = BTreeMap::new();
-    places.insert(
-        String::from("/h/Developments/dockhand/moon.mod"),
-        Place {
-            origin: String::from("github.com/sunfmin/dockhand"),
-            file: String::from("moon.mod"),
-        },
-    );
-    places.insert(
-        String::from("/h/Developments/dockhand"),
-        Place {
-            origin: String::from("github.com/sunfmin/dockhand"),
-            file: String::from("."),
-        },
-    );
-    places.insert(
-        String::from("/h/Developments/dockhand/core"),
-        Place {
-            origin: String::from("github.com/sunfmin/dockhand"),
-            file: String::from("core"),
-        },
-    );
-    places.insert(
-        String::from("/h/Developments/dockhand/cli"),
-        Place {
-            origin: String::from("github.com/sunfmin/dockhand"),
-            file: String::from("cli"),
-        },
-    );
-    places.insert(
-        String::from("/h/Developments/moonlight"),
-        Place {
-            origin: String::from("github.com/sunfmin/moonlight"),
-            file: String::from("."),
-        },
-    );
-    places.insert(
-        String::from("/h/Developments/ringmaster"),
-        Place {
-            origin: String::from("/h/Developments/ringmaster"),
-            file: String::from("."),
-        },
-    );
+    let places: BTreeMap<String, Place> = [
+        (
+            "/h/Developments/dockhand/moon.mod",
+            "github.com/sunfmin/dockhand",
+            "moon.mod",
+        ),
+        (
+            "/h/Developments/dockhand",
+            "github.com/sunfmin/dockhand",
+            ".",
+        ),
+        (
+            "/h/Developments/dockhand/core",
+            "github.com/sunfmin/dockhand",
+            "core",
+        ),
+        (
+            "/h/Developments/dockhand/cli",
+            "github.com/sunfmin/dockhand",
+            "cli",
+        ),
+        (
+            "/h/Developments/moonlight",
+            "github.com/sunfmin/moonlight",
+            ".",
+        ),
+        (
+            "/h/Developments/ringmaster",
+            "/h/Developments/ringmaster",
+            ".",
+        ),
+    ]
+    .into_iter()
+    .map(|(path, origin, file)| {
+        (
+            path.to_owned(),
+            Place {
+                origin: origin.to_owned(),
+                file: file.to_owned(),
+            },
+        )
+    })
+    .collect();
     let bash = |cmd: &str| {
         entry(
             &json!({

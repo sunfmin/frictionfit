@@ -161,42 +161,37 @@ const MAX_BRACES: usize = 64;
 /// `text` with comma-separated brace lists (`{a,b,…}`, skipping `${…}`)
 /// expanded without a shell; falls back to `[text]` past `MAX_BRACES`.
 fn expand_braces(text: &str) -> Vec<String> {
-    let mut words = vec![text.to_owned()];
-    loop {
-        let mut next = Vec::new();
-        let mut changed = false;
-        for word in words {
-            if let Some((prefix, alts, suffix)) = first_brace(&word) {
-                changed = true;
-                next.extend(alts.into_iter().map(|a| format!("{prefix}{a}{suffix}")));
-            } else {
-                next.push(word);
+    let mut out = Vec::new();
+    let mut work = std::collections::VecDeque::from([text.to_owned()]);
+    while let Some(word) = work.pop_front() {
+        if let Some((prefix, alts, suffix)) = first_brace(&word) {
+            for alt in alts {
+                work.push_back(format!("{prefix}{alt}{suffix}"));
             }
-            if next.len() > MAX_BRACES {
+            if out.len().saturating_add(work.len()) > MAX_BRACES {
                 return vec![text.to_owned()];
             }
+        } else {
+            out.push(word);
         }
-        if !changed {
-            return next;
-        }
-        words = next;
     }
+    out
 }
 
 /// The first balanced comma-separated brace list in `text` outside `${…}`:
 /// `(before, alternatives, after)`.
 fn first_brace(text: &str) -> Option<(String, Vec<String>, String)> {
-    let (mut prefix, mut chars, mut var_depth) = (String::new(), text.chars(), 0u32);
+    let (mut prefix, mut chars, mut var) = (String::new(), text.chars(), 0u32);
     let mut prev = None;
     while let Some(c) = chars.next() {
-        if var_depth > 0 {
-            if c == '{' {
-                var_depth = var_depth.saturating_add(1);
-            } else if c == '}' {
-                var_depth = var_depth.saturating_sub(1);
-            }
+        if var > 0 {
+            var = match c {
+                '{' => var.saturating_add(1),
+                '}' => var.saturating_sub(1),
+                _ => var,
+            };
         } else if c == '{' && prev == Some('$') {
-            var_depth = 1;
+            var = 1;
         } else if c == '{' {
             let (mut look, mut depth) = (chars.clone(), 0u32);
             let (mut alts, mut cur) = (Vec::new(), String::new());
