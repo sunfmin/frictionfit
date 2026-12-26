@@ -3888,3 +3888,112 @@ fn a_named_tool_only_asked_for_help_or_version_is_not_missed_and_re_read_drops_i
         "{row}"
     );
 }
+
+#[test]
+fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction() {
+    let world = bare("brace-survey");
+    let dockhand_origin = "git@github.com:sunfmin/dockhand.git";
+    let checkout = world.repo("checkouts/dockhand", dockhand_origin);
+    let dockhand = world.repo("Developments/dockhand", dockhand_origin);
+    world.checkouts(&[("dockhand", &checkout)]);
+    // Sibling repositories: neither is registered in factorium; moonlight has
+    // an origin URL while ringmaster is a local-only git repository.
+    let moonlight = world.repo(
+        "Developments/moonlight",
+        "git@github.com:sunfmin/moonlight.git",
+    );
+    let ringmaster = world.home().join("Developments/ringmaster");
+    for dir in [
+        ringmaster.join(".git/objects"),
+        ringmaster.join(".git/refs"),
+        ringmaster.join("core"),
+    ] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(ringmaster.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(
+        ringmaster.join(".git/config"),
+        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n",
+    )
+    .unwrap();
+    // Each repository tracks package manifests (`moon.mod` and `*/moon.pkg`).
+    for repo in [&dockhand, &moonlight, &ringmaster] {
+        for sub in ["core", "cli"] {
+            std::fs::create_dir_all(repo.join(sub)).unwrap();
+            std::fs::write(repo.join(sub).join("moon.pkg"), "options(link: {})\n").unwrap();
+        }
+        std::fs::write(repo.join("moon.mod"), "name = \"example\"\n").unwrap();
+        let mut git = world.git();
+        git.arg("-C")
+            .arg(repo)
+            .args(["add", "moon.mod", "core/moon.pkg", "cli/moon.pkg"]);
+        assert!(git.status().unwrap().success());
+    }
+    world.dir("Developments/boltdisplay/BoltDisplay-Receiver/TBReceiverC");
+
+    // 1. Fresh scan of the recorded MoonBit manifest survey call: neither
+    // `dockhand:moon.mod` nor `dockhand:.` counts in `doctor` or `next --all`.
+    world.record("survey-brace-repositories.jsonl", &date(1));
+    let doctor = world.doctor(&[]);
+    assert_eq!(doctor["tools"], json!([]), "{doctor}");
+    assert_eq!(doctor["findings"], json!([]), "{doctor}");
+    let answer = next(&world, &[]);
+    assert_eq!(answer["filed"], json!([]), "{answer}");
+    assert_eq!(answer["commented"], json!([]), "{answer}");
+
+    let (export, _) = world.run(&["db", "export"]);
+    let surveyed_before = export["tables"]["surveyed"].as_array().unwrap().len();
+    assert_eq!(surveyed_before, 3, "{export}");
+    let frictions_before = export["tables"]["friction"].as_array().unwrap().len();
+    assert_eq!(frictions_before, 2, "{export}");
+
+    // 2. Already-recorded case (store migrated from schema v13 where the call
+    // was already scanned with `placed = 1`, frictions kept, and `surveyed`
+    // empty): running `doctor` and `next --all` without `--since` backfills
+    // `surveyed` and reports nothing.
+    let status = Command::new("sqlite3")
+        .arg(world.0.join("store.db"))
+        .arg("DELETE FROM surveyed; PRAGMA user_version = 13;")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let doctor = world.doctor(&[]);
+    assert_eq!(
+        doctor["read"],
+        json!({ "records": 1, "lines": 0 }),
+        "{doctor}"
+    );
+    assert_eq!(doctor["tools"], json!([]), "{doctor}");
+    let answer = next(&world, &[]);
+    assert_eq!(answer["filed"], json!([]), "{answer}");
+    assert_eq!(answer["commented"], json!([]), "{answer}");
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(
+        export["tables"]["friction"].as_array().unwrap().len(),
+        frictions_before,
+        "backfill must not duplicate friction rows: {export}"
+    );
+    assert_eq!(
+        export["tables"]["surveyed"].as_array().unwrap().len(),
+        3,
+        "{export}"
+    );
+
+    // 3. A separate read of one tool's source still counts, and a brace list
+    // of subdirectories within one repository alone does not establish a
+    // cross-repository survey.
+    runs(
+        &world,
+        "separate",
+        &[
+            "cat ~/Developments/dockhand/moon.mod",
+            "grep -rln \"exports\" ~/Developments/dockhand/{core,cli}/**/moon.pkg",
+        ],
+    );
+    let expected = ["dockhand:cli", "dockhand:core", "dockhand:moon.mod"];
+    assert_eq!(counted_keys(&world), expected);
+    let answer = next(&world, &[]);
+    let mut filed = filed_keys(&answer);
+    filed.sort();
+    assert_eq!(filed, expected, "{answer}");
+}

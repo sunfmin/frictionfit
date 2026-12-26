@@ -137,21 +137,137 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             read_paths(name, args)
         };
         for word in words {
-            let Some(path) = path_of(&word, &here, home) else {
-                continue;
-            };
-            let known = reads.local.contains(&path);
-            if name != "ls" {
-                reads.listed.retain(|listed| *listed != path);
-            } else if !known {
-                reads.listed.push(path.clone());
-            }
-            if !known {
-                reads.local.push(path);
+            for path in paths_of(&word, &here, home) {
+                let known = reads.local.contains(&path);
+                if name != "ls" {
+                    reads.listed.retain(|listed| *listed != path);
+                } else if !known {
+                    reads.listed.push(path.clone());
+                }
+                if !known {
+                    reads.local.push(path);
+                }
             }
         }
     }
     reads
+}
+
+/// The most words one brace expansion produces: past it, brace expansion
+/// stops and the word stays as written (to be cut before `{`), so a chain
+/// like `{a,b}{a,b}…` cannot grow exponentially.
+const MAX_BRACES: usize = 64;
+
+/// The paths `text` names, run in `dir` by a user whose home is `home`:
+/// shell brace lists (`{a,b,…}`) expanded without running a shell, each
+/// resulting path absolute and normal, cut before its first part a shell
+/// still expands (`$`, a glob). Deduplicated in order.
+pub fn paths_of(text: &str, dir: &str, home: &str) -> Vec<String> {
+    let mut paths = Vec::new();
+    for word in expand_braces(text) {
+        if let Some(path) = path_of(&word, dir, home)
+            && !paths.contains(&path)
+        {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+/// `text` with its shell brace lists (`{a,b,…}`) expanded, without running
+/// a shell. Returns `[text]` when there is no brace list or expansion would
+/// exceed `MAX_BRACES`.
+fn expand_braces(text: &str) -> Vec<String> {
+    let mut words = vec![text.to_owned()];
+    loop {
+        let mut next = Vec::new();
+        let mut changed = false;
+        for word in words {
+            if let Some((prefix, alts, suffix)) = first_brace(&word) {
+                changed = true;
+                if next.len().saturating_add(alts.len()) > MAX_BRACES {
+                    return vec![text.to_owned()];
+                }
+                for alt in alts {
+                    next.push(format!("{prefix}{alt}{suffix}"));
+                }
+            } else {
+                if next.len() >= MAX_BRACES {
+                    return vec![text.to_owned()];
+                }
+                next.push(word);
+            }
+        }
+        words = next;
+        if !changed {
+            return words;
+        }
+    }
+}
+
+/// The first comma-separated brace list in `text` that is not a variable
+/// expansion (`${…}`): what comes before `{`, its comma-separated
+/// alternatives, and what follows `}`. None when there is no balanced
+/// brace list with at least one comma.
+fn first_brace(text: &str) -> Option<(String, Vec<String>, String)> {
+    let mut prefix = String::new();
+    let mut chars = text.chars();
+    let mut prev = None;
+    while let Some(c) = chars.next() {
+        if c == '{' && prev == Some('$') {
+            prefix.push(c);
+            let mut depth: u32 = 1;
+            for next in chars.by_ref() {
+                prefix.push(next);
+                match next {
+                    '{' => depth = depth.saturating_add(1),
+                    '}' => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            prev = Some('}');
+            continue;
+        }
+        if c == '{' {
+            let mut look = chars.clone();
+            let mut depth: u32 = 0;
+            let mut alts = Vec::new();
+            let mut current = String::new();
+            let mut closed = false;
+            for next in look.by_ref() {
+                match next {
+                    '{' => {
+                        depth = depth.saturating_add(1);
+                        current.push(next);
+                    }
+                    '}' if depth == 0 => {
+                        alts.push(current);
+                        closed = true;
+                        break;
+                    }
+                    '}' => {
+                        depth = depth.saturating_sub(1);
+                        current.push(next);
+                    }
+                    ',' if depth == 0 => {
+                        alts.push(std::mem::take(&mut current));
+                    }
+                    _ => current.push(next),
+                }
+            }
+            if closed && alts.len() > 1 {
+                return Some((prefix, alts, look.as_str().to_owned()));
+            }
+        }
+        prefix.push(c);
+        prev = Some(c);
+    }
+    None
 }
 
 /// The path `text` names, run in `dir` by a user whose home is `home`:

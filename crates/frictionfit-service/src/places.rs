@@ -163,15 +163,20 @@ impl<'a> Places<'a> {
     }
 }
 
-/// The root and origin git answers for `dir`; the finding, when it is held.
+/// The root and repository identity (normalized origin URL, or real root
+/// path when it has no origin) git answers for `dir`; the finding, when it
+/// is held.
 fn ask(dir: &Path) -> Result<Option<(PathBuf, String)>, Finding> {
     let Some(root) = git(dir, &["rev-parse", "--show-toplevel"])? else {
         return Ok(None);
     };
+    let root = real(Path::new(&root));
     let url = git(dir, &["config", "--get", "remote.origin.url"])?;
-    Ok(url
-        .and_then(|url| origin(&url))
-        .map(|origin| (real(Path::new(&root)), origin)))
+    let id = match url.and_then(|url| origin(&url)) {
+        Some(origin) => origin,
+        None => root.to_string_lossy().into_owned(),
+    };
+    Ok(Some((root, id)))
 }
 
 /// What `git -C dir args` prints, trimmed: none when it fails; the finding,
