@@ -1,0 +1,46 @@
+{
+  "tree": "7ec41a4efe8e8eac21e5b364bb1e8457922f3438+d1fba762150c532c",
+  "picker": "codex:01a2b3fc-0b5e-7a90-bf6b-a24b27912ffd:default",
+  "author": "claude-code:57a02806-8a5f-5f27-8dda-4a0f8290e510:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:719:27: replace match guard flag.starts_with('-') with false in git_command",
+        "why": "The new tests exercise valued Git options but may miss a standalone global flag before commit or show.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:738:13: replace && with || in git_shown",
+        "why": "Ordinary revision paths still work while colon-bearing options can become spurious source reads.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:675:54: replace && with || in sed_files",
+        "why": "Removing the first nonempty operand can silently lose a file when an explicit sed script already supplies the pattern.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:331:25: replace && with || in push_unique",
+        "why": "The removed tests checked exact repository lists, while persisted survey rows may conceal duplicate paths or origins.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:1135:25: replace == with != in Lexer<'_>::skip_heredocs",
+        "why": "The removed cd test exercised a heredoc whose contents must stay invisible while commands following its terminator remain visible.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/tests/core.rs:1932: a_call_reading_a_tool_beside_unregistered_repositories_is_a_survey_and_one_repo_s_braces_are_not",
+      "crates/frictionfit-core/tests/core.rs:2029: a_cd_survey_beside_an_unregistered_repo_spares_the_tool_while_cd_without_a_reader_still_counts"
+    ]
+  },
+  "added_lines": 96
+}

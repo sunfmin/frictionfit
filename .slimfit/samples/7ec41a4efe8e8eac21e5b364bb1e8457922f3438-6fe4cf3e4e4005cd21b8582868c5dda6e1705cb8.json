@@ -1,0 +1,34 @@
+{
+  "tip": "7ec41a4efe8e8eac21e5b364bb1e8457922f3438",
+  "from": "6fe4cf3e4e4005cd21b8582868c5dda6e1705cb8",
+  "pool": 57,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:627:5: replace edited -> Vec<String> with vec![String::new()]",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:710:5: replace git_command -> (Option<String>, &[String]) with (Some(\"xyzzy\".into()), Vec::leak(vec![String::new()]))",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:710:5: replace git_command -> (Option<String>, &[String]) with (Some(String::new()), Vec::leak(Vec::new()))",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:710:5: replace git_command -> (Option<String>, &[String]) with (Some(\"xyzzy\".into()), Vec::leak(vec![\"xyzzy\".into()]))",
+        "outcome": "killed",
+        "at": "2:5"
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:675:17: replace && with || in sed_files",
+        "outcome": "killed",
+        "at": "17:17"
+      }
+    ]
+  }
+}
