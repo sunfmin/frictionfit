@@ -3889,6 +3889,17 @@ fn a_named_tool_only_asked_for_help_or_version_is_not_missed_and_re_read_drops_i
     );
 }
 
+/// The checkouts `export`'s surveys read, sorted, one for each row kept.
+fn surveyed_checkouts(export: &Value) -> Vec<&str> {
+    let rows = export["tables"]["surveyed"].as_array().unwrap();
+    let mut checkouts: Vec<_> = rows
+        .iter()
+        .map(|row| row["checkout"].as_str().unwrap())
+        .collect();
+    checkouts.sort();
+    checkouts
+}
+
 #[test]
 fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction() {
     let world = bare("brace-survey");
@@ -3938,8 +3949,14 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
     assert_eq!(answer["commented"], json!([]), "{answer}");
 
     let (export, _) = world.run(&["db", "export"]);
-    let surveyed_before = export["tables"]["surveyed"].as_array().unwrap().len();
-    assert_eq!(surveyed_before, 3, "{export}");
+    // Each by its origin, the local-only one by its real root.
+    let root = ringmaster.canonicalize().unwrap();
+    let read = [
+        root.to_str().unwrap(),
+        "dockhand",
+        "github.com/sunfmin/moonlight",
+    ];
+    assert_eq!(surveyed_checkouts(&export), read, "{export}");
     let frictions_before = export["tables"]["friction"].as_array().unwrap().len();
     assert_eq!(frictions_before, 2, "{export}");
 
@@ -3969,11 +3986,7 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
         frictions_before,
         "backfill must not duplicate friction rows: {export}"
     );
-    assert_eq!(
-        export["tables"]["surveyed"].as_array().unwrap().len(),
-        3,
-        "{export}"
-    );
+    assert_eq!(surveyed_checkouts(&export), read, "{export}");
 
     // 3. A separate read of one tool's source still counts, and a brace list
     // of subdirectories within one repository alone does not establish a
@@ -4038,11 +4051,8 @@ fn a_cd_survey_beside_an_unregistered_sibling_repo_is_no_friction_while_cd_witho
     assert_eq!(answer["filed"], json!([]), "{answer}");
     assert_eq!(answer["commented"], json!([]), "{answer}");
     let (export, _) = world.run(&["db", "export"]);
-    assert_eq!(
-        export["tables"]["surveyed"].as_array().unwrap().len(),
-        2,
-        "{export}"
-    );
+    let read = ["factorium-rex", "github.com/sunfmin/ringmaster"];
+    assert_eq!(surveyed_checkouts(&export), read, "{export}");
     assert_eq!(
         export["tables"]["friction"].as_array().unwrap().len(),
         2,
