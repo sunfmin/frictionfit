@@ -137,21 +137,90 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
             read_paths(name, args)
         };
         for word in words {
-            let Some(path) = path_of(&word, &here, home) else {
-                continue;
-            };
-            let known = reads.local.contains(&path);
-            if name != "ls" {
-                reads.listed.retain(|listed| *listed != path);
-            } else if !known {
-                reads.listed.push(path.clone());
-            }
-            if !known {
-                reads.local.push(path);
+            for expanded in expand_braces(&word) {
+                let Some(path) = path_of(&expanded, &here, home) else {
+                    continue;
+                };
+                let known = reads.local.contains(&path);
+                if name != "ls" {
+                    reads.listed.retain(|listed| *listed != path);
+                } else if !known {
+                    reads.listed.push(path.clone());
+                }
+                if !known {
+                    reads.local.push(path);
+                }
             }
         }
     }
     reads
+}
+
+const MAX_BRACES: usize = 64;
+
+/// `text` with comma-separated brace lists (`{a,b,…}`, skipping `${…}`)
+/// expanded without a shell; falls back to `[text]` past `MAX_BRACES`.
+fn expand_braces(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut work = std::collections::VecDeque::from([text.to_owned()]);
+    while let Some(word) = work.pop_front() {
+        if let Some((prefix, alts, suffix)) = first_brace(&word) {
+            for alt in alts {
+                work.push_back(format!("{prefix}{alt}{suffix}"));
+            }
+            if out.len().saturating_add(work.len()) > MAX_BRACES {
+                return vec![text.to_owned()];
+            }
+        } else {
+            out.push(word);
+        }
+    }
+    out
+}
+
+/// The first balanced comma-separated brace list in `text` outside `${…}`:
+/// `(before, alternatives, after)`.
+fn first_brace(text: &str) -> Option<(String, Vec<String>, String)> {
+    let (mut prefix, mut chars, mut var) = (String::new(), text.chars(), 0u32);
+    let mut prev = None;
+    while let Some(c) = chars.next() {
+        if var > 0 {
+            var = match c {
+                '{' => var.saturating_add(1),
+                '}' => var.saturating_sub(1),
+                _ => var,
+            };
+        } else if c == '{' && prev == Some('$') {
+            var = 1;
+        } else if c == '{' {
+            let (mut look, mut depth) = (chars.clone(), 0u32);
+            let (mut alts, mut cur) = (Vec::new(), String::new());
+            for next in look.by_ref() {
+                match next {
+                    '{' => {
+                        depth = depth.saturating_add(1);
+                        cur.push(next);
+                    }
+                    '}' if depth == 0 => {
+                        alts.push(cur);
+                        if alts.len() > 1 {
+                            return Some((prefix, alts, look.as_str().to_owned()));
+                        }
+                        break;
+                    }
+                    '}' => {
+                        depth = depth.saturating_sub(1);
+                        cur.push(next);
+                    }
+                    ',' if depth == 0 => alts.push(std::mem::take(&mut cur)),
+                    _ => cur.push(next),
+                }
+            }
+        }
+        prefix.push(c);
+        prev = Some(c);
+    }
+    None
 }
 
 /// The path `text` names, run in `dir` by a user whose home is `home`:

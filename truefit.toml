@@ -178,6 +178,12 @@ says = "A directory is configuration when the checkout tracks files below it and
 source = "docs/adr/0006-a-survey-is-no-friction.md:9"
 check = ["test a_directory_is_configuration_when_every_file_tracked_below_it_is"]
 
+[[promise]]
+name = "a-brace-listed-cross-repo-survey-includes-unregistered-repos"
+says = "the scan expands comma-separated brace lists (`{a,b,…}`, skipping `${…}`, bounded, with no shell) before cutting globs, identifies each git repo (by origin URL, or real root when it has none), and keeps each in `surveyed` when a line of frictions read several (backfilled once on migration). A brace list within one repository still counts."
+source = "docs/adr/0006-a-survey-is-no-friction.md:8"
+check = ["test a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction", "test a_call_reading_a_tool_beside_unregistered_repositories_is_a_survey_and_one_repo_s_braces_are_not", "test brace_listed_paths_expand_without_running_a_shell"]
+
 # ADR 0007's.
 [[promise]]
 name = "filing-elsewhere-still-counts"

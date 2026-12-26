@@ -567,7 +567,8 @@ pub struct Checkout {
     pub gate: Vec<(String, String)>,
 }
 
-/// Where a local path is: its repository's origin, and the path in the
+/// Where a local path is: its repository's identity (normalized origin URL,
+/// or real root path when it has no origin), and the path in the
 /// repository, `.` for its root.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
@@ -766,10 +767,12 @@ fn gate_step(run: &Run, places: &BTreeMap<String, Place>, checkouts: &[Checkout]
 /// (ADR 0008), each by the record line the tool was first run on; the tools
 /// whose own repository it ran in or that it filed or commented on an issue of,
 /// whose source the session reads, before and after, as their own; the tools
-/// its calls ran; the checkouts its calls read, tools or not, those it works on
-/// among them: reading several, it is a survey; and the session's reads of its
-/// own tools a survey pairs with the same file of another tool's (ADR 0006), by
-/// the record line each was read on, which never count but show that.
+/// its calls ran; the repositories its calls read (registered checkouts by
+/// name, tools or not, those it works on among them, and unregistered
+/// repositories by their origin or root): reading several, it is a survey;
+/// and the session's reads of its own tools a survey pairs with the same file
+/// of another tool's (ADR 0006), by the record line each was read on, which
+/// never count but show that.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Taken {
     pub frictions: Vec<Friction>,
@@ -882,21 +885,25 @@ impl Session {
         for (origin, file) in &call.remote {
             read.push((origin, file));
         }
-        // Each checkout read, and the friction key of each tool read, its own
-        // those it works on.
+        // Each repository read (registered checkouts by name, unregistered
+        // repositories by their origin or root), and the friction key of each
+        // tool read, its own those it works on.
         let mut keys: Vec<(String, String)> = Vec::new();
         for (origin, file) in read {
+            let mut matched = false;
             for checkout in checkouts
                 .iter()
                 .filter(|checkout| checkout.origin == origin)
             {
-                if !taken.read.contains(&checkout.name) {
-                    taken.read.push(checkout.name.clone());
-                }
+                matched = true;
+                push_unique(&mut taken.read, &checkout.name);
                 let key = (checkout.name.clone(), file.to_owned());
                 if checkout.program && !keys.contains(&key) {
                     keys.push(key);
                 }
+            }
+            if !matched {
+                push_unique(&mut taken.read, origin);
             }
         }
         for (tool, file) in keys {

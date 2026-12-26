@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "**A call's glob expanded**: globs (`*`, `**`) stay cut (`packaging` of `packaging/*`) without a shell; only literal brace lists expand, keeping each repo name while single-repo globs still err to counting.",
+  "source": "docs/adr/0006-a-survey-is-no-friction.md:23"
+}

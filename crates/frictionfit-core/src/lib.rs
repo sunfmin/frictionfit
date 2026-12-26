@@ -120,6 +120,15 @@ pub const STEPS: &[&str] = &[
     // help or version is dropped (ADR 0010).
     "UPDATE scanned SET placed = 0 WHERE record IN (SELECT record FROM friction \
        WHERE file LIKE '%#description')",
+    // Each record with an unexcluded read friction not yet surveyed is read
+    // again, once: `surveyed` rows from brace-listed or unregistered sibling
+    // repositories on already-scanned lines are backfilled (ADR 0006).
+    "UPDATE scanned SET placed = 0 WHERE record IN (SELECT f.record FROM friction f \
+       WHERE f.file NOT LIKE '%#description' \
+         AND NOT EXISTS (SELECT 1 FROM working w \
+           WHERE w.session = f.session AND w.tool = f.tool) \
+         AND NOT EXISTS (SELECT 1 FROM surveyed s \
+           WHERE s.record = f.record AND s.line = f.line AND s.checkout <> f.tool))",
 ];
 
 /// How many days back `doctor` counts frictions.

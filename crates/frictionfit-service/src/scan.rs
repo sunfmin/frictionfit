@@ -236,18 +236,35 @@ fn scan_record(
         for tool in taken.working {
             working.insert((entry.session.clone(), tool));
         }
+        // A line of frictions that read several repositories: a survey.
+        // Recorded on new lines from `scan.start` on, and backfilled on
+        // already-scanned lines when `placed` is 0 for lines with a kept friction.
+        if !taken.frictions.is_empty() && taken.read.len() > 1 {
+            let record_survey = if index >= from {
+                entry.at.as_str() >= scan.start
+            } else {
+                !placed
+                    && keeping
+                        .transaction
+                        .query_row(
+                            "SELECT EXISTS (SELECT 1 FROM friction WHERE record = ?1 AND line = ?2)",
+                            rusqlite::params![record, index],
+                            |row| row.get(0),
+                        )
+                        .map_err(failed)?
+            };
+            if record_survey {
+                for checkout in taken.read {
+                    keeping.surveyed(&Surveyed {
+                        record: record.clone(),
+                        line: index,
+                        checkout,
+                    })?;
+                }
+            }
+        }
         if index < from {
             continue;
-        }
-        // A line of frictions that read several checkouts: a survey.
-        if !taken.frictions.is_empty() && taken.read.len() > 1 && entry.at.as_str() >= scan.start {
-            for checkout in taken.read {
-                keeping.surveyed(&Surveyed {
-                    record: record.clone(),
-                    line: index,
-                    checkout,
-                })?;
-            }
         }
         let frictions = taken
             .frictions

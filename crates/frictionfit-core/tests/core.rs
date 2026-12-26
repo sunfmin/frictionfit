@@ -1854,3 +1854,162 @@ fn a_named_tool_asked_for_help_first_and_then_run_is_still_missed() {
             .is_empty()
     );
 }
+
+#[test]
+fn brace_listed_paths_expand_without_running_a_shell() {
+    let local = |line| reads(line, "/w", "/h").local;
+    assert_eq!(
+        local("grep -rln \"exports\" ~/Developments/{dockhand,moonlight,ringmaster}/**/moon.pkg"),
+        [
+            "/h/Developments/dockhand",
+            "/h/Developments/moonlight",
+            "/h/Developments/ringmaster",
+        ]
+    );
+    assert_eq!(
+        local("cat ${HOME}/Developments/{dockhand,moonlight}/moon.pkg"),
+        [
+            "/h/Developments/dockhand/moon.pkg",
+            "/h/Developments/moonlight/moon.pkg",
+        ]
+    );
+    assert_eq!(
+        local("cd ~/Developments; cat {dockhand,moonlight}/{moon.mod,core/moon.pkg}"),
+        [
+            "/h/Developments/dockhand/moon.mod",
+            "/h/Developments/dockhand/core/moon.pkg",
+            "/h/Developments/moonlight/moon.mod",
+            "/h/Developments/moonlight/core/moon.pkg",
+        ]
+    );
+    assert_eq!(
+        local("cat ~/Developments/{dockhand,{moonlight,ringmaster}}/moon.mod"),
+        [
+            "/h/Developments/dockhand/moon.mod",
+            "/h/Developments/moonlight/moon.mod",
+            "/h/Developments/ringmaster/moon.mod",
+        ]
+    );
+    assert_eq!(
+        local("cat ~/Developments/dockhand/moon.pkg{,.json}"),
+        [
+            "/h/Developments/dockhand/moon.pkg",
+            "/h/Developments/dockhand/moon.pkg.json",
+        ]
+    );
+    // Single-item braces, unclosed braces, variable expansions, and oversized
+    // chains fall back to cutting before `{` or `$`.
+    assert_eq!(
+        local("cat ~/Developments/{dockhand}/moon.pkg"),
+        ["/h/Developments"]
+    );
+    assert_eq!(
+        local("cat ~/Developments/{dockhand,moonlight"),
+        ["/h/Developments"]
+    );
+    assert_eq!(
+        local("cat ${VAR:-a,b}/moon.pkg ${VAR:-{a,b}}/moon.pkg"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        local("cat ~/Developments/{a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}/moon.pkg"),
+        ["/h/Developments"]
+    );
+}
+
+#[test]
+fn a_call_reading_a_tool_beside_unregistered_repositories_is_a_survey_and_one_repo_s_braces_are_not()
+ {
+    use frictionfit_core::record::{Checkout, Place, Session, entry};
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    let checkouts = [Checkout {
+        name: String::from("dockhand"),
+        origin: String::from("github.com/sunfmin/dockhand"),
+        program: true,
+        gate: Vec::new(),
+    }];
+    let places: BTreeMap<String, Place> = [
+        (
+            "/h/Developments/dockhand/moon.mod",
+            "github.com/sunfmin/dockhand",
+            "moon.mod",
+        ),
+        (
+            "/h/Developments/dockhand",
+            "github.com/sunfmin/dockhand",
+            ".",
+        ),
+        (
+            "/h/Developments/dockhand/core",
+            "github.com/sunfmin/dockhand",
+            "core",
+        ),
+        (
+            "/h/Developments/dockhand/cli",
+            "github.com/sunfmin/dockhand",
+            "cli",
+        ),
+        (
+            "/h/Developments/moonlight",
+            "github.com/sunfmin/moonlight",
+            ".",
+        ),
+        (
+            "/h/Developments/ringmaster",
+            "/h/Developments/ringmaster",
+            ".",
+        ),
+    ]
+    .into_iter()
+    .map(|(path, origin, file)| {
+        (
+            path.to_owned(),
+            Place {
+                origin: origin.to_owned(),
+                file: file.to_owned(),
+            },
+        )
+    })
+    .collect();
+    let bash = |cmd: &str| {
+        entry(
+            &json!({
+                "type": "assistant",
+                "sessionId": "s-brace",
+                "timestamp": "2026-12-26T02:16:49.789Z",
+                "cwd": "/w",
+                "message": {"content": [
+                    {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": cmd}},
+                ]},
+            })
+            .to_string(),
+            "/h",
+        )
+        .expect("entry")
+    };
+
+    let survey_cmd = "cat ~/Developments/dockhand/moon.mod | head -30; \
+        f=$(ls ~/Developments/dockhand/*/moon.pkg | head -1); \
+        grep -rln \"exports\" ~/Developments/{dockhand,moonlight,ringmaster}/**/moon.pkg 2>/dev/null | head";
+    let mut session = Session::default();
+    let taken = session.take(0, &bash(survey_cmd), &places, &checkouts);
+    assert_eq!(
+        taken.read,
+        [
+            "dockhand",
+            "github.com/sunfmin/moonlight",
+            "/h/Developments/ringmaster",
+        ]
+    );
+    assert_eq!(taken.frictions.len(), 2);
+
+    // Brace-listed subdirectories inside the single registered tool do not
+    // establish a cross-repository survey.
+    let single_repo_cmd = "grep -rln \"exports\" ~/Developments/dockhand/{core,cli}/**/moon.pkg";
+    let mut single = Session::default();
+    let taken = single.take(0, &bash(single_repo_cmd), &places, &checkouts);
+    assert_eq!(taken.read, ["dockhand"]);
+    assert_eq!(taken.frictions.len(), 2);
+}
