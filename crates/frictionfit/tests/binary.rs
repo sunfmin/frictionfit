@@ -3989,3 +3989,84 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
     filed.sort();
     assert_eq!(filed, expected, "{answer}");
 }
+
+#[test]
+fn a_cd_survey_beside_an_unregistered_sibling_repo_is_no_friction_while_cd_without_a_reader_counts()
+{
+    let world = bare("cd-survey");
+    let rex_origin = "git@github.com:sunfmin/factorium-rex.git";
+    let checkout = world.repo("checkouts/factorium-rex", rex_origin);
+    let rex = world.repo("Developments/factorium-rex", rex_origin);
+    world.checkouts(&[("factorium-rex", &checkout)]);
+    // Unregistered sibling git repository on disk.
+    let ringmaster = world.repo(
+        "Developments/ringmaster",
+        "https://github.com/sunfmin/ringmaster.git",
+    );
+    world.dir("Developments/empty");
+    for (repo, files) in [
+        (&rex, &["service/service.mbt", "service/moon.pkg"][..]),
+        (
+            &ringmaster,
+            &[
+                "core/core.mbt",
+                "core/core_test.mbt",
+                "cmd/main/main.mbt",
+                "service/service.mbt",
+            ],
+        ),
+    ] {
+        for file in files {
+            let path = repo.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "// mbt\n").unwrap();
+        }
+    }
+
+    // 1. Fresh scan of the `cd`-reached survey call (line 519 shape): neither
+    // `factorium-rex:service/service.mbt` nor `factorium-rex:service/moon.pkg`
+    // is counted by `doctor` or reported by `next --all`.
+    world.record("survey-cd-unregistered.jsonl", &date(1));
+    let doctor = world.doctor(&[]);
+    assert_eq!(doctor["tools"], json!([]), "{doctor}");
+    assert_eq!(doctor["findings"], json!([]), "{doctor}");
+    let answer = next(&world, &[]);
+    assert_eq!(answer["filed"], json!([]), "{answer}");
+    assert_eq!(answer["commented"], json!([]), "{answer}");
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(
+        export["tables"]["surveyed"].as_array().unwrap().len(),
+        2,
+        "{export}"
+    );
+    assert_eq!(
+        export["tables"]["friction"].as_array().unwrap().len(),
+        2,
+        "{export}"
+    );
+
+    // 2. `cd` into the unregistered repo without a direct shell reader on it
+    // (line 535 shape) and reading the single registered tool alone both still
+    // count as frictions and are filed by `next --all`.
+    let cd_no_reader = "cd ~/Developments/ringmaster; \
+        L=~/.local/share/tide-cli/moon/lib/core/async; \
+        grep -n 'stdin' $L/stdio/pkg.generated.mbti; \
+        sed -n 225,285p ~/Developments/factorium-rex/service/service.mbt\n\
+        cat > /tmp/rm_core.py <<'E'\nopen('core/core.mbt').read()\nE\n\
+        uv run -q python /tmp/rm_core.py; rm /tmp/rm_core.py; \
+        git diff --stat 2>/dev/null; . scripts/moon-path; moon check --target native core";
+    runs(
+        &world,
+        "solo",
+        &[
+            cd_no_reader,
+            "cd ~/Developments/factorium-rex; grep -n 'idle' -r service/*.mbt | head -60",
+        ],
+    );
+    let expected = ["factorium-rex:service", "factorium-rex:service/service.mbt"];
+    assert_eq!(counted_keys(&world), expected);
+    let answer = next(&world, &[]);
+    let mut filed = filed_keys(&answer);
+    filed.sort();
+    assert_eq!(filed, expected, "{answer}");
+}

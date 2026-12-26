@@ -184,6 +184,12 @@ says = "the scan expands comma-separated brace lists (`{a,b,…}`, skipping `${�
 source = "docs/adr/0006-a-survey-is-no-friction.md:8"
 check = ["test a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction", "test a_call_reading_a_tool_beside_unregistered_repositories_is_a_survey_and_one_repo_s_braces_are_not", "test brace_listed_paths_expand_without_running_a_shell"]
 
+[[promise]]
+name = "a-cd-without-direct-reader-does-not-survey"
+says = "`cd` alone sets cwd (heredocs and build commands are not source reads) and would spare `cd <own> && cat <tool>/src/…`; only repositories directly read in the call count."
+source = "docs/adr/0006-a-survey-is-no-friction.md:21"
+check = ["test a_cd_survey_beside_an_unregistered_repo_spares_the_tool_while_cd_without_a_reader_still_counts", "test a_cd_survey_beside_an_unregistered_sibling_repo_is_no_friction_while_cd_without_a_reader_counts"]
+
 # ADR 0007's.
 [[promise]]
 name = "filing-elsewhere-still-counts"

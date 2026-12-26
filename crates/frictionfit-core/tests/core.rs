@@ -2013,3 +2013,124 @@ fn a_call_reading_a_tool_beside_unregistered_repositories_is_a_survey_and_one_re
     assert_eq!(taken.read, ["dockhand"]);
     assert_eq!(taken.frictions.len(), 2);
 }
+
+#[test]
+fn a_cd_survey_beside_an_unregistered_repo_spares_the_tool_while_cd_without_a_reader_still_counts()
+{
+    use frictionfit_core::record::{Checkout, Place, Session, entry};
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    let checkouts = [Checkout {
+        name: String::from("factorium-rex"),
+        origin: String::from("github.com/sunfmin/factorium-rex"),
+        program: true,
+        gate: Vec::new(),
+    }];
+    let places: BTreeMap<String, Place> = [
+        (
+            "/h/Developments/factorium-rex/service/service.mbt",
+            "github.com/sunfmin/factorium-rex",
+            "service/service.mbt",
+        ),
+        (
+            "/h/Developments/factorium-rex/service/moon.pkg",
+            "github.com/sunfmin/factorium-rex",
+            "service/moon.pkg",
+        ),
+        (
+            "/h/Developments/factorium-rex/service",
+            "github.com/sunfmin/factorium-rex",
+            "service",
+        ),
+        (
+            "/h/Developments/ringmaster",
+            "github.com/sunfmin/ringmaster",
+            ".",
+        ),
+        (
+            "/h/Developments/ringmaster/core",
+            "github.com/sunfmin/ringmaster",
+            "core",
+        ),
+        (
+            "/h/Developments/ringmaster/cmd/main/main.mbt",
+            "github.com/sunfmin/ringmaster",
+            "cmd/main/main.mbt",
+        ),
+        (
+            "/h/Developments/ringmaster/service",
+            "github.com/sunfmin/ringmaster",
+            "service",
+        ),
+        (
+            "/h/Developments/ringmaster/core/core_test.mbt",
+            "github.com/sunfmin/ringmaster",
+            "core/core_test.mbt",
+        ),
+    ]
+    .into_iter()
+    .map(|(path, origin, file)| {
+        (
+            path.to_owned(),
+            Place {
+                origin: origin.to_owned(),
+                file: file.to_owned(),
+            },
+        )
+    })
+    .collect();
+    let bash = |cmd: &str| {
+        entry(
+            &json!({
+                "type": "assistant",
+                "sessionId": "s-cd",
+                "timestamp": "2026-12-25T01:47:34.993Z",
+                "cwd": "/h/Developments/empty",
+                "message": {"content": [
+                    {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": cmd}},
+                ]},
+            })
+            .to_string(),
+            "/h",
+        )
+        .expect("entry")
+    };
+
+    // Reading factorium-rex and then `cd ../ringmaster` to read an unregistered
+    // sibling git repository records both repositories in `taken.read`.
+    let cd_survey = "cd ~/Developments/factorium-rex; \
+        grep -n '@process\\|@stdio\\|stdin' service/service.mbt | head -20; \
+        cat service/moon.pkg; \
+        cd ../ringmaster; \
+        grep -n 'Doctor\\|Exported' -r core/*.mbt cmd/main/main.mbt service/*.mbt | head -40; \
+        cat core/core_test.mbt | sed -n 1,140p";
+    let taken = Session::default().take(0, &bash(cd_survey), &places, &checkouts);
+    assert_eq!(
+        taken.read,
+        ["factorium-rex", "github.com/sunfmin/ringmaster"]
+    );
+    assert_eq!(taken.frictions.len(), 2);
+
+    // `cd` into an unregistered repository without a direct shell reader on it
+    // (edits hidden in a heredoc script plus build/git commands) still reads
+    // only the single registered tool.
+    let cd_no_reader = "cd ~/Developments/ringmaster; \
+        L=/h/.local/share/tide-cli/moon/lib/core/async; \
+        grep -n 'stdin' $L/stdio/pkg.generated.mbti; \
+        sed -n 225,285p ~/Developments/factorium-rex/service/service.mbt\n\
+        cat > /tmp/rm_core.py <<'E'\nopen('core/core.mbt').read()\nE\n\
+        uv run -q python /tmp/rm_core.py; rm /tmp/rm_core.py; \
+        git diff --stat 2>/dev/null; . scripts/moon-path; moon check --target native core";
+    let taken = Session::default().take(1, &bash(cd_no_reader), &places, &checkouts);
+    assert_eq!(taken.read, ["factorium-rex"]);
+    assert_eq!(taken.frictions.len(), 1);
+    assert_eq!(taken.frictions[0].file, "service/service.mbt");
+
+    // Reading a single registered tool alone via `cd` still counts.
+    let single_cmd = "cd ~/Developments/factorium-rex; grep -n 'idle' -r service/*.mbt | head -60";
+    let taken = Session::default().take(2, &bash(single_cmd), &places, &checkouts);
+    assert_eq!(taken.read, ["factorium-rex"]);
+    assert_eq!(taken.frictions.len(), 1);
+    assert_eq!(taken.frictions[0].file, "service");
+}
