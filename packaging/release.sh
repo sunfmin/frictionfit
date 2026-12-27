@@ -1,5 +1,4 @@
 #!/bin/sh
-# agent-cli skeleton 31, 55f18f3417bc8758: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # One version of a tool for five platforms, released as `agent-cli help
 # release` says: the tool agent-cli.toml names, whose binary is the crate
 # crates/<name>. agent-cli releases itself with this file, and `agent-cli new`
@@ -187,6 +186,10 @@ vet() {
         case "$DESC" in *.) rule "ends with a period" ;; esac
     fi
     if [ -f "$SKILL" ]; then
+        if [ "${#WHEN}" -gt 150 ]; then
+            echo "release: $SKILL's description is ${#WHEN} characters. Shorten it to 150 or fewer." >&2
+            broken=yes
+        fi
         case "$WHEN" in
         "Use when"*) ;;
         *)
