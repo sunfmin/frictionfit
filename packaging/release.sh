@@ -6,10 +6,8 @@
 # binary this repo builds and sunfmin/homebrew-tap's release workflow signs
 # with Developer ID, notarizes and publishes; Linux (musl, with
 # cargo-zigbuild and zig) and Windows (msvc, with cargo-xwin) are built and
-# published from this Mac. factorium.toml's [cut] runs `packaging/release.sh
-# prepare $FACTORIUM_VERSION` as its step and `publish` as its wait, off the
-# host's heavy queue, in one worktree at the base's tip, then factorium tags
-# what they left at HEAD and upgrades the formula.
+# published from this Mac. Run `packaging/release.sh cut vX.Y.Z` on the
+# green default branch only when the owner requests a release.
 #
 #   release.sh check          the all-in-one build checked (`cargo check`, no
 #                             link) for each platform built here, Linux and Windows,
@@ -56,9 +54,8 @@
 #                             appear, 15 for it to end), run again when GitHub
 #                             never gave a job of it a runner and none that
 #                             ran failed, and exit 75 when only that kept
-#                             it from a green one within the limit, for
-#                             factorium to cut again; the macOS archive the
-#                             tap's formula now names downloaded, and the cut
+#                             it from a green one within the limit. The macOS
+#                             archive the tap's formula names downloaded, the cut
 #                             failed unless `signed` takes its binary; then the
 #                             Scoop manifest pushed to the bucket. One that
 #                             ends early cancels the run it last dispatched,
@@ -87,8 +84,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# A cut runs under factorium's daemon, whose PATH may lack rustup's
-# ~/.cargo/bin and mise's shims (zig). Last, so what is on PATH comes first;
+# Add rustup's ~/.cargo/bin and mise's shims (zig) last, so PATH wins.
 # toolchain puts the pinned toolchain's own bin first.
 PATH="$PATH:$HOME/.cargo/bin:$HOME/.local/share/mise/shims"
 export PATH
@@ -106,8 +102,7 @@ CLASS=$(echo "$NAME" | awk -F- '{ for (i = 1; i <= NF; i++) printf "%s%s", toupp
 REPO=https://github.com/sunfmin/$NAME
 TAP=sunfmin/homebrew-tap
 BUCKET=sunfmin/scoop-bucket
-# EX_TEMPFAIL, how a cut tells factorium its release host had no room
-# (`factorium help factorium-toml`, [cut]).
+# EX_TEMPFAIL when GitHub could not provide a runner in time.
 NO_ROOM=75
 # A release builds on stable (`agent-cli help release`): Flux's attributes
 # expand to nothing there. Pinned, so the tap's runner builds what this Mac
@@ -180,7 +175,7 @@ vet() {
         rule "is empty"
     else
         [ "${#DESC}" -le 80 ] || rule "is ${#DESC} characters, more than Homebrew's 80"
-        lower=$(echo "$DESC" | tr A-Z a-z)
+        lower=$(echo "$DESC" | tr '[:upper:]' '[:lower:]')
         case "$lower" in "$NAME"*) rule "starts with the tool's name, which brew shows beside it" ;; esac
         case "$lower" in *binary* | *"parses a command"*) rule "says how the tool is built (\`binary\`, \`parses a command\`), not what it does" ;; esac
         case "$DESC" in *.) rule "ends with a period" ;; esac
@@ -610,11 +605,9 @@ push_file() {
     rm -rf "$clone"
 }
 
-# push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step tags
-# HEAD after the cut and fails on a tag origin already holds, so a tag this
-# cut pushed is taken away again when the cut ends (end_cut), but on a TERM that
-# leaves its run (stopped). $pushed is set before the push, as TERM may come as
-# it ends.
+# push_tag <tag>: origin has <tag> on HEAD. Mark a new tag for cleanup
+# before pushing it, as TERM may arrive as the push ends. A tag already
+# there is never ours to remove.
 push_tag() {
     head=$(git rev-parse HEAD)
     # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
@@ -711,7 +704,7 @@ dispatch() {
 
 # end_cut, on the cut's exit: a run it asked for that has not completed is
 # cancelled first, so no run is left building a tag that is gone; then the
-# tag it pushed is taken away; then what it built and downloaded.
+# tag of a failed publish is taken away, then what it built and downloaded.
 end_cut() {
     trap '' TERM
     if [ -n "$dispatched" ] && [ -z "$ended" ]; then
@@ -728,12 +721,8 @@ end_cut() {
     rm -rf "$work"
 }
 
-# stopped, on TERM, which factorium sends every process of the cut as its
-# limit is up or its daemon stops, KILL 2s later: too short to cancel a run
-# and take its tag away. So a run that goes on, or is green, is left with its
-# tag, and factorium waits for the version the tag names. With no such run,
-# or one asked for that GitHub has not answered, which 2s cannot look for, the
-# tag alone is taken away (end_cut).
+# On TERM, leave a dispatched run and its tag together while it is running
+# or green. Otherwise end_cut cleans up the tag.
 stopped() {
     trap '' TERM
     if [ "$dispatched" = yes ] && [ "$ended" != red ]; then
@@ -796,9 +785,7 @@ prepare() {
 }
 
 # publish: the tag, the tap's run on it, and what that published. It exits
-# NO_ROOM when the limit is up and all that was missing is a runner: factorium
-# then cuts again by itself and tells nobody until its `cut_room_bound`. So
-# nothing that someone must mend, or that someone did, may exit so.
+# NO_ROOM when the limit is up and all that was missing is a runner.
 publish() {
     [ "$(cat target/cut/of 2>/dev/null)" = "$tag $(git rev-parse HEAD)" ] || {
         echo "release: $NAME $tag is not prepared at this commit: packaging/release.sh prepare $tag" >&2
@@ -886,6 +873,8 @@ publish() {
         exit 1
     }
     push_file "$BUCKET" "bucket/$NAME.json" "target/cut/$NAME.json" "$NAME $version"
+    # The release is complete. Keep its tag on origin.
+    pushed=''
     echo "release: $NAME $tag is published ($(($(date +%s) - started))s)"
 }
 
