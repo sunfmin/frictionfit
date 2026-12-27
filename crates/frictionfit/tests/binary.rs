@@ -130,10 +130,23 @@ impl World {
         self.dir(&format!("orca/workspaces/{checkout}")).join(id)
     }
 
+    /// Find the session brief of a fixture that has just one worker.
+    fn brief_path(&self, checkout: &str, number: u64) -> PathBuf {
+        let prefix = format!("brief-{checkout}-{number}-1-");
+        std::fs::read_dir(self.home().join(".claude/projects/-work"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with(&prefix)
+            })
+            .expect("worker session brief")
+    }
+
     fn task_body(&self, checkout: &str, number: u64, body: &str) {
-        let path = self.home().join(format!(
-            ".claude/projects/-work/brief-{checkout}-{number}-1.jsonl"
-        ));
+        let path = self.brief_path(checkout, number);
         let mut line: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         line["message"]["content"] = json!(brief(checkout, "Check the files", body));
         std::fs::write(path, format!("{line}\n")).unwrap();
@@ -235,7 +248,10 @@ impl World {
                     "timestamp": line["timestamp"], "origin": {"kind": "human"},
                     "message": {"role": "user", "content": prompt}
                 });
-                let name = format!("brief-{}.jsonl", part.to_string_lossy());
+                // Several sessions can run in one old worktree. Each must
+                // keep its own original prompt when another is added.
+                let session = line["sessionId"].as_str().unwrap();
+                let name = format!("brief-{}-{session}.jsonl", part.to_string_lossy());
                 std::fs::write(path.with_file_name(name), format!("{message}\n")).unwrap();
                 return;
             }
@@ -1999,9 +2015,7 @@ fn an_unreadable_brief_leaves_just_that_worker_out_until_it_returns() {
     reads_in(&world, "worker.jsonl", "worker", &worker, 9, &files);
     reads(&world, "s", 10, &["src/keep.rs"]);
     assert_eq!(counted(&world), ["src/a.rs", "src/b.rs", "src/keep.rs"]);
-    let path = world
-        .home()
-        .join(".claude/projects/-work/brief-hoist-1-1.jsonl");
+    let path = world.brief_path("hoist", 1);
     let text = std::fs::read(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
     let answer = next(&world, &[]);
