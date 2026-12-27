@@ -19,6 +19,7 @@
 "docs/adr/0013-a-look-at-unlanded-work-is-no-friction.md" = "adr"
 "docs/adr/0014-a-read-at-the-pinned-reference-is-no-friction.md" = "adr"
 "docs/adr/0015-a-session-that-changes-a-tool-s-repository-works-on-it.md" = "adr"
+"docs/adr/0016-sendoff-releases-frictionfit.md" = "adr"
 "docs/agents/domain.md" = "agent"
 "docs/agents/issue-tracker.md" = "agent"
 "fixtures/README.md" = "readme"

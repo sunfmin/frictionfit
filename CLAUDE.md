@@ -15,8 +15,12 @@ Never run `rolesmith update` during a task here: a role's revision moves only in
 
 ### Issue tracker
 
-One director coordinates work with `ringmaster` in one directory on one branch. The director runs `./gate.sh` once and pushes the default branch when it passes. Keep work for later in GitHub issues. See `docs/agents/issue-tracker.md`.
+One `ringmaster` director uses one directory and branch, runs `./gate.sh` once and pushes the default branch if green. Track later work in GitHub issues (`docs/agents/issue-tracker.md`).
 
 ### Domain docs
 
 single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
+
+### Release
+
+Only when the owner asks, run `sendoff plan frictionfit`, review, then `sendoff run <plan id>`. On success, run `packaging/scoop.sh`.

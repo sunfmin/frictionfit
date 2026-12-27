@@ -32,6 +32,8 @@ The [skill](skills/frictionfit/SKILL.md) directs agents to the manual.
 
 ## Develop
 
-One director uses Ringmaster in one directory on one branch, runs `./gate.sh` once and pushes the default branch when it passes. Keep remaining work in [GitHub issues](docs/agents/issue-tracker.md). Release only at the owner's request with `packaging/release.sh cut <tag>` and the `sunfmin/homebrew-tap` workflow.
+One director uses Ringmaster in one directory on one branch, runs `./gate.sh` once and pushes the default branch when it passes. Keep remaining work in [GitHub issues](docs/agents/issue-tracker.md).
+
+Only when the owner asks for a release, run `sendoff plan frictionfit`. Review the commits, version and any refusals, then run `sendoff run <plan id>`. Once it installs frictionfit, run `packaging/scoop.sh` to update the Windows bucket (ADR 0016).
 
 `agent-cli --help` describes how the tool is built. `fixtures/` holds the session records the tests read.
