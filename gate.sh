@@ -25,24 +25,29 @@ cargo fmt --all --check
 
 cargo clippy --workspace --all-targets --quiet -- -D warnings
 
-# The workspace compiles for Linux and Windows, as the cut builds them, on
-# the release's own toolchain: this Mac builds only macOS above, and a use of
-# `std::os::unix` unguarded by `#[cfg(unix)]` would fail only the cut.
-# release.sh is the one home of the platforms and the toolchain.
+# Check the Linux and Windows targets with the release's toolchain.
 packaging/release.sh check >/dev/null
 
 # The documents: each registered under its kind, within its budget, and what
 # it points at there (`docfit check --help`).
 docfit check
 
-# Check all declared contracts and each promise against its tests. Require
-# the version that introduced truefit check.
-truefit_said=$(truefit --version 2>&1) || truefit_said="no truefit: $truefit_said"
-truefit_has=$(printf '%s\n' "$truefit_said" | sed -n 's/^truefit \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
-if [ "$(printf '%s\n' 0.1.44 "$truefit_has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != 0.1.44 ]; then
-    echo "gate: \`truefit check\` needs truefit 0.1.44 or newer, and this is: $truefit_said. Upgrade it: brew upgrade sunfmin/tap/truefit (or brew install sunfmin/tap/truefit); a CI that installs it from a pinned tap commit (TAP_REV in .github/workflows/gate.yml) moves that commit to one that has it." >&2
-    exit 1
-fi
+require_version() {
+    local said has
+    said=$("$1" --version 2>&1) || said="no $1: $said"
+    has=$(printf '%s\n' "$said" | sed -nE "s/^$1 ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p")
+    if [ "$(printf '%s\n' "$2" "$has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != "$2" ]; then
+        echo "gate: \`$1 check\` needs $1 $2 or newer, got '$said'. Run brew upgrade sunfmin/tap/$1 (or brew install sunfmin/tap/$1). In CI, move TAP_REV in .github/workflows/gate.yml." >&2
+        exit 1
+    fi
+}
+
+# Check the universal macOS build and formula offline.
+require_version sendoff 0.1.0
+sendoff check
+
+# Check all declared contracts and each promise against its tests.
+require_version truefit 0.1.44
 truefit check
 
 # Check each declared model and its traces in this gate.
