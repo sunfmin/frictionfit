@@ -6,4 +6,5 @@ root = "."
 
 # Compare the whole change to the default branch.
 [check]
+target = "origin/main"
 mutants_target = "origin/main"
