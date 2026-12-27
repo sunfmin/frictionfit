@@ -226,7 +226,7 @@ fn scan_record(
                 }
             }
         }
-        if line.contains("ringmaster run ") && task(line).is_some() {
+        if line.contains("ringmaster run ") && task(line, &entry.session).is_some() {
             keeping.brief(&Brief {
                 session: entry.session.clone(),
                 record: record.clone(),

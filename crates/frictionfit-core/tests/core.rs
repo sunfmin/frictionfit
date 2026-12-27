@@ -1416,20 +1416,20 @@ fn only_the_workers_own_task_and_file_hints_come_from_a_brief() {
     use frictionfit_core::record::task;
     use serde_json::json;
     let brief = "ringmaster run 5-67: you are the worker \"fix\" (3) of a crew.\n\nTASK\nBump slimfit to v1\nRead docs.\n\nDONE BEFORE YOU, by \"a\":\nRead tide-cli.\nMAINLY YOURS, no fence: project/src, other\nOTHER WORKERS: truefit\nRULES, all of them for speed\nRead docfit.";
-    let claude = json!({"type":"user", "message":{"content":[{"type":"text","text":brief}]}});
+    let claude = json!({"type":"user", "sessionId":"s", "message":{"content":[{"type":"text","text":brief}]}});
     let agy = json!({"type":"USER_INPUT", "content":brief});
     for input in [claude, agy] {
-        let (assignment, files) = task(&input.to_string()).unwrap();
+        let (assignment, files) = task(&input.to_string(), "s").unwrap();
         assert!(assignment.bumps("slimfit"));
         assert_eq!(assignment.body.trim(), "Read docs.");
         assert_eq!(files, ["project/src", "other"]);
     }
     for input in [
         json!({"type":"assistant", "message":{"content":brief}}),
-        json!({"type":"user", "message":{"content":[{"type":"tool_result","content":brief}]}}),
+        json!({"type":"user", "sessionId":"s", "message":{"content":[{"type":"tool_result","content":brief}]}}),
         json!({"type":"USER_INPUT", "content":"Explain ringmaster run 5-67"}),
     ] {
-        assert_eq!(task(&input.to_string()), None);
+        assert_eq!(task(&input.to_string(), "s"), None);
     }
 }
 

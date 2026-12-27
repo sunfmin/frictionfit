@@ -2024,6 +2024,17 @@ fn an_unreadable_brief_leaves_just_that_worker_out_until_it_returns() {
     assert_eq!(findings.len(), 1, "{answer}");
     let finding = findings[0]["finding"].as_str().unwrap();
     assert!(finding.contains("worker brief"), "{answer}");
+    // Even a different session's well-formed brief of the exact same
+    // length at the saved line cannot identify this worker.
+    let other = std::str::from_utf8(&text)
+        .unwrap()
+        .replace("\"worker\"", "\"helper\"");
+    assert_eq!(other.len(), text.len());
+    assert_ne!(other.as_bytes(), text);
+    std::fs::write(&path, other).unwrap();
+    let other = next(&world, &[]);
+    assert_eq!(task_keys(&other), ["slimfit:src/keep.rs"], "{other}");
+    assert_eq!(other["findings"], answer["findings"]);
     std::fs::write(&path, text).unwrap();
     let answer = next(&world, &[]);
     assert_eq!(answer["tasks"][0]["frictions"], 3, "{answer}");

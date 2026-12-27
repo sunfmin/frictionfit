@@ -326,7 +326,7 @@ fn read_brief(brief: &Brief) -> Option<(Issue, Vec<String>)> {
         .lines()
         .nth(brief.line as usize)?
         .ok()?;
-    task(&line)
+    task(&line, &brief.session)
 }
 
 /// A tool's root, as a friction's file names it.

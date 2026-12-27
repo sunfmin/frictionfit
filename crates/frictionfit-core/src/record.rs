@@ -151,13 +151,14 @@ pub fn past_workers(line: &str) -> Vec<(String, Option<u64>)> {
     workers
 }
 
-/// A Ringmaster brief from a user input, never assistant text or tool output.
+/// A Ringmaster brief in this session's user input. Claude Code names the
+/// session on every line. In agy the transcript path identifies it.
 /// Keep the task and its own file hints apart from other workers' reports,
 /// their assignments and the instructions common to the whole crew.
-pub fn task(line: &str) -> Option<(crate::issue::Issue, Vec<String>)> {
+pub fn task(line: &str, session: &str) -> Option<(crate::issue::Issue, Vec<String>)> {
     let value: Value = serde_json::from_str(line).ok()?;
     let content = match value.get("type")?.as_str()? {
-        "user" => written(value.pointer("/message/content")?),
+        "user" if value["sessionId"] == session => written(value.pointer("/message/content")?),
         "USER_INPUT" => text(&value, "content")?,
         _ => return None,
     };
