@@ -1,9 +1,9 @@
-//! What the issue a worker is on says of a tool: whether it sent the worker
+//! What a worker's task says of a tool: whether it sent the worker
 //! to the tool's source (ADR 0005), or to the tool (ADR 0010).
 
 use crate::naming;
 
-/// An issue of factorium's, as far as it says what its worker was to read.
+/// The task in a Ringmaster brief, or an issue in an older record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Issue {
     pub title: String,
@@ -11,9 +11,7 @@ pub struct Issue {
 }
 
 impl Issue {
-    /// Whether it moves its checkout's pin of `tool`: by the title factorium
-    /// files such an issue with, or by a task of idle work whose `kind` is
-    /// the tool's drift, `drift-<tool with _>` (`"kind": "drift-agent_cli"`).
+    /// A pin update, by its title or the drift task in an older brief.
     pub fn bumps(&self, tool: &str) -> bool {
         let drift = format!("\"drift-{}\"", tool.replace('-', "_"));
         let kind = |line: &str| {
@@ -102,8 +100,8 @@ impl Issue {
 /// Whether a sentence of `line` names a thing of `tool`'s, `<tool>'s
 /// <thing>` with no `/` or `.` in the thing, and a path `file` ends in,
 /// where a directory of `file` holds the thing between its hyphens:
-/// "`factorium.toml`, as agent-cli's skeleton does it" names
-/// `crates/agent-cli-skeleton/templates/factorium.toml`.
+/// "`gate.sh`, as agent-cli's skeleton does it" names
+/// `crates/agent-cli-skeleton/templates/gate.sh`.
 fn names_beside(line: &str, tool: &str, file: &str) -> bool {
     let Some((dirs, _)) = file.rsplit_once('/') else {
         return false;

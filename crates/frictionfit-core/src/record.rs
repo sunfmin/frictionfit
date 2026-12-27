@@ -191,7 +191,7 @@ pub fn derived(line: &str) -> Option<Vec<Derived>> {
 /// The words of a person's message in a Claude Code record: a `user` entry
 /// Claude Code marks as typed by a human (`origin.kind`), not a subagent's
 /// prompt; none for any other line (a tool's output, a harness's
-/// notification, a program's prompt, what factorium typed).
+/// notification, a program's prompt, a worker's brief).
 fn person_said(value: &Value) -> Option<Vec<String>> {
     if value.get("type").and_then(Value::as_str) != Some("user")
         || value.pointer("/origin/kind").and_then(Value::as_str) != Some("human")
@@ -559,7 +559,7 @@ impl Entry {
     }
 }
 
-/// A checkout of factorium: its name, its repository's origin in
+/// A git checkout: its directory name, its repository's origin in
 /// `origin::origin`'s form, whether it has a program, so is a tool
 /// (`GLOSSARY.md`), and the steps its gate runs, each a program and its
 /// subcommand (`survey::steps`).
@@ -743,10 +743,11 @@ impl Request {
     }
 }
 
-/// Whether `run` is of a worker's protocol (`factorium worker …`), which its
-/// rules tell it to run: no pick of a tool for the task.
+/// A worker asking its director or reporting back did not choose the tool.
+/// Older records use the former runner's worker subcommand.
 fn protocol(run: &Run) -> bool {
-    run.name == "factorium" && run.sub == "worker"
+    (run.name == "ringmaster" && matches!(run.sub.as_str(), "ask" | "done"))
+        || (run.name == "factorium" && run.sub == "worker")
 }
 
 /// Whether `run` is a step of the gate of the checkout it ran in, by
@@ -1083,7 +1084,7 @@ impl Session {
 fn filed_on<'a>(filing: &[String], checkouts: &'a [Checkout]) -> Option<&'a Checkout> {
     for word in filing {
         for checkout in checkouts {
-            if &checkout.name == word {
+            if &checkout.name == word || &checkout.origin == word {
                 return Some(checkout);
             }
         }

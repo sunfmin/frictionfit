@@ -127,6 +127,19 @@ fn an_issue_filed_is_its_words_that_are_no_option_and_a_help_or_another_command_
 }
 
 #[test]
+fn github_filings_name_a_repository_or_use_the_current_directory() {
+    let line = "gh issue create -R sunfmin/slimfit -t 'bug'; \
+        gh issue comment 9 --repo=me/app --body body; gh issue create --help; \
+        cd /repo && gh issue comment 8 --body-file -; gh issue list -R me/other";
+    let read = reads(line, "/w", "/h");
+    assert_eq!(
+        read.filings,
+        [["github.com/sunfmin/slimfit"], ["github.com/me/app"]]
+    );
+    assert_eq!(read.edits, ["/repo"]);
+}
+
+#[test]
 fn a_comment_files_as_an_issue_does_and_its_help_files_none() {
     let line = "factorium issue comment hoist 8 'Addition'; factorium issue comment --help; \
         factorium worker comment --text hoist";
@@ -1394,9 +1407,11 @@ fn a_tool_is_named_as_a_word_and_spoken_of_spelled_apart_or_by_its_file_never_by
 }
 
 #[test]
-fn what_factorium_types_is_said_by_no_person_whatever_it_pastes_it_in() {
+fn a_worker_prompt_is_no_person_s_message_even_in_a_paste() {
     use frictionfit_core::naming::said;
     for typed in [
+        "ringmaster run 31-1798371572822: you are the worker \"review\" (49) of a crew. The director, another AI, gave you this task and waits for your report.\n\nTASK\nRun slimfit.",
+        "<pasted_content>ringmaster run 4-567: you are the worker \"doc\" (2) of a crew.\n\nTASK\nRun docfit.</pasted_content>",
         "Your task brief is the file /h/factorium/briefs/a-1-1.md — read it now",
         "factorium: your landing was red. run `slimfit check`",
         "factorium (the watch): use slimfit",
@@ -1405,6 +1420,10 @@ fn what_factorium_types_is_said_by_no_person_whatever_it_pastes_it_in() {
         assert_eq!(said(typed), None, "{typed}");
     }
     for (person, words) in [
+        (
+            "ringmaster runs slimfit",
+            &["ringmaster", "runs", "slimfit"][..],
+        ),
         (
             "factorium (the tool) is slow",
             &["factorium", "the", "tool", "is", "slow"][..],

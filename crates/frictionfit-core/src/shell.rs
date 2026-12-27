@@ -24,11 +24,9 @@ pub struct Help {
 /// What a command line reads: its help commands, the local paths it
 /// reads (absolute), those of them only `ls` read (`listed`), the
 /// repositories it fetches (origin, file), the local paths it changes
-/// (`edited`), the issues it files (`factorium worker file`, `factorium issue add`) or
-/// comments on (`factorium issue comment`), each as its words after the
-/// subcommand that are no option, its checkout among them, one for each
-/// word of a `for` loop whose variable is one of them, the checkouts it
-/// registers (`factorium checkout add`), and the programs it runs, each `Run` once in the order first run.
+/// (`edited`), issues it files or comments on (by GitHub origin or, in old
+/// records, checkout name), past registrations, and the programs it runs,
+/// each `Run` once in the order first run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reads {
     pub helps: Vec<Help>,
@@ -106,6 +104,10 @@ pub fn reads(line: &str, cwd: &str, home: &str) -> Reads {
         if !reads.runs.contains(&run) {
             reads.runs.push(run);
         }
+        if name == "gh" {
+            github_issue(args, &known, &loops, &mut reads);
+        }
+        // Parse historical calls. Commands from records are never executed.
         if name == "factorium" {
             if let Some(filing) = filing(args) {
                 reads.filings.extend(each_of(filing, &loops));
@@ -382,7 +384,43 @@ fn each_of(filing: Vec<String>, loops: &[(String, Vec<String>)]) -> Vec<Vec<Stri
     filings
 }
 
-/// The words of the issue `factorium args` files or comments on that are
+/// A GitHub filing concerns the named origin, or the repository the
+/// command ran in when no other was given.
+fn github_issue(args: &[String], dir: &str, loops: &[(String, Vec<String>)], reads: &mut Reads) {
+    let action = nth(args, 1);
+    if nth(args, 0) != "issue" || !matches!(action, "create" | "comment") || asks_help(args) {
+        return;
+    }
+    let mut words = args.iter().skip(2);
+    let mut repo = None;
+    while let Some(word) = words.next() {
+        if word == "-R" || word == "--repo" {
+            repo = Some(words.next().map_or("", String::as_str));
+            break;
+        }
+        if let Some(name) = word.strip_prefix("--repo=") {
+            repo = Some(name);
+            break;
+        }
+        if matches!(word.as_str(), "--body" | "-b" | "--body-file" | "-F") {
+            words.next();
+        } else if action == "comment" && word.starts_with("https://") && word.contains("/issues/") {
+            repo = Some(word);
+            break;
+        }
+    }
+    if let Some(repo) = repo {
+        for value in each_of(vec![repo.to_owned()], loops) {
+            if let Some(origin) = value.first().and_then(|spec| gh_repo(spec)) {
+                reads.filings.push(vec![origin]);
+            }
+        }
+    } else if !dir.is_empty() {
+        reads.edits.push(dir.to_owned());
+    }
+}
+
+/// The words of an old issue filing or comment that are
 /// no option, its checkout among them: none when it does neither, asking
 /// for help included.
 fn filing(args: &[String]) -> Option<Vec<String>> {
@@ -402,7 +440,7 @@ fn filing(args: &[String]) -> Option<Vec<String>> {
     Some(words)
 }
 
-/// The checkout name `factorium checkout add` registers: none when it
+/// The checkout name an old registration names: none when it
 /// registers none, asking for help included.
 fn registration(args: &[String]) -> Option<String> {
     let (first, rest) = args.split_first()?;

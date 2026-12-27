@@ -1,17 +1,16 @@
 //! Whether a text names a tool: a person's message, or a worker's issue
 //! (ADR 0010).
 
-/// How the messages factorium types into a worker's terminal begin, beside
-/// `factorium (<what>): `: one telling of its landing, and the prompt it
-/// starts a worker with. Claude Code marks them as a person's.
+/// Older records contain messages and paths to task briefs typed by the
+/// former runner. They have the same human marker as a Ringmaster brief.
 const TYPED: [&str; 2] = ["factorium: ", "Your task brief is the file "];
 
 /// The words of what a person said (`words`), what they pasted and what the
 /// harness added (`<pasted_content …>…</pasted_content>`,
 /// `<system-reminder>…</system-reminder>`) left out, as not their own: none
-/// of a message factorium typed, which no person said.
+/// of a worker prompt.
 pub fn said(text: &str) -> Option<Vec<String>> {
-    if typed_by_factorium(text) {
+    if brief(text).is_some() || older_prompt(unpasted(text)) {
         return None;
     }
     let own = without(text, "<pasted_content", "</pasted_content>");
@@ -19,14 +18,26 @@ pub fn said(text: &str) -> Option<Vec<String>> {
     Some(words(&own))
 }
 
-/// Whether factorium typed `text`, itself or as a paste.
-fn typed_by_factorium(text: &str) -> bool {
-    let mut text = text.trim_start();
+/// A worker's opening message, possibly wrapped as a paste. A person
+/// discussing Ringmaster or asking for its help still starts a request.
+pub fn brief(text: &str) -> Option<&str> {
+    let text = unpasted(text);
+    let header = text.lines().next()?.strip_prefix("ringmaster run ")?;
+    let (run, worker) = header.split_once(": you are the worker ")?;
+    (!run.is_empty() && worker.contains(" of a crew")).then_some(text)
+}
+
+fn unpasted(text: &str) -> &str {
+    let text = text.trim_start();
     if let Some(pasted) = text.strip_prefix("<pasted_content")
         && let Some((_, inside)) = pasted.split_once('>')
     {
-        text = inside.trim_start();
+        return inside.trim_start();
     }
+    text
+}
+
+fn older_prompt(text: &str) -> bool {
     for opening in TYPED {
         if text.starts_with(opening) {
             return true;
@@ -64,7 +75,7 @@ pub fn names(words: &[String], tool: &str) -> bool {
 
 /// Whether `words` speak of `tool` in any way: by its name, by words that
 /// run together are its name (`Matt pocock CLI` for `mattpocock-cli`), or by
-/// a file of its own (`factorium.toml`).
+/// a file of its own (`truefit.toml`).
 pub fn mentions(words: &[String], tool: &str) -> bool {
     let name = tool.to_ascii_lowercase();
     let file = format!("{name}.");
