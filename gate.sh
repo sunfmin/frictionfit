@@ -43,7 +43,7 @@ require_version() {
 }
 
 # Check the universal macOS build and formula offline.
-require_version sendoff 0.1.0
+require_version sendoff 0.1.2
 sendoff check
 
 # Check all declared contracts and each promise against its tests.
