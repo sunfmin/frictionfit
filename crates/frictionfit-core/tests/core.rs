@@ -1381,7 +1381,7 @@ fn a_tool_is_named_as_a_word_and_spoken_of_spelled_apart_or_by_its_file_never_by
 
 #[test]
 fn a_worker_prompt_is_no_person_s_message_even_in_a_paste() {
-    use frictionfit_core::naming::said;
+    use frictionfit_core::naming::{said, words};
     for typed in [
         "ringmaster run 31-1798371572822: you are the worker \"review\" (49) of a crew. The director, another AI, gave you this task and waits for your report.\n\nTASK\nRun slimfit.",
         "<pasted_content>ringmaster run 4-567: you are the worker \"doc\" (2) of a crew.\n\nTASK\nRun docfit.</pasted_content>",
@@ -1391,6 +1391,12 @@ fn a_worker_prompt_is_no_person_s_message_even_in_a_paste() {
         "\n\n<pasted_content id=\"a\">\nfactorium: use slimfit\n</pasted_content>",
     ] {
         assert_eq!(said(typed), None, "{typed}");
+    }
+    for header in [
+        "ringmaster run : you are the worker \"doc\" (2) of a crew.",
+        "ringmaster run 4-567: you are the worker \"doc\" (2).",
+    ] {
+        assert_eq!(said(header), Some(words(header)), "{header}");
     }
     for (person, words) in [
         (
@@ -1423,6 +1429,14 @@ fn only_the_workers_own_task_and_file_hints_come_from_a_brief() {
         assert!(assignment.bumps("slimfit"));
         assert_eq!(assignment.body.trim(), "Read docs.");
         assert_eq!(files, ["project/src", "other"]);
+    }
+    let (own, _) = brief.split_once("\n\nDONE BEFORE YOU").unwrap();
+    for end in ["OTHER WORKERS: truefit", "RULES, all of them for speed"] {
+        let input = json!({"type":"USER_INPUT", "content":format!("{own}\n\n{end}\nRead docfit.")});
+        let (assignment, files) = task(&input.to_string(), "s").unwrap();
+        assert_eq!(assignment.title, "Bump slimfit to v1");
+        assert_eq!(assignment.body.trim(), "Read docs.", "{end}");
+        assert!(files.is_empty());
     }
     for input in [
         json!({"type":"assistant", "message":{"content":brief}}),

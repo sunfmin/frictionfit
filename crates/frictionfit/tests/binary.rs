@@ -672,11 +672,21 @@ fn a_ringmaster_plan_is_empty_or_has_one_self_contained_task_per_tool_and_kind()
         "separator",
         &["cat ~/Developments/slimfit/src/keep.rs\n=== injected"],
     );
+    // Both checkout names produce the same words in a task name.
+    let alike = ["demo-cli", "demo.cli"];
+    listed(&world, &alike);
+    for tool in alike {
+        runs(
+            &world,
+            tool,
+            &[&format!("cat ~/checkouts/{tool}/src/keep.rs")],
+        );
+    }
     let plan = printed_plan(&world);
     assert_eq!(plan, printed_plan(&world), "printing consumes no work");
     assert!(plan.starts_with("=== "), "{plan}");
     let tasks: Vec<_> = plan[4..].split("\n=== ").collect();
-    assert_eq!(tasks.len(), 3, "{plan}");
+    assert_eq!(tasks.len(), 5, "{plan}");
     let mut names = BTreeSet::new();
     let mut reports = Vec::new();
     for task in tasks {
@@ -696,14 +706,16 @@ fn a_ringmaster_plan_is_empty_or_has_one_self_contained_task_per_tool_and_kind()
         assert!(text.contains("## Evidence"), "{task}");
         assert!(text.contains(&format!("friction-key: {tool}:")), "{task}");
         assert!(!text.contains("close this issue"), "{task}");
-        reports.push((tool, kind));
+        reports.push((tool, kind, name));
     }
     assert_eq!(
         reports,
         [
-            ("agent-xcode", "help"),
-            ("slimfit", "help"),
-            ("slimfit", "skill")
+            ("agent-xcode", "help", "help-1-agent-xcode"),
+            ("demo-cli", "help", "help-2-demo-cli"),
+            ("demo.cli", "help", "help-3-demo-cli"),
+            ("slimfit", "help", "help-4-slimfit"),
+            ("slimfit", "skill", "skill-5-slimfit"),
         ]
     );
 }
@@ -951,6 +963,36 @@ fn the_checkout_root_can_be_given_configured_or_left_at_developments() {
     assert_eq!(
         specified["tasks"][0]["keys"],
         configured["tasks"][1]["keys"]
+    );
+}
+
+#[test]
+fn a_duplicate_checkout_name_is_reported_on_stderr_beside_the_plan() {
+    let world = begun("duplicate", "slimfit-keep-source.jsonl");
+    let plan = printed_plan(&world);
+    assert!(plan.starts_with("=== "), "{plan}");
+    world.repo(
+        "checkouts/group/slimfit",
+        "https://github.com/other/slimfit",
+    );
+    let root = world.home().join("checkouts").canonicalize().unwrap();
+    let finding = format!(
+        "{} and {} share checkout name slimfit",
+        root.join("slimfit").display(),
+        root.join("group/slimfit").display()
+    );
+    let fix = "give --root a directory with distinct checkout names";
+    assert_eq!(
+        world.doctor(&[])["findings"],
+        json!([{"finding":finding, "fix":fix}])
+    );
+
+    let output = world.binary(&["next", "--plan"]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), plan);
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!("{finding}. {fix}\n")
     );
 }
 
@@ -1452,6 +1494,10 @@ fn ringmaster_briefs_belong_only_to_the_worker_and_its_descendants_in_a_shared_d
     }
     reads(&world, "child", 10, &["child.rs"]);
     started_by(&world, "child", "own");
+    let question = json!({"type":"user", "origin":{"kind":"human"}, "cwd":cwd,
+        "timestamp":at, "sessionId":"person",
+        "message":{"content":"What does ringmaster run 5-67 mean?"}});
+    world.write_record("question.jsonl", &format!("{question}\n"));
     reads_in(&world, "person.jsonl", "person", &cwd, 9, &["person.rs"]);
 
     let agy = json!({"type":"USER_INPUT","created_at":at,"content":brief("slimfit", "Try this", "PRIVATE-PROMPT")});
@@ -1460,7 +1506,9 @@ fn ringmaster_briefs_belong_only_to_the_worker_and_its_descendants_in_a_shared_d
     assert_eq!(counted(&world), ["other.rs", "person.rs"]);
     let (export, _) = world.run(&["db", "export"]);
     let (edits, _) = changes(&world, &start);
-    assert_eq!(export["tables"]["brief"].as_array().unwrap().len(), 4);
+    let briefs = export["tables"]["brief"].as_array().unwrap();
+    assert_eq!(briefs.len(), 4);
+    assert!(briefs.iter().all(|row| row["session"] != "person"));
     assert_eq!(of_kind(&edits, "brief").len(), 4);
     for text in [
         export.to_string(),
@@ -2753,19 +2801,26 @@ fn each_own_file_read_waits_for_its_survey_beside_the_others_of_its_tool() {
 
 #[test]
 fn a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first() {
-    // A session outside them reads a file in the worktree of a worker of
-    // each tool: each its worker's tool's, whichever factorium lists first.
+    // A session can read either kind of removed worktree. A directory
+    // elsewhere with the same suffix belongs to neither tool.
     let world = bare("each-tool");
-    let mut reads = Vec::new();
-    for (tool, file) in [("agent-xcode", "src/a.rs"), ("slimfit", "src/b.rs")] {
-        let worktree = world.worker(tool, "Keep less", "Keep less.");
-        reads.push(format!("cat {}", worktree.join(file).display()));
-    }
-    let reads: Vec<_> = reads.iter().map(String::as_str).collect();
-    runs(&world, "beside", &reads);
+    runs(
+        &world,
+        "beside",
+        &[
+            "cat ~/orca/workspaces/agent-xcode/agent-xcode-1-1/src/a.rs",
+            "cat ~/orca/workspaces/slimfit/slimfit-1-1/src/b.rs",
+            "cat ~/.local/share/factorium-rex/worktrees/slimfit/slimfit-2-1/src/c.rs",
+            "cat ~/.local/share/other/worktrees/slimfit/slimfit-2-1/src/d.rs",
+        ],
+    );
     assert_eq!(
         counted_keys(&world),
-        ["agent-xcode:src/a.rs", "slimfit:src/b.rs"]
+        [
+            "agent-xcode:src/a.rs",
+            "slimfit:src/b.rs",
+            "slimfit:src/c.rs"
+        ]
     );
 }
 
@@ -2784,6 +2839,13 @@ fn a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after
     let lands = worker("ended", json!("landed"), later);
     let stopped = worker("ended", json!("its account is used up"), 0);
     let landed = worker("ended", json!("landed"), 0);
+    for path in [
+        world.home().join("orca/workspaces/unknown/unknown-1-1"),
+        PathBuf::from("orca/workspaces/slimfit/slimfit-5-1"),
+        working.join("src"),
+    ] {
+        rows.push(json!({"worktree":path, "status":"working"}));
+    }
     // The former runner's answer can survive as a tool result in a record.
     let result = json!({"workers": rows}).to_string();
     let line = json!({"type":"user", "sessionId":"archive", "cwd":world.outside(),
@@ -2807,6 +2869,14 @@ fn a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after
     world.write_agy("at-landing", &format!("{at_landing}\n"), &[], None);
     let counts = ["src/a.rs", "src/at.rs", "src/c.rs", "src/landed.rs"];
     assert_eq!(counted(&world), counts);
+    let (export, _) = world.run(&["db", "export"]);
+    let roots: BTreeSet<_> = export["tables"]["worktree"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| PathBuf::from(row["path"].as_str().unwrap()))
+        .collect();
+    assert_eq!(roots, BTreeSet::from([working, lands, stopped, landed]));
 }
 
 /// One `PLANNER_RESPONSE` line of an `agy` transcript reading `path` at `at`.
@@ -3028,6 +3098,14 @@ fn github_issues_identify_a_tool_by_origin_or_current_checkout() {
             "cd ~/Developments/slimfit && gh issue comment 8 --body details",
         ),
         (
+            "url",
+            "cd ~/Developments/agent-xcode && gh issue comment https://github.com/sunfmin/slimfit/issues/12 --body details",
+        ),
+        (
+            "elsewhere",
+            "cd ~/Developments/slimfit && gh issue comment https://github.com/sunfmin/agent-xcode/issues/9 --body details",
+        ),
+        (
             "other",
             "gh issue create -R other/slimfit --title 'other repo'",
         ),
@@ -3042,7 +3120,10 @@ fn github_issues_identify_a_tool_by_origin_or_current_checkout() {
             ],
         );
     }
-    assert_eq!(counted(&world), ["src/help.rs", "src/other.rs"]);
+    assert_eq!(
+        counted(&world),
+        ["src/elsewhere.rs", "src/help.rs", "src/other.rs"]
+    );
 }
 
 #[test]
@@ -3685,6 +3766,16 @@ fn a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none() {
     let both = ["truefit --help", "truefit model --help; moonlight --help"];
     runs(&world, "s-both", &both);
     misses_none(&world);
+
+    runs(&world, "list", &["slimfit --help", "ringmaster list"]);
+    runs(&world, "other-done", &["slimfit --help", "moonlight done"]);
+    assert_eq!(
+        counted_keys(&world),
+        [
+            "moonlight:skills/moonlight/SKILL.md#description",
+            "ringmaster:skills/ringmaster/SKILL.md#description",
+        ]
+    );
 }
 
 #[test]
