@@ -9,7 +9,7 @@ env:
   HOMEBREW_NO_INSTALL_FROM_API: "1"
 jobs:
   gate:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       # slimfit and truefit take a change against its merge base with
       # origin/HEAD.
