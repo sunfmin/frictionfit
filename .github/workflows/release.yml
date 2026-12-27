@@ -1,14 +1,23 @@
 # sendoff watches this run by title. The tap checks the Linux downloads
 # against SHA256SUMS before it publishes the formula and signed Mac archive.
 name: release
-run-name: release ${{ github.ref_name }}
+run-name: ${{ github.event_name == 'push' && format('release {0}', github.ref_name) || format('check builds at {0}', github.ref_name) }}
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp in the builds (X.Y.Z)
+        required: true
+        default: '0.0.1'
+        type: string
 permissions:
-  contents: write
+  contents: read
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', inputs.version) }}
 jobs:
-  archives:
+  build:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -16,23 +25,47 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@v2
-      - name: Build Linux and Windows archives
+      - name: Check the universal Mac build and formula at the selected ref
+        if: github.event_name == 'workflow_dispatch'
+        run: packaging/release.sh build "$TAG" "$RUNNER_TEMP/mac"
+      - name: Build and check static musl Linux and Windows archives
         run: |
+          # doctor supplies Zig for bundled SQLite, cargo-zigbuild and cargo-xwin.
           { packaging/release.sh doctor 2>&1 || true; } | sed -n 's/^    //p' | sh -e
-          packaging/release.sh archives "$GITHUB_REF_NAME" "$RUNNER_TEMP/dist"
+          packaging/release.sh archives "$TAG" "$RUNNER_TEMP/dist"
+          (cd "$RUNNER_TEMP/dist" && shasum -a 256 -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: archives
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+          path: ${{ runner.temp }}/dist
       - name: Publish the archives and Scoop manifest at the existing tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           cd "$RUNNER_TEMP/dist"
-          tag=$GITHUB_REF_NAME
-          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+          sha256sum -c SHA256SUMS
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
             # An interrupted upload can leave a draft. Keep public assets intact.
             [ "$draft" = true ] || exit 0
-            gh release upload "$tag" --clobber -- *
-            gh release edit "$tag" --verify-tag --draft=false
+            gh release upload "$TAG" --clobber -- *
+            gh release edit "$TAG" --verify-tag --draft=false
           else
-            gh release create "$tag" --verify-tag --title "frictionfit ${tag#v}" \
+            gh release create "$TAG" --verify-tag --title "frictionfit ${TAG#v}" \
               --notes "Linux and Windows archives. Check downloads against SHA256SUMS." -- *
           fi
