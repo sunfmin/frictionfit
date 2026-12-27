@@ -1,0 +1,38 @@
+# sendoff watches this run by title. The tap checks the Linux downloads
+# against SHA256SUMS before it publishes the formula and signed Mac archive.
+name: release
+run-name: release ${{ github.ref_name }}
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: write
+jobs:
+  archives:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v2
+      - name: Build Linux and Windows archives
+        run: |
+          { packaging/release.sh doctor 2>&1 || true; } | sed -n 's/^    //p' | sh -e
+          packaging/release.sh archives "$GITHUB_REF_NAME" "$RUNNER_TEMP/dist"
+      - name: Publish the archives and Scoop manifest at the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          tag=$GITHUB_REF_NAME
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            # An interrupted upload can leave a draft. Keep public assets intact.
+            [ "$draft" = true ] || exit 0
+            gh release upload "$tag" --clobber -- *
+            gh release edit "$tag" --verify-tag --draft=false
+          else
+            gh release create "$tag" --verify-tag --title "frictionfit ${tag#v}" \
+              --notes "Linux and Windows archives. Check downloads against SHA256SUMS." -- *
+          fi
