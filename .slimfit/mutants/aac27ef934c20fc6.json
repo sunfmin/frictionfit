@@ -1,0 +1,118 @@
+{
+  "tree": "dd9b26d35b11045bd3d6e9044eb181933464e025+d1fba762150c532c",
+  "picker": "claude-code:a2f8403ad1708b918:claude-opus-5-6",
+  "author": "codex:ringmaster-49:gpt-6.3-astra",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/frictionfit-core/src/naming.rs:27:22: replace && with || in brief",
+        "why": "What makes a header a brief: with || a header with no crew, or an empty run id, is taken as one and the person's words are dropped; tests have only whole headers or none.",
+        "outcome": "killed",
+        "first_outcome": "survived",
+        "killed_by": [
+          "frictionfit-core::core::a_worker_prompt_is_no_person_s_message_even_in_a_paste"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:180:53: replace || with && in task",
+        "why": "Where the task's text ends: with && neither OTHER WORKERS nor RULES ends it; the only brief tested has MAINLY YOURS first, which already breaks.",
+        "outcome": "killed",
+        "first_outcome": "survived",
+        "killed_by": [
+          "frictionfit-core::core::only_the_workers_own_task_and_file_hints_come_from_a_brief"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-core/src/record.rs:827:31: replace && with || in protocol",
+        "why": "Only ringmaster's ask and done are protocol: with || `ringmaster plan`, or any tool's `ask`/`done`, hides a missed tool; tests run only ask and done.",
+        "outcome": "killed",
+        "first_outcome": "survived",
+        "killed_by": [
+          "frictionfit::binary::a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-core/src/shell.rs:407:26: replace == with != in github_issue",
+        "why": "A comment by issue URL names that URL's repository: with != the URL is ignored and the current directory is taken instead; no test comments by URL.",
+        "outcome": "killed",
+        "first_outcome": "survived",
+        "killed_by": [
+          "frictionfit::binary::github_issues_identify_a_tool_by_origin_or_current_checkout"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-service/src/host.rs:138:54: delete ! in Host::worktree",
+        "why": "Which bases hold historical worktrees: without this ! factorium-rex/worktrees is refused and any other `<name>/<name>-n-m` is accepted; the tests' worktrees are nearly all under orca/workspaces.",
+        "outcome": "killed",
+        "first_outcome": "survived",
+        "killed_by": [
+          "frictionfit::binary::a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-service/src/next.rs:45:77: replace + with * in next",
+        "why": "The index that keeps two tasks' names apart becomes 0 for all; the e2e names still differ by kind and tool, and the core test passes its own indexes to Task::new.",
+        "outcome": "killed",
+        "first_outcome": "survived",
+        "killed_by": [
+          "frictionfit::binary::a_ringmaster_plan_is_empty_or_has_one_self_contained_task_per_tool_and_kind"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-service/src/places.rs:94:9: replace Places<'a>::historical -> bool with true",
+        "why": "The filter on which worker paths of a tool result are stored: accepting all keeps foreign paths in the store and change log, which no count shows and no test reads.",
+        "outcome": "killed",
+        "first_outcome": "survived",
+        "killed_by": [
+          "frictionfit::binary::a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after_it_is"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-service/src/scan.rs:229:45: replace && with || in scan_record",
+        "why": "With || any line that only mentions `ringmaster run ` is kept as a brief, later unreadable, so its session is left out with a finding; the non-brief mention is tested only in core's task().",
+        "outcome": "killed",
+        "first_outcome": "survived",
+        "killed_by": [
+          "frictionfit::binary::ringmaster_briefs_belong_only_to_the_worker_and_its_descendants_in_a_shared_directory"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-core/src/lib.rs:280:9: replace Refusal::http_status -> u16 with 0",
+        "why": "The status of the renamed Checkouts refusal (502): the binary's tests see only exit codes, so nothing in the diff's tests reads it.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "frictionfit-core::outcome::a_refusal_exits_and_answers_as_its_first_fault"
+        ]
+      },
+      {
+        "name": "crates/frictionfit-service/src/gate.rs:31:17: replace && with || in scripts",
+        "why": "The new `..` guard on followed scripts: with || a script that leaves the checkout, or one that does not exist, is followed; no test's gate runs a `../` path or a missing script.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "frictionfit::binary::a_script_the_gate_s_script_runs_is_configuration_and_one_no_gate_runs_counts"
+        ]
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/frictionfit-core/src/survey.rs:187: factorium_s_commands_are_gate_s_and_cut_s_steps",
+      "crates/frictionfit-core/tests/core.rs:296: a_tool_s_report_is_known_by_its_title_and_a_key_line_of_the_tool",
+      "crates/frictionfit-core/tests/core.rs:325: a_tool_s_open_report_takes_a_comment_else_a_report_names_its_last_closed_one",
+      "crates/frictionfit-core/tests/core.rs:1397: what_factorium_types_is_said_by_no_person_whatever_it_pastes_it_in",
+      "crates/frictionfit/tests/binary.rs:683: next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence",
+      "crates/frictionfit/tests/binary.rs:865: a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it",
+      "crates/frictionfit/tests/binary.rs:958: without_factorium_s_checkouts_next_all_is_refused_with_the_fix_doctor_s_finding_names",
+      "crates/frictionfit/tests/binary.rs:1289: a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is",
+      "crates/frictionfit/tests/binary.rs:1321: with_the_control_center_unknown_nothing_is_counted_nor_filed",
+      "crates/frictionfit/tests/binary.rs:1348: a_read_factorium_guards_from_a_worker_names_the_check_a_worker_can_do",
+      "crates/frictionfit/tests/binary.rs:1982: a_worker_factorium_does_not_answer_for_is_never_read_as_none",
+      "crates/frictionfit/tests/binary.rs:2012: the_watch_makes_no_friction_but_with_factorium",
+      "crates/frictionfit/tests/binary.rs:2082: a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed",
+      "crates/frictionfit/tests/binary.rs:3521: next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_description"
+    ]
+  },
+  "added_lines": 646
+}
