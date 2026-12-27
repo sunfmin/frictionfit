@@ -8,7 +8,9 @@ sendoff runs the gate on the planned commit, pushes the tag and starts the tap w
 
 The tag starts [this repository's workflow](../../.github/workflows/release.yml) named `release vX.Y.Z`. It publishes the Linux and Windows archives, their checksums and the Scoop manifest. sendoff looks for that run by name while waiting for the tap and reports a failed build. The tap [checks both Linux downloads](https://github.com/sunfmin/homebrew-tap/blob/main/.github/workflows/linux.sh) against `SHA256SUMS` before publishing the formula.
 
-After sendoff succeeds, run `packaging/scoop.sh` on the release host. It checks the installed version's Windows ZIP against its manifest and updates the separate Scoop bucket with the host's GitHub login. If the bucket update fails, repeat that step.
+Dispatching the workflow by hand checks all five targets at the selected ref with the supplied version and publishes nothing. The run is named `check builds at <ref>`. Zig supplies the C compiler for bundled SQLite in both static musl Linux builds.
+
+With `after = "scoop"` in `sendoff.toml`, sendoff calls `packaging/release.sh scoop vX.Y.Z` after verification and installation. It checks the manifest against the tag's Windows ZIP digest and updates the bucket with the host's GitHub login. If that fails, resuming the same plan retries the bucket update without publishing or installing again.
 
 ## Considered Options
 

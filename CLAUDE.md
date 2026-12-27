@@ -23,4 +23,4 @@ single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
 
 ### Release
 
-Only when the owner asks, run `sendoff plan frictionfit`, review, then `sendoff run <plan id>`. On success, run `packaging/scoop.sh`.
+Only when the owner asks for a release, run `sendoff plan frictionfit`. Review the plan, then run `sendoff run <plan id>` (ADR 0016).

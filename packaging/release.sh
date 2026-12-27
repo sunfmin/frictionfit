@@ -2,6 +2,7 @@
 # sendoff and the tap call build for the universal macOS binary and formula.
 # The gate checks the cross-compilers with doctor and the targets with check.
 # On a tag, this repository's workflow calls archives for Linux and Windows.
+# After installation, sendoff calls scoop with the same tag.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -64,7 +65,7 @@ ALL_IN_ONE="-p $NAME --all-features"
 if grep -Eq '^with = \[.*"serve"' agent-cli.toml; then SERVE=yes; else SERVE=; fi
 
 usage() {
-    echo "usage: release.sh check | doctor | build <vX.Y.Z> <outdir> | archives <vX.Y.Z> <outdir>" >&2
+    echo "usage: release.sh check | doctor | build <vX.Y.Z> <outdir> | archives <vX.Y.Z> <outdir> | scoop <vX.Y.Z>" >&2
     exit 2
 }
 
@@ -434,6 +435,10 @@ doctor)
     doctor
     echo "release: this Mac builds every platform"
     exit 0
+    ;;
+scoop)
+    [ $# -eq 2 ] || usage
+    exec packaging/scoop.sh "$2"
     ;;
 build | archives)
     [ $# -eq 3 ] || usage

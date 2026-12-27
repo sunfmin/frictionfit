@@ -1,28 +1,33 @@
 #!/usr/bin/env bash
-# After sendoff installs the release, use the release host's GitHub login
-# to update the separate Scoop bucket. The tag workflow can write only here.
+# sendoff can resume this step after the checkout or the installed version
+# has moved. Use the tag's assets and the release host's GitHub login.
 set -euo pipefail
 
-version=$(frictionfit --version | sed -nE 's/^frictionfit ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
-[ -n "$version" ] || { echo "scoop: expected an installed frictionfit release" >&2; exit 1; }
-base=https://github.com/sunfmin/frictionfit/releases/download/v$version
-zip=$base/frictionfit-$version-windows-x86_64.zip
-manifest=$(curl -fsSL --retry 3 "$base/frictionfit.json")
-hash=$(curl -fsSL --retry 3 "$zip" | shasum -a 256 | cut -d' ' -f1)
-jq -e --arg v "$version" --arg url "$zip" --arg hash "$hash" '
-    (keys - ["version", "description", "homepage", "license", "architecture", "bin"]) == [] and
-    .version == $v and .bin == "frictionfit.exe" and
-    .architecture == {"64bit": {url: $url, hash: $hash}}
-' <<<"$manifest" >/dev/null || { echo "scoop: manifest and Windows ZIP disagree" >&2; exit 1; }
-
+[[ $# == 1 && $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: release.sh scoop vX.Y.Z" >&2; exit 2; }
+version=${1#v}
 file=repos/sunfmin/scoop-bucket/contents/bucket/frictionfit.json
-entry=$(gh api "$file")
-old=$(jq -er '.content | gsub("\\s"; "") | @base64d | fromjson | .version' <<<"$entry")
-[ "$old" != "$version" ] || exit 0
-if [ "$(printf '%s\n' "$old" "$version" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" != "$version" ]; then
-    echo "scoop: the bucket already has a newer version ($old)" >&2
+sha=$(gh api "$file" --jq '
+    def parts: split(".") | map(tonumber);
+    def old: .content | @base64d | fromjson | .version | parts;
+    def new: "'"$version"'" | parts;
+    if old > new then error("scoop: the bucket holds a newer version")
+    elif old == new then "current" else .sha end')
+[ "$sha" != current ] || exit 0
+
+repo=sunfmin/frictionfit
+zip=frictionfit-$version-windows-x86_64.zip
+assets=$(gh api "repos/$repo/releases/tags/$1" --jq '
+    def asset(name): .assets[] | select(.name == name and .state == "uploaded");
+    select(.draft == false) | [asset("frictionfit.json").id, asset("'"$zip"'").digest] | @tsv')
+read -r id digest <<<"$assets"
+if ! [[ $id =~ ^[0-9]+$ && $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    echo "scoop: missing manifest or Windows ZIP digest for $1" >&2
     exit 1
 fi
-sha=$(jq -er .sha <<<"$entry")
-content=$(base64 <<<"$manifest")
+url=https://github.com/$repo/releases/download/$1/$zip
+content=$(gh api "repos/$repo/releases/assets/$id" -H 'Accept: application/octet-stream' --jq '
+    select((keys - ["version", "description", "homepage", "license", "architecture", "bin"]) == [] and
+        .version == "'"$version"'" and .bin == "frictionfit.exe" and
+        .architecture == {"64bit": {url: "'"$url"'", hash: "'"${digest#sha256:}"'"}}) | @base64')
+[ -n "$content" ] || { echo "scoop: manifest and Windows ZIP disagree for $1" >&2; exit 1; }
 gh api --method PUT "$file" --silent -f "message=frictionfit $version" -f "sha=$sha" -f "content=$content"
