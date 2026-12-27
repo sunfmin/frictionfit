@@ -16,7 +16,7 @@ use frictionfit_core::origin::origin;
 use frictionfit_core::record::Place;
 use frictionfit_core::{BINARY, Finding};
 
-use crate::factorium::Host;
+use crate::host::Host;
 
 /// How long a directory may take to answer: git answers in milliseconds, so
 /// past it, it is held. `BOUND` seconds, those of `FRICTIONFIT_BOUND` (a
@@ -61,7 +61,7 @@ type Located = (PathBuf, PathBuf);
 /// one that does not answer is a finding, and in no repository.
 pub(crate) struct Places<'a> {
     findings: &'a mut Vec<Finding>,
-    /// What factorium says of the host: where its workers' worktrees are.
+    /// Matches removed worktrees from historical records.
     host: &'a Host,
     /// The guarded folders, and the clones in them git is still asked about.
     guarded: Vec<PathBuf>,
@@ -89,6 +89,16 @@ impl<'a> Places<'a> {
         }
     }
 
+    /// Accept only a historical worker root for one of our checkouts.
+    pub fn historical(&self, path: &str) -> bool {
+        let path = Path::new(path);
+        path.is_absolute()
+            && self
+                .host
+                .worktree(path)
+                .is_some_and(|(root, _)| root == path)
+    }
+
     /// The place of each of `paths` that is in a repository with an origin.
     pub fn of(&mut self, paths: &[String]) -> BTreeMap<String, Place> {
         let mut places = BTreeMap::new();
@@ -114,7 +124,7 @@ impl<'a> Places<'a> {
         let (dir, rest) = self.locate(path)?;
         let path = dir.join(&rest);
         let (root, origin) = match self.host.worktree(&path) {
-            Some((root, origin)) => (root.to_owned(), origin.to_owned()),
+            Some((root, checkout)) => (root.to_owned(), checkout.origin.clone()),
             None => self.repo(&dir)?,
         };
         let file = path.strip_prefix(&root).ok()?;

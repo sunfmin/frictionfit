@@ -114,6 +114,84 @@ pub fn entry(line: &str, home: &str) -> Option<Entry> {
     })
 }
 
+/// Some older Claude Code records include a worker listing. Use a recorded
+/// landing time (milliseconds since the epoch) only for a matching worktree.
+/// Ignore user and assistant text and keep no tool output as evidence.
+pub fn past_workers(line: &str) -> Vec<(String, Option<u64>)> {
+    let mut workers = Vec::new();
+    let Ok(value) = serde_json::from_str::<Value>(line) else {
+        return workers;
+    };
+    if value["type"] != "user" {
+        return workers;
+    }
+    for item in value
+        .pointer("/message/content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if item["type"] != "tool_result" {
+            continue;
+        }
+        let Some(content) = item["content"].as_str() else {
+            continue;
+        };
+        let Ok(answer) = serde_json::from_str::<Value>(content) else {
+            continue;
+        };
+        for worker in answer["workers"].as_array().into_iter().flatten() {
+            let Some(path) = worker["worktree"].as_str() else {
+                continue;
+            };
+            let landed = worker["status"] == "ended" && worker["why"] == "landed";
+            workers.push((path.to_owned(), worker["since"].as_u64().filter(|_| landed)));
+        }
+    }
+    workers
+}
+
+/// A Ringmaster brief from a user input, never assistant text or tool output.
+/// Keep the task and its own file hints apart from other workers' reports,
+/// their assignments and the instructions common to the whole crew.
+pub fn task(line: &str) -> Option<(crate::issue::Issue, Vec<String>)> {
+    let value: Value = serde_json::from_str(line).ok()?;
+    let content = match value.get("type")?.as_str()? {
+        "user" => written(value.pointer("/message/content")?),
+        "USER_INPUT" => text(&value, "content")?,
+        _ => return None,
+    };
+    let brief = crate::naming::brief(&content)?;
+    let mut files = Vec::new();
+    let mut title = String::new();
+    let mut body = String::new();
+    let mut reading = false;
+    for line in brief.lines().skip(1) {
+        let line = line.trim();
+        if let Some(paths) = line.strip_prefix("MAINLY YOURS, no fence:") {
+            for path in paths.split(',') {
+                push_unique(&mut files, path.trim());
+            }
+            break;
+        }
+        if line.starts_with("DONE BEFORE YOU") {
+            reading = false;
+        } else if line.starts_with("OTHER WORKERS") || line.starts_with("RULES,") {
+            break;
+        } else if line == "TASK" {
+            reading = true;
+        } else if reading {
+            if title.is_empty() {
+                title = line.to_owned();
+            } else {
+                body.push_str(line);
+                body.push('\n');
+            }
+        }
+    }
+    Some((crate::issue::Issue { title, body }, files))
+}
+
 /// The commands the instructions an entry loaded into the session name
 /// (`CLAUDE.md`, its `instructions` attachment): the program and the
 /// subcommand each code span begins with.
@@ -138,8 +216,7 @@ fn instructed(value: &Value) -> Vec<(String, String)> {
 
 /// The programs the answers on `line` say are not installed, each by the id
 /// of the call it answers: what a shell says of one (`zsh: command not
-/// found: x`, `bash: x: command not found`). Nothing else of a tool's
-/// output is read.
+/// found: x`, `bash: x: command not found`). Ignore other output here.
 pub fn not_installed(line: &str) -> Vec<(String, String)> {
     let mut absent = Vec::new();
     let Ok(value) = serde_json::from_str::<Value>(line) else {

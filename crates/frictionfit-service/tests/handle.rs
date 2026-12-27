@@ -1,5 +1,5 @@
 //! `handle`, called in this process: what it answers when its store fails,
-//! before it asks factorium or git anything.
+//! before it asks git anything.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -31,6 +31,7 @@ impl Drop for Dir {
 fn answer(db: &Path, request: Request) -> Answer {
     let process = Process {
         db: Some(db.to_owned()),
+        root: None,
         version: "0.0.0",
     };
     let output = &mut io::sink();
@@ -41,10 +42,7 @@ fn answer(db: &Path, request: Request) -> Answer {
 fn a_store_that_does_not_open_is_doctor_s_and_next_s_one_finding() {
     let dir = Dir::new("unopened");
     // A directory is no SQLite file.
-    for request in [
-        Request::Doctor { since: None },
-        Request::Next { dry_run: false },
-    ] {
+    for request in [Request::Doctor { since: None }, Request::Next] {
         let (Answer::Doctor { findings, .. } | Answer::Next { findings, .. }) =
             answer(&dir.0, request)
         else {

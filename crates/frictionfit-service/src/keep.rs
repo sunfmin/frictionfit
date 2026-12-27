@@ -10,7 +10,7 @@ use agent_cli_runtime::db::Store;
 use rusqlite::TransactionBehavior::Immediate;
 use rusqlite::{Params, Row, Transaction, params};
 
-use frictionfit_core::kept::{Derived, Found, Ran, Reported, Surveyed, Used, Working};
+use frictionfit_core::kept::{Brief, Derived, Found, Ran, Surveyed, Used, Working, Worktree};
 use frictionfit_core::record::{Checkout, Friction};
 
 use crate::failed;
@@ -159,13 +159,26 @@ impl Keeping<'_> {
         )
     }
 
-    pub fn reported(&mut self, reported: &Reported) -> Result<(), Refusal> {
-        let (record, line, issue) = (&reported.record, reported.line, reported.issue as i64);
+    pub fn worktree(&mut self, tree: &Worktree) -> Result<(), Refusal> {
         self.write(
-            "INSERT OR IGNORE INTO reported (record, line, tool, file, issue) \
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![record, line, reported.tool, reported.file, issue],
-            || Edit::of(Reported::KIND, reported.id(), None, Some(reported)),
+            "INSERT OR IGNORE INTO worktree (path, landed) VALUES (?1, ?2)",
+            params![tree.path, tree.landed],
+            || {
+                Edit::of(
+                    Worktree::KIND,
+                    format!("{}:{}", tree.path, tree.landed),
+                    None,
+                    Some(tree),
+                )
+            },
+        )
+    }
+
+    pub fn brief(&mut self, brief: &Brief) -> Result<(), Refusal> {
+        self.write(
+            "INSERT OR IGNORE INTO brief (session, record, line) VALUES (?1, ?2, ?3)",
+            params![brief.session, brief.record, brief.line],
+            || Edit::of(Brief::KIND, &brief.session, None, Some(brief)),
         )
     }
 

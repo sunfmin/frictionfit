@@ -1,5 +1,5 @@
 //! `frictionfit`'s effect crate: `handle` answers every command. It reads the
-//! world (this host's session records, its factorium's checkouts, git),
+//! world (this host's session records, local git checkouts),
 //! asks `frictionfit_core` what to do, and does it; the binary calls it
 //! in-process.
 //!
@@ -20,8 +20,8 @@ use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior::{Deferred, Immediate};
 
 mod counts;
-mod factorium;
 mod gate;
+mod host;
 mod keep;
 mod next;
 mod places;
@@ -31,9 +31,7 @@ mod scan;
 use frictionfit_core::kept::Began;
 use frictionfit_core::report::key;
 use frictionfit_core::{Answer, Request};
-use frictionfit_core::{
-    BINARY, Finding, KeyFrictions, Read, Reports, STEPS, ToolFrictions, WINDOW_DAYS,
-};
+use frictionfit_core::{BINARY, Finding, KeyFrictions, Read, STEPS, ToolFrictions, WINDOW_DAYS};
 
 use counts::{Kept, Which, by_tool, counted};
 use scan::scan;
@@ -45,6 +43,8 @@ use scan::scan;
 pub struct Process {
     /// `--db`.
     pub db: Option<PathBuf>,
+    /// `--root`, ahead of the environment and the user's default.
+    pub root: Option<PathBuf>,
     /// What `--version` says, the release this binary was built as.
     pub version: &'static str,
 }
@@ -63,7 +63,7 @@ pub fn handle(
     match request {
         Request::Init { dry_run } => init(process, dry_run).unwrap_or_else(Answer::from),
         Request::Doctor { since } => doctor(process, since),
-        Request::Next { dry_run } => next::next(process, dry_run),
+        Request::Next => next::next(process),
         Request::DbExport => export(process).unwrap_or_else(Answer::from),
         Request::Changes(command) => match Changes::new(BINARY, process.db.as_deref(), STEPS) {
             Ok(changes) => changes.answer(command, events),
@@ -119,36 +119,23 @@ pub(crate) fn began(connection: &rusqlite::Connection) -> Result<Option<String>,
 fn doctor(process: &Process, since: Option<String>) -> Answer {
     let mut findings = Vec::new();
     let mut read = Read::default();
-    // Without factorium's word on the host nothing is counted:
-    // which frictions count is not known.
     let scanned = || {
         let mut store =
             Store::open(BINARY, process.db.as_deref(), STEPS).map_err(|e| finding(&e))?;
-        let host = factorium::host(&mut findings).map_err(factorium::finding)?;
+        let host = host::Host::discover(process.root.as_deref(), &mut findings)?;
         if let Err(refusal) = scan(&mut store, &host, home(), since, &mut findings, &mut read) {
             findings.push(finding(&refusal));
         }
         let from = iso(now().saturating_sub(u64::from(WINDOW_DAYS) * DAY));
         counted(&mut store, &host, Which::From(&from), &mut findings).map_err(|e| finding(&e))
     };
-    let (mut tools, cursor) = match scanned() {
+    let (tools, cursor) = match scanned() {
         Ok((kept, cursor)) => (tally(&kept), Some(cursor)),
         Err(stopped) => {
             findings.push(stopped);
             (Vec::new(), None)
         }
     };
-    for tool in &mut tools {
-        match factorium::reports(&tool.tool) {
-            Ok(reports) => {
-                tool.reports = Reports {
-                    filed: reports.len() as u64,
-                    open: reports.iter().filter(|report| report.open).count() as u64,
-                }
-            }
-            Err(why) => findings.push(factorium::finding(why)),
-        }
-    }
     Answer::Doctor {
         findings,
         read,
@@ -189,7 +176,6 @@ fn tally(kept: &[Kept]) -> Vec<ToolFrictions> {
             frictions: all.len() as i64,
             sessions: sessions(&all),
             keys,
-            reports: Reports::default(),
         }
     };
     by_tool(kept).map(tool).collect()

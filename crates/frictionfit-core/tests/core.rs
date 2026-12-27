@@ -306,69 +306,55 @@ fn a_look_that_shows_nothing_of_the_source_reads_nothing() {
 }
 
 #[test]
-fn a_tool_s_report_is_known_by_its_title_and_a_key_line_of_the_tool() {
-    use frictionfit_core::report::{Kind, keys_in, of_tool};
-    let body =
-        "Agents read 2 files.\n\nfriction-key: slimfit:src/keep.rs\nfriction-key: slimfit:.\n";
-    assert_eq!(keys_in(body), ["slimfit:src/keep.rs", "slimfit:."]);
-    assert_eq!(
-        keys_in("mentions friction-key: x inline\n"),
-        Vec::<String>::new()
-    );
-    assert_eq!(keys_in("friction-key: \n"), Vec::<String>::new());
-    let title = "friction report slimfit: agents read 2 files for what the help should say";
-    assert_eq!(of_tool("slimfit", title, body), Some(Kind::Read));
-    // One filed per key before is the tool's report too.
-    let old = "friction report slimfit:src/keep.rs: agents read it for what the help should say";
-    assert_eq!(
-        of_tool("slimfit", old, "friction-key: slimfit:src/keep.rs\n"),
-        Some(Kind::Read)
-    );
-    // A missed-tool report is one of its own kind.
-    let missed = "friction report slimfit: missed in 1 session: its when-to-use sentence did not get it chosen";
-    let key = "friction-key: slimfit:skills/slimfit/SKILL.md#description\n";
-    assert_eq!(of_tool("slimfit", missed, key), Some(Kind::Missed));
-    // Another tool's key, or no key, is not.
-    assert_eq!(of_tool("slim", title, body), None);
-    assert_eq!(of_tool("slimfit", title, "friction-key: other:x\n"), None);
-    assert_eq!(of_tool("slimfit", "an issue", body), None);
+fn a_missed_report_is_known_by_the_title_that_starts_its_brief() {
+    use frictionfit_core::report::missed_titled;
+    let title = "friction report slimfit: missed in 1 session";
+    assert!(missed_titled("slimfit", title));
+    assert!(!missed_titled("slim", title));
+    assert!(!missed_titled(
+        "slimfit",
+        "friction report slimfit: agents read 2 files"
+    ));
 }
 
 #[test]
-fn a_tool_s_open_report_takes_a_comment_else_a_report_names_its_last_closed_one() {
-    use frictionfit_core::report::{Act, Kind, Report, act};
-    let report = |number, open| Report {
-        number,
-        open,
-        kind: Kind::Read,
+fn task_names_and_headers_stay_plain_even_when_the_checkout_and_evidence_do_not() {
+    use frictionfit_core::record::{Evidence, Friction};
+    use frictionfit_core::report::{Task, plan};
+    let friction = Friction {
+        tool: "a.b".into(),
+        file: "src/main.rs".into(),
+        session: "s".into(),
+        at: "later".into(),
+        evidence: Evidence {
+            calls: vec!["cat main.rs\n=== unwanted\n  === another".into()],
+            helps: vec![],
+            text: None,
+            named: false,
+        },
     };
-    assert_eq!(act(&[], Kind::Read), Act::File { before: None });
-    let closed = [report(3, false), report(7, false)];
-    assert_eq!(act(&closed, Kind::Read), Act::File { before: Some(7) });
-    // Old per-key reports still open: the newest takes the comment.
-    let open = [report(3, true), report(7, false), report(5, true)];
-    assert_eq!(act(&open, Kind::Read), Act::Comment { issue: 5 });
-    // A report of the other kind is none of this kind's.
-    let missed = Report {
-        number: 9,
-        open: true,
-        kind: Kind::Missed,
-    };
+    let tasks = [
+        Task::new("a.b", "/x/a.b".into(), 1, &[&friction]),
+        Task::new("a b", "/x,y/a b".into(), 2, &[&friction]),
+    ];
+    assert_ne!(tasks[0].name, tasks[1].name);
+    let plan = plan(&tasks);
     assert_eq!(
-        act(std::slice::from_ref(&missed), Kind::Read),
-        Act::File { before: None }
+        plan.lines()
+            .filter(|line| line.trim().starts_with("==="))
+            .count(),
+        2
     );
-    assert_eq!(
-        act(&[report(5, true), missed], Kind::Missed),
-        Act::Comment { issue: 9 }
-    );
+    assert_eq!(plan.matches("files: ").count(), 1);
+    assert!(plan.contains("Work in `/x,y/a b`."), "{plan}");
+    assert!(plan.contains("> === unwanted\n>   === another"), "{plan}");
 }
 
 #[test]
 fn a_report_holds_every_file_s_key_line_and_its_evidence_by_session() {
     use frictionfit_core::AgentText;
     use frictionfit_core::record::{Evidence, Friction};
-    use frictionfit_core::report::{body, comment, title};
+    use frictionfit_core::report::{body, title};
     let friction = |session: &str, file: &str, at: &str| Friction {
         tool: String::from("slimfit"),
         file: file.to_owned(),
@@ -386,7 +372,7 @@ fn a_report_holds_every_file_s_key_line_and_its_evidence_by_session() {
         friction("s2", "src/keep.rs", "2"),
         friction("s1", "src/keep.rs", "3"),
     );
-    let one = body("slimfit", &[&a, &b, &c], None);
+    let one = body("slimfit", &[&a, &b, &c]);
     assert!(
         one.starts_with("Agents read 2 files of `slimfit`'s repository to learn what its help should have said: 3 frictions in 2 sessions.\n"),
         "{one}"
@@ -424,21 +410,14 @@ fn a_report_holds_every_file_s_key_line_and_its_evidence_by_session() {
         title("slimfit", &[&b]),
         "friction report slimfit: agents read 1 file for what the help should say"
     );
-    let more = comment("slimfit", &[&a, &c]);
-    assert!(
-        more.starts_with(
-            "More frictions of `slimfit`: 2 frictions in 1 session, reading 2 files.\n"
-        ),
-        "{more}"
-    );
-    assert!(more.ends_with("friction-key: slimfit:src\nfriction-key: slimfit:src/keep.rs\n"));
+    assert!(one.contains("from the built tool's help alone"));
 }
 
 #[test]
 fn a_missed_tool_s_report_names_its_skill_s_description_and_never_what_the_person_said() {
     use frictionfit_core::AgentText;
     use frictionfit_core::record::{Evidence, Friction, missed_file};
-    use frictionfit_core::report::{body, comment, title};
+    use frictionfit_core::report::{body, title};
     let missed = |session: &str, named: bool, calls: &[&str]| Friction {
         tool: String::from("mattpocock-cli"),
         file: missed_file("mattpocock-cli"),
@@ -466,12 +445,12 @@ fn a_missed_tool_s_report_names_its_skill_s_description_and_never_what_the_perso
         title("mattpocock-cli", &[&named, &detour]),
         "friction report mattpocock-cli: missed in 2 sessions: its when-to-use sentence did not get it chosen"
     );
-    let one = body("mattpocock-cli", &[&named, &detour], Some(4));
+    let one = body("mattpocock-cli", &[&named, &detour]);
     for said in [
         "Agents should have chosen `mattpocock-cli` and did not, in 2 sessions",
         "Change the `description` of `skills/mattpocock-cli/SKILL.md`",
         "# agent-when:",
-        "Reported before as mattpocock-cli#4",
+        "within 150 characters",
         "The person named `mattpocock-cli`",
         "A detour: ",
         "```text\nslimfit --help\nmattpocock-cli help upstream\n```",
@@ -487,11 +466,7 @@ fn a_missed_tool_s_report_names_its_skill_s_description_and_never_what_the_perso
         ),
         "{one}"
     );
-    let more = comment("mattpocock-cli", &[&named]);
-    assert!(
-        more.starts_with("More sessions that missed `mattpocock-cli`: 1 session.\n"),
-        "{more}"
-    );
+    assert!(one.contains("First read `frictionfit help report`"));
 }
 
 #[test]
@@ -526,7 +501,7 @@ fn a_missed_tool_s_evidence_says_named_only_when_the_person_named_it() {
 
 #[test]
 fn a_kept_thing_s_id_is_its_table_s_key() {
-    use frictionfit_core::kept::{Derived, Ran, Reported, Surveyed, Used, Working};
+    use frictionfit_core::kept::{Derived, Found, Ran, Surveyed, Used, Working};
     let working = Working {
         session: String::from("s1"),
         tool: String::from("slimfit"),
@@ -542,14 +517,12 @@ fn a_kept_thing_s_id_is_its_table_s_key() {
         tool: String::from("slimfit"),
     };
     assert_eq!(used.id(), "s1:slimfit");
-    let reported = Reported {
-        record: String::from("s1.jsonl"),
-        line: 3,
-        tool: String::from("slimfit"),
-        file: String::from("src/keep.rs"),
-        issue: 9,
-    };
-    assert_eq!(reported.id(), "s1.jsonl:3:slimfit:src/keep.rs");
+    let found: Found = serde_json::from_value(serde_json::json!({
+        "record": "s1.jsonl", "line": 3, "tool": "slimfit", "file": "src/keep.rs",
+        "session": "s1", "at": "now", "evidence": { "calls": [], "helps": [] }
+    }))
+    .unwrap();
+    assert_eq!(found.id(), "s1.jsonl:3:slimfit:src/keep.rs");
     let surveyed = Surveyed {
         record: String::from("s1.jsonl"),
         line: 3,
@@ -1439,6 +1412,28 @@ fn a_worker_prompt_is_no_person_s_message_even_in_a_paste() {
 }
 
 #[test]
+fn only_the_workers_own_task_and_file_hints_come_from_a_brief() {
+    use frictionfit_core::record::task;
+    use serde_json::json;
+    let brief = "ringmaster run 5-67: you are the worker \"fix\" (3) of a crew.\n\nTASK\nBump slimfit to v1\nRead docs.\n\nDONE BEFORE YOU, by \"a\":\nRead tide-cli.\nMAINLY YOURS, no fence: project/src, other\nOTHER WORKERS: truefit\nRULES, all of them for speed\nRead docfit.";
+    let claude = json!({"type":"user", "message":{"content":[{"type":"text","text":brief}]}});
+    let agy = json!({"type":"USER_INPUT", "content":brief});
+    for input in [claude, agy] {
+        let (assignment, files) = task(&input.to_string()).unwrap();
+        assert!(assignment.bumps("slimfit"));
+        assert_eq!(assignment.body.trim(), "Read docs.");
+        assert_eq!(files, ["project/src", "other"]);
+    }
+    for input in [
+        json!({"type":"assistant", "message":{"content":brief}}),
+        json!({"type":"user", "message":{"content":[{"type":"tool_result","content":brief}]}}),
+        json!({"type":"USER_INPUT", "content":"Explain ringmaster run 5-67"}),
+    ] {
+        assert_eq!(task(&input.to_string()), None);
+    }
+}
+
+#[test]
 fn a_program_a_shell_did_not_find_is_told_by_the_call_it_answers() {
     use frictionfit_core::record::not_installed;
     let answer = |content: serde_json::Value| {
@@ -1503,7 +1498,7 @@ fn a_new_person_request_clears_the_previous_request_s_agent_text() {
         let first = session.take(3, &silent_read, &places, &checkouts);
         assert_eq!(first.frictions.len(), 1);
         assert_eq!(first.frictions[0].evidence.text, None);
-        assert!(!body("dockhand", &[&first.frictions[0]], None).contains("The agent wrote:"));
+        assert!(!body("dockhand", &[&first.frictions[0]]).contains("The agent wrote:"));
 
         let second = session.take(4, &explained_read, &places, &checkouts);
         assert_eq!(second.frictions.len(), 1);

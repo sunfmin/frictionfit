@@ -45,12 +45,13 @@ agent_help::binary!(BINARY);
 /// - `working`: each session that ran in a tool's own repository, edited a
 ///   file in it or committed to it, filed or commented on an issue of it, or registered its
 ///   checkout, whose reads of that tool's source are no frictions.
-/// - `reported`: each friction `next --all` filed or commented, and the
-///   report it went into, so none is filed twice. Which tools have reports
-///   is read from the reports themselves, never from here.
-/// - `ran`: each directory a session ran in, by its real path, so a session
-///   of the control center is known whichever directory factorium says that
-///   is, a worker's by its worktree, and the watch's by its directory. `scanned.placed` is 0 for a record read before this table,
+/// - `reported`: frictions filed by previous versions. They stay out of
+///   new plans. Printing a task never marks it reported.
+/// - `brief`: the record line holding a worker's task, without its text.
+/// - `worktree`: a historical worker path and any recorded landing time.
+/// - `ran`: each directory a session ran in, by its real path, so the
+///   control center can move. `scanned.placed` is 0 for a record read before
+///   this table,
 ///   `used`, `derived` or a `working` backfill was: the next scan reads
 ///   where its lines ran, which tools they ran and worked on, and who
 ///   started it, and nothing else of them again.
@@ -135,6 +136,11 @@ pub const STEPS: &[&str] = &[
     "UPDATE scanned SET placed = 0 WHERE record IN (SELECT f.record FROM friction f \
        WHERE NOT EXISTS (SELECT 1 FROM working w \
          WHERE w.session = f.session AND w.tool = f.tool))",
+    // Backfill the location of each Ringmaster brief, including a starter
+    // whose own record had no reads. Refresh the missed tools at the same time.
+    "CREATE TABLE brief (session TEXT PRIMARY KEY, record TEXT NOT NULL, line INTEGER NOT NULL); \
+     CREATE TABLE worktree (path TEXT NOT NULL, landed TEXT NOT NULL, PRIMARY KEY (path, landed)); \
+     UPDATE scanned SET placed = 0",
 ];
 
 /// How many days back `doctor` counts frictions.
@@ -149,10 +155,8 @@ pub enum Request {
     /// `frictionfit doctor`: scans from `since` (a checked date or time),
     /// else from where the last scan stopped.
     Doctor { since: Option<String> },
-    /// `frictionfit next --all`: scans as `doctor` does, then files each
-    /// tool's new frictions in its one open friction report; with
-    /// `dry_run`, the same plan, filing nothing.
-    Next { dry_run: bool },
+    /// `frictionfit next`: scan and prepare tasks, in either output format.
+    Next,
     /// `frictionfit db export`.
     DbExport,
     /// `frictionfit changes`: a stream, its events the changes `--follow`
@@ -173,18 +177,12 @@ pub enum Answer {
         tools: Vec<ToolFrictions>,
         cursor: Option<String>,
     },
-    /// `next --all`'s answer: each finding with its fix, what the scan
-    /// read, each report filed and each comment added (with `--dry-run`,
-    /// each it would file and add). It files its own reports, so to
-    /// factorium's `[idle]` tasks line it lists no `tasks`, named `by`
-    /// `frictionfit <version>` (factorium's ADR 0014).
+    /// The tasks of `next --all`, rendered as text for `next --plan`.
     Next {
         by: String,
-        tasks: [(); 0],
+        tasks: Vec<report::Task>,
         findings: Vec<Finding>,
         read: Read,
-        filed: Vec<Filed>,
-        commented: Vec<Commented>,
     },
     /// `db export`'s answer: the store's version, each table's rows, and the
     /// cursor of its changes, read with them.
@@ -232,38 +230,6 @@ pub struct ToolFrictions {
     pub frictions: i64,
     pub sessions: i64,
     pub keys: Vec<KeyFrictions>,
-    pub reports: Reports,
-}
-
-/// One tool's friction reports, as its checkout's issues hold them: how
-/// many were filed, how many are still open.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Reports {
-    pub filed: u64,
-    pub open: u64,
-}
-
-/// A report `next --all` filed: its tool, the friction keys it covers,
-/// how many frictions it holds, the closed report it follows (`before`) and
-/// its number (`issue`, null in a dry run).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Filed {
-    pub tool: String,
-    pub keys: Vec<String>,
-    pub frictions: u64,
-    pub before: Option<u64>,
-    pub issue: Option<u64>,
-}
-
-/// A comment `next --all` added to its tool's open report: its tool, the
-/// friction keys of the frictions it adds, the report's number, and how
-/// many frictions it adds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Commented {
-    pub tool: String,
-    pub keys: Vec<String>,
-    pub issue: u64,
-    pub frictions: u64,
 }
 
 /// One friction key's frictions: how many, in how many sessions.
@@ -295,8 +261,8 @@ pub struct Fault {
 pub enum Refusal {
     /// The arguments do not parse: the message names what is wrong, and the command's `--help` says what it takes.
     Usage,
-    /// `next --all` could not read the tools, the control center, the workers or the watch's directory (`factorium checkout list`, `factorium settings owner_chat_dir` or `factorium workers --all` failed, factorium not on the PATH, refusing or not answering them), so it scanned and filed nothing: the message says what factorium answered; run frictionfit on the host factorium runs, factorium on its PATH, and not in a worker's session where factorium refuses it one of these (`guarded`). `doctor` answers the same as a finding.
-    Factorium,
+    /// The checkout root or configured control center is unavailable. Check `--root`, `FRICTIONFIT_ROOT` and `FRICTIONFIT_CONTROL_CENTER`. `doctor` returns the same finding with a null cursor.
+    Checkouts,
 }
 
 impl Refusal {
@@ -304,7 +270,7 @@ impl Refusal {
     pub fn exit_code(self) -> ExitCode {
         match self {
             Refusal::Usage => ExitCode::new(2),
-            Refusal::Factorium => ExitCode::new(3),
+            Refusal::Checkouts => ExitCode::new(3),
         }
     }
 
@@ -315,7 +281,7 @@ impl Refusal {
             // The caller's to fix.
             Refusal::Usage => 400,
             // What the server depends on did not answer.
-            Refusal::Factorium => 502,
+            Refusal::Checkouts => 502,
         }
     }
 }

@@ -1,7 +1,5 @@
 //! The real binary: what it prints on stdout and how it exits, run against
-//! a home of its own (session records, clones the real git reads) and
-//! the stand-in for factorium (`tests/fakes/factorium`, its checkouts and
-//! issues kept in the world's directory).
+//! a home of its own with session records and checkouts the real git reads.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -24,16 +22,8 @@ const BOUND: u64 = 20;
 /// The fixtures' own directory.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures");
 
-/// Where the stand-in for factorium is, first on the binary's PATH but for
-/// the world's own `bin`.
+/// The fixture for a held file system.
 const FAKES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fakes");
-
-/// The environment variable that says where the stand-in keeps its state.
-const STANDIN_STATE: &str = "FACTORIUM_STANDIN_STATE";
-
-/// The environment variable of factorium's database, set in a factorium
-/// worker's session: the stand-in would answer the host's watch beside it.
-const FACTORIUM_DB: &str = "FACTORIUM_DB";
 
 /// Where the fixtures' sessions made their scratch files: the world's
 /// `outside` when replayed, never the host's.
@@ -51,8 +41,7 @@ const AGENT_XCODE_HELP: [&str; 3] = [
 ];
 
 /// One test's world, in a directory removed when it ends: a home whose
-/// session records the binary reads, clones of the tools, a store, and the
-/// stand-in factorium's checkouts and issues.
+/// session records the binary reads, clones of the tools and a store.
 struct World(PathBuf);
 
 impl World {
@@ -62,6 +51,8 @@ impl World {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("home/.claude/projects/-work")).unwrap();
         std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::create_dir_all(dir.join("home/checkouts")).unwrap();
+        std::fs::create_dir_all(dir.join("briefs")).unwrap();
         std::fs::create_dir_all(dir.join("outside")).unwrap();
         World(dir)
     }
@@ -115,18 +106,6 @@ impl World {
         git
     }
 
-    /// The stand-in factorium, run with `args` in this world: its answer.
-    fn factorium(&self, args: &[&str]) -> Value {
-        let output = Command::new(format!("{FAKES}/factorium"))
-            .env_remove(FACTORIUM_DB)
-            .args(args)
-            .env(STANDIN_STATE, self.0.join("factorium"))
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-        serde_json::from_slice(&output.stdout).unwrap()
-    }
-
     /// A directory under the home, made.
     fn dir(&self, path: &str) -> PathBuf {
         let dir = self.home().join(path);
@@ -134,48 +113,30 @@ impl World {
         dir
     }
 
-    /// Sets factorium's `owner_chat_dir`, the owner's control center.
     fn control_center(&self, dir: &str) {
-        self.factorium(&["settings", "owner_chat_dir", dir]);
+        std::fs::write(self.0.join("center"), dir).unwrap();
     }
 
-    /// A worker of `checkout`, on a new issue of it titled `title`: its
-    /// worktree, which factorium still names, removed since it landed.
+    /// Older fixtures run in removed worktrees. Give their sessions a
+    /// Ringmaster brief so the rules about a worker's task also run on them.
     fn worker(&self, checkout: &str, title: &str, body: &str) -> PathBuf {
-        let text = self.0.join("body.txt");
-        std::fs::write(&text, body).unwrap();
-        let text = text.to_str().unwrap();
-        let issue = self.factorium(&["issue", "add", checkout, title, "--body-file", text]);
-        let mut answer = self.factorium(&["workers", "--all"]);
-        let workspace = self.dir(&format!("orca/workspaces/{checkout}"));
-        let worktree = workspace.join(format!("{checkout}-{}-1", issue["number"]));
-        answer["workers"].as_array_mut().unwrap().push(json!({
-            "checkout": checkout, "number": issue["number"], "worktree": worktree,
-            "status": "ended", "why": "landed", "since": 0 }));
-        std::fs::write(self.0.join("factorium/workers.json"), answer.to_string()).unwrap();
-        worktree
+        let briefs = self.0.join("briefs");
+        let mut number = 1;
+        while briefs.join(format!("{checkout}-{number}-1")).exists() {
+            number += 1;
+        }
+        let id = format!("{checkout}-{number}-1");
+        std::fs::write(briefs.join(&id), brief(checkout, title, body)).unwrap();
+        self.dir(&format!("orca/workspaces/{checkout}")).join(id)
     }
 
-    /// Has factorium say the last worker added is `status` since `since`, in
-    /// milliseconds, and why.
-    fn last_worker_is(&self, status: &str, why: Value, since: u64) {
-        let mut answer = self.factorium(&["workers", "--all"]);
-        let worker = answer["workers"].as_array_mut().unwrap().last_mut();
-        let worker = worker.unwrap();
-        worker["status"] = json!(status);
-        worker["why"] = why;
-        worker["since"] = json!(since);
-        std::fs::write(self.0.join("factorium/workers.json"), answer.to_string()).unwrap();
-    }
-
-    /// Sets the body of `checkout`'s issue `number`.
-    fn issue_body(&self, checkout: &str, number: u64, body: &str) {
-        let path = self
-            .0
-            .join(format!("factorium/issues/{checkout}/{number}.json"));
-        let mut issue: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        issue["body"] = json!(body);
-        std::fs::write(path, issue.to_string()).unwrap();
+    fn task_body(&self, checkout: &str, number: u64, body: &str) {
+        let path = self.home().join(format!(
+            ".claude/projects/-work/brief-{checkout}-{number}-1.jsonl"
+        ));
+        let mut line: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        line["message"]["content"] = json!(brief(checkout, "Check the files", body));
+        std::fs::write(path, format!("{line}\n")).unwrap();
     }
 
     /// An executable `name` first on the binary's PATH.
@@ -188,13 +149,6 @@ impl World {
             let executable = std::fs::Permissions::from_mode(0o755);
             std::fs::set_permissions(&path, executable).unwrap();
         }
-    }
-
-    /// `script` in place of the stand-in factorium's `settings`.
-    fn settings(&self, script: &str) {
-        self.program("factorium", &format!(
-            "#!/bin/sh\nif [ \"$1\" = settings ]; then {script}; exit; fi\nexec '{FAKES}/factorium' \"$@\"\n"
-        ));
     }
 
     /// A `git` that never answers in a directory named `held`, its pid kept,
@@ -214,28 +168,12 @@ impl World {
         text.lines().map(str::to_owned).collect()
     }
 
-    /// Puts each of `checkouts`, a name and a path, on the stand-in
-    /// factorium's list, a program of its name on the binary's PATH.
+    /// Give each checkout a program. No tool is invoked for discovery.
     fn checkouts(&self, checkouts: &[(&str, &Path)]) {
         for (name, path) in checkouts {
-            self.program(name, "#!/bin/sh\n");
-            self.factorium(&["checkout", "add", name, path.to_str().unwrap()]);
+            assert!(path.join(".git").exists(), "{}", path.display());
+            self.program(name, "#!/bin/sh\nexit 79\n");
         }
-    }
-
-    /// The issues of `checkout`, open and closed, each as `issue show`
-    /// answers it.
-    fn issues(&self, checkout: &str) -> Vec<Value> {
-        let listed = self.factorium(&["issue", "list", checkout, "--closed"]);
-        listed
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|row| {
-                let number = row["number"].to_string();
-                self.factorium(&["issue", "show", checkout, &number])
-            })
-            .collect()
     }
 
     /// The tools of the fixtures: agent-xcode and slimfit, each a checkout
@@ -280,7 +218,28 @@ impl World {
     fn write_record(&self, name: &str, text: &str) {
         let path = self.home().join(".claude/projects/-work").join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+        std::fs::write(&path, text).unwrap();
+        for line in text
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        {
+            let Some(cwd) = line["cwd"].as_str() else {
+                continue;
+            };
+            for part in Path::new(cwd).ancestors().filter_map(Path::file_name) {
+                let Ok(prompt) = std::fs::read_to_string(self.0.join("briefs").join(part)) else {
+                    continue;
+                };
+                let message = json!({
+                    "type": "user", "cwd": cwd, "sessionId": line["sessionId"],
+                    "timestamp": line["timestamp"], "origin": {"kind": "human"},
+                    "message": {"role": "user", "content": prompt}
+                });
+                let name = format!("brief-{}.jsonl", part.to_string_lossy());
+                std::fs::write(path.with_file_name(name), format!("{message}\n")).unwrap();
+                return;
+            }
+        }
     }
 
     /// Writes an `agy` transcript for `conversation_id`, creating its brain
@@ -344,7 +303,7 @@ impl World {
     fn binary(&self, args: &[&str]) -> Command {
         let mut command = Command::new(BINARY);
         let path = format!(
-            "{}:{FAKES}:{}",
+            "{}:{}",
             self.0.join("bin").display(),
             std::env::var("PATH").unwrap()
         );
@@ -354,8 +313,11 @@ impl World {
             .env("FRICTIONFIT_BOUND", BOUND.to_string())
             .env("HOME", self.home())
             .env("PATH", path)
-            .env(STANDIN_STATE, self.0.join("factorium"))
-            .env_remove(FACTORIUM_DB)
+            .env("FRICTIONFIT_ROOT", self.home().join("checkouts"))
+            .env(
+                "FRICTIONFIT_CONTROL_CENTER",
+                std::fs::read_to_string(self.0.join("center")).unwrap_or_default(),
+            )
             .env("GIT_CEILING_DIRECTORIES", &self.0)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1");
@@ -387,6 +349,12 @@ impl World {
         }
         rows
     }
+}
+
+fn brief(checkout: &str, title: &str, body: &str) -> String {
+    format!(
+        "ringmaster run 31-1798371572822: you are the worker \"tester\" (49) of a crew. The director, another AI, gave you this task and waits for your report.\n\nTASK\n{title}\n{body}\n\nMAINLY YOURS, no fence: {checkout}\nOTHER WORKERS, editing this same directory right now: elsewhere\n\nRULES, all of them for speed"
+    )
 }
 
 impl Drop for World {
@@ -494,14 +462,12 @@ fn each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new() {
             { "key": "agent-xcode:.", "frictions": 2, "sessions": 1 },
             { "key": runtime, "frictions": 1, "sessions": 1 },
         ],
-        "reports": { "filed": 0, "open": 0 },
     }, {
         "tool": "slimfit", "frictions": 3, "sessions": 1,
         "keys": [
             { "key": "slimfit:.", "frictions": 2, "sessions": 1 },
             { "key": "slimfit:src/keep.rs", "frictions": 1, "sessions": 1 },
         ],
-        "reports": { "filed": 0, "open": 0 },
     }]);
     assert_eq!(first["tools"], expected, "{first}");
     assert_eq!(first["findings"], json!([]), "{first}");
@@ -670,47 +636,81 @@ fn both(test: &str) -> World {
     world
 }
 
-/// The plan an answer holds, the numbers of reports filed left out.
-fn plan(answer: &Value) -> Value {
-    let mut filed = answer["filed"].clone();
-    for report in filed.as_array_mut().unwrap() {
-        report["issue"] = Value::Null;
-    }
-    json!({ "filed": filed, "commented": answer["commented"], "findings": answer["findings"] })
+/// Run the producer alone. A real plan consumer would start workers.
+fn printed_plan(world: &World) -> String {
+    let output = world.binary(&["next", "--plan"]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
 }
 
 #[test]
-fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
-    let world = both("next");
-    // A dry run files nothing, keeps nothing, and answers the plan the run
-    // after it carries out.
-    let dry = next(&world, &["--dry-run"]);
-    assert_eq!(world.issues("agent-xcode"), Vec::<Value>::new(), "{dry}");
-    assert_eq!(world.issues("slimfit"), Vec::<Value>::new(), "{dry}");
-    for report in dry["filed"].as_array().unwrap() {
-        assert_eq!(report["issue"], Value::Null, "{dry}");
-    }
-    let (export, _) = world.run(&["db", "export"]);
-    assert_eq!(export["tables"]["reported"], json!([]), "a dry run kept");
-    let answer = next(&world, &[]);
-    assert_eq!(plan(&dry), plan(&answer));
-    assert_eq!(answer["findings"], json!([]), "{answer}");
-    // factorium's `[idle]` tasks line reads every answer as one listing
-    // `tasks`, named by `by` (its ADR 0014): frictionfit files its own, so
-    // it lists none and still names itself.
-    let version = option_env!("FRICTIONFIT_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION"));
-    assert_eq!(
-        (&answer["by"], &answer["tasks"]),
-        (&json!(format!("frictionfit {version}")), &json!([])),
-        "{answer}"
+fn a_ringmaster_plan_is_empty_or_has_one_self_contained_task_per_tool_and_kind() {
+    let world = bare("ring-plan");
+    assert_eq!(printed_plan(&world), "");
+    world.record("agent-xcode-render-runtime.jsonl", &date(1));
+    world.record("slimfit-keep-source.jsonl", &date(1));
+    runs(&world, "detour", &["agent-xcode --help", "slimfit check"]);
+    runs(
+        &world,
+        "separator",
+        &["cat ~/Developments/slimfit/src/keep.rs\n=== injected"],
     );
+    let plan = printed_plan(&world);
+    assert_eq!(plan, printed_plan(&world), "printing consumes no work");
+    assert!(plan.starts_with("=== "), "{plan}");
+    let tasks: Vec<_> = plan[4..].split("\n=== ").collect();
+    assert_eq!(tasks.len(), 3, "{plan}");
+    let mut names = BTreeSet::new();
+    let mut reports = Vec::new();
+    for task in tasks {
+        let (head, text) = task.split_once("\n\n").expect("blank line before task");
+        let mut lines = head.lines();
+        let name = lines.next().unwrap();
+        assert!(names.insert(name) && !name.is_empty());
+        assert!(name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        let files = lines.next().unwrap().strip_prefix("files: ").unwrap();
+        assert!(!files.is_empty());
+        let kind = lines.next().unwrap().strip_prefix("kind: ").unwrap();
+        assert_eq!(lines.next(), None);
+        let tool = Path::new(files).file_name().unwrap().to_str().unwrap();
+        assert!(text.contains(&format!("friction report {tool}:")), "{task}");
+        assert!(text.contains("frictionfit help report"), "{task}");
+        assert!(text.contains("## What to do"), "{task}");
+        assert!(text.contains("## Evidence"), "{task}");
+        assert!(text.contains(&format!("friction-key: {tool}:")), "{task}");
+        assert!(!text.contains("close this issue"), "{task}");
+        reports.push((tool, kind));
+    }
+    assert_eq!(
+        reports,
+        [
+            ("agent-xcode", "help"),
+            ("slimfit", "help"),
+            ("slimfit", "skill")
+        ]
+    );
+}
+
+#[test]
+fn next_all_groups_one_task_per_tool_with_a_key_line_per_file_and_evidence() {
+    let world = both("next");
+    let dry = next(&world, &["--dry-run"]);
+    let answer = next(&world, &[]);
+    assert_eq!(dry["tasks"], answer["tasks"]);
+    assert_eq!(answer["findings"], json!([]), "{answer}");
+    let version = option_env!("FRICTIONFIT_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION"));
+    assert_eq!(answer["by"], format!("frictionfit {version}"));
+    assert!(answer.get("filed").is_none() && answer.get("commented").is_none());
+    let (export, _) = world.run(&["db", "export"]);
+    assert_eq!(export["tables"]["reported"], json!([]));
     let runtime = "agent-xcode:swift/AgentXcodeRuntime/Sources/AgentXcodeRenderTesting";
-    let filed: Vec<(&str, BTreeSet<&str>, u64)> = answer["filed"]
+    let tasks: Vec<(&str, BTreeSet<&str>, u64)> = answer["tasks"]
         .as_array()
         .unwrap()
         .iter()
         .map(|report| {
-            assert_eq!(report["before"], Value::Null, "{report}");
+            assert_eq!(report["kind"], "help", "{report}");
             (
                 report["tool"].as_str().unwrap(),
                 report["keys"]
@@ -724,7 +724,7 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
         })
         .collect();
     assert_eq!(
-        filed,
+        tasks,
         vec![
             ("agent-xcode", BTreeSet::from(["agent-xcode:.", runtime]), 3),
             (
@@ -735,11 +735,9 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
         ],
         "{answer}"
     );
-    assert_eq!(answer["commented"], json!([]), "{answer}");
-    let agent_xcode = world.issues("agent-xcode");
-    let slimfit = world.issues("slimfit");
-    assert_eq!((agent_xcode.len(), slimfit.len()), (1, 1));
-    for (issue, (tool, keys, _)) in agent_xcode.iter().chain(&slimfit).zip(&filed) {
+    let reports = answer["tasks"].as_array().unwrap();
+    assert_eq!(reports.len(), 2);
+    for (issue, (tool, keys, _)) in reports.iter().zip(&tasks) {
         let body = issue["body"].as_str().unwrap();
         let lines: BTreeSet<&str> = body
             .lines()
@@ -755,7 +753,7 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
         // A frictionfit rule missed: its worker checks before changing the tool.
         assert!(body.contains("`frictionfit help report`"), "{body}");
     }
-    let runtime_body = agent_xcode[0]["body"].as_str().unwrap();
+    let runtime_body = reports[0]["body"].as_str().unwrap();
     assert!(
         runtime_body.contains("gh api \"repos/sunfmin/agent-xcode/contents/"),
         "{runtime_body}"
@@ -766,7 +764,7 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
             "{runtime_body}"
         );
     }
-    let keep_body = slimfit[0]["body"].as_str().unwrap();
+    let keep_body = reports[1]["body"].as_str().unwrap();
     assert!(keep_body.contains("`src/keep.rs`"), "{keep_body}");
     assert!(
         keep_body.contains("> slimfit's `keep` won't record a Swift test"),
@@ -775,33 +773,13 @@ fn next_all_files_one_report_per_tool_with_a_key_line_per_file_and_evidence() {
     for help in ["slimfit keep --help", "slimfit help"] {
         assert!(keep_body.contains(&format!("`{help}`")), "{keep_body}");
     }
-    // The dry run of a comment answers it too, adding none.
     reads(&world, "s-dry", 10, &["src/keep.rs"]);
     let dry = next(&world, &["--dry-run"]);
-    assert_eq!(
-        dry["commented"][0]["keys"],
-        json!(["slimfit:src/keep.rs"]),
-        "{dry}"
-    );
-    assert_eq!(world.issues("slimfit")[0]["comments"], json!([]));
-    assert_eq!(plan(&dry), plan(&next(&world, &[])));
-    // doctor answers each tool's reports, read from its issues.
-    world.factorium(&["issue", "close", "slimfit", "1"]);
-    let doctor = world.doctor(&[]);
-    let reports: Vec<(&str, Value)> = doctor["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|tool| (tool["tool"].as_str().unwrap(), tool["reports"].clone()))
-        .collect();
-    assert_eq!(
-        reports,
-        vec![
-            ("agent-xcode", json!({ "filed": 1, "open": 1 })),
-            ("slimfit", json!({ "filed": 1, "open": 0 })),
-        ],
-        "{doctor}"
-    );
+    assert_eq!(dry["tasks"][1]["frictions"], 4, "{dry}");
+    assert_eq!(dry["tasks"], next(&world, &[])["tasks"]);
+    for tool in world.doctor(&[])["tools"].as_array().unwrap() {
+        assert!(tool.get("reports").is_none(), "{tool}");
+    }
 }
 
 /// A session of its own, read tomorrow from `hour` on, that reads each of
@@ -862,19 +840,12 @@ fn bare(test: &str) -> World {
 }
 
 #[test]
-fn a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it()
-{
-    let world = bare("comment");
-    // One session reads 3 files of slimfit: 1 report, 3 key lines, its
-    // calls in order.
+fn repeated_plans_merge_new_sessions_and_skip_frictions_reported_by_old_versions() {
+    let world = bare("again");
     reads(&world, "s-one", 9, &["src/b.rs", "src", "src/a.rs"]);
     let answer = next(&world, &[]);
-    assert_eq!(answer["commented"], json!([]), "{answer}");
-    assert_eq!(answer["filed"].as_array().unwrap().len(), 1, "{answer}");
-    let issues = world.issues("slimfit");
-    assert_eq!(issues.len(), 1);
-    let report = issues[0]["number"].as_u64().unwrap();
-    let body = issues[0]["body"].as_str().unwrap();
+    assert_eq!(answer["tasks"].as_array().unwrap().len(), 1, "{answer}");
+    let body = answer["tasks"][0]["body"].as_str().unwrap();
     assert_eq!(
         key_lines(body),
         [
@@ -887,96 +858,116 @@ fn a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a
     let calls = ["src/b.rs\n", "src\n", "src/a.rs\n"]
         .map(|file| body.find(&format!("slimfit/{file}")).unwrap());
     assert!(calls[0] < calls[1] && calls[1] < calls[2], "{body}");
-    // A second session reads 2 other files while it is open: no report, 1
-    // comment with both.
     reads(&world, "s-two", 10, &["src/keep.rs", "Cargo.toml"]);
-    let answer = next(&world, &[]);
-    assert_eq!(answer["filed"], json!([]), "{answer}");
-    assert_eq!(
-        answer["commented"],
-        json!([{ "tool": "slimfit", "keys": ["slimfit:src/keep.rs", "slimfit:Cargo.toml"],
-                 "issue": report, "frictions": 2 }]),
-        "{answer}"
-    );
-    let issues = world.issues("slimfit");
-    assert_eq!(issues.len(), 1);
-    assert_eq!(issues[0]["comments"].as_array().unwrap().len(), 1);
-    let comment = issues[0]["comments"][0]["text"].as_str().unwrap();
-    assert!(comment.contains("Session s-two"), "{comment}");
-    assert_eq!(
-        key_lines(comment),
-        [
-            "friction-key: slimfit:src/keep.rs",
-            "friction-key: slimfit:Cargo.toml"
-        ],
-        "{comment}"
-    );
-    // Nothing new: nothing filed, nothing commented.
-    let again = next(&world, &[]);
-    assert_eq!(
-        (again["filed"].clone(), again["commented"].clone()),
-        (json!([]), json!([])),
-        "{again}"
-    );
-    // Its report closed, the tool's next friction is a new report naming it.
-    world.factorium(&["issue", "close", "slimfit", &report.to_string()]);
-    reads(&world, "s-closed", 11, &["src/keep.rs"]);
-    let answer = next(&world, &[]);
-    assert_eq!(answer["commented"], json!([]), "{answer}");
-    assert_eq!(answer["filed"][0]["before"], report, "{answer}");
-    let issues = world.issues("slimfit");
-    assert_eq!(issues.len(), 2);
-    let body = issues[1]["body"].as_str().unwrap();
+    let plan = printed_plan(&world);
+    assert_eq!(plan.matches("=== ").count(), 1, "{plan}");
+    assert_eq!(key_lines(&plan).len(), 5, "{plan}");
+    assert!(plan.find("Session s-one").unwrap() < plan.find("Session s-two").unwrap());
+    assert_eq!(plan, printed_plan(&world));
+    let store = world.0.join("store.db");
+    let sql = "INSERT INTO reported (record,line,tool,file,issue) SELECT record,line,tool,file,42 FROM friction";
     assert!(
-        body.contains(&format!(
-            "Reported before as slimfit#{report}; the help it added was not enough."
-        )),
-        "{body}"
+        Command::new("sqlite3")
+            .arg(store)
+            .arg(sql)
+            .status()
+            .unwrap()
+            .success()
     );
-    assert!(body.contains("Session s-closed"), "{body}");
-    assert!(!body.contains("Session s-two"), "{body}");
-    // A report filed per key, as frictionfit filed them before, still open:
-    // it takes the tool's new frictions, whatever files they read.
-    world.factorium(&["issue", "close", "slimfit", "2"]);
-    let text = world.0.join("old-body.txt");
-    std::fs::write(
-        &text,
-        "Agents read `src/keep.rs`.\n\nfriction-key: slimfit:src/keep.rs\n",
-    )
-    .unwrap();
-    let title = "friction report slimfit:src/keep.rs: agents read it for what the help should say";
-    let text = text.to_str().unwrap();
-    world.factorium(&["issue", "add", "slimfit", title, "--body-file", text]);
-    reads(&world, "s-old", 12, &["src", "src/a.rs"]);
-    let answer = next(&world, &[]);
-    assert_eq!(answer["filed"], json!([]), "{answer}");
-    assert_eq!(answer["commented"][0]["issue"], 3, "{answer}");
-    assert_eq!(world.issues("slimfit").len(), 3);
+    assert_eq!(printed_plan(&world), "");
+    assert_eq!(world.doctor(&[])["tools"][0]["frictions"], 5);
+    reads(&world, "s-three", 11, &["src/b.rs"]);
+    let plan = printed_plan(&world);
+    assert_eq!(key_lines(&plan), ["friction-key: slimfit:src/b.rs"]);
+    assert!(plan.contains("Session s-three"));
+    assert!(!plan.contains("Session s-one"));
 }
 
 #[test]
-fn without_factorium_s_checkouts_next_all_is_refused_with_the_fix_doctor_s_finding_names() {
-    let world = World::new("nofactorium");
-    world.program("factorium", "#!/bin/sh\necho no >&2\nexit 1\n");
+fn the_checkout_root_can_be_given_configured_or_left_at_developments() {
+    let world = both("roots");
+    let configured = next(&world, &[]);
+    let dir = |root: &str| world.home().join(root).canonicalize().unwrap();
+    assert_eq!(
+        configured["tasks"][0]["directory"],
+        json!(dir("checkouts/agent-xcode"))
+    );
+    let default = world
+        .binary(&["next", "--all"])
+        .env_remove("FRICTIONFIT_ROOT")
+        .output()
+        .unwrap();
+    assert!(default.status.success(), "{default:?}");
+    let tasks = serde_json::from_slice::<Value>(&default.stdout).unwrap()["tasks"].clone();
+    assert_eq!(
+        tasks[0]["directory"],
+        json!(dir("Developments/agent-xcode"))
+    );
+
+    let origin = "https://github.com/sunfmin/slimfit";
+    let nested = world.repo("group/team/slimfit", origin);
+    // A gitdir file also identifies a checkout. Ignore hidden directories,
+    // symlink loops and repositories inside it.
+    let gitdir = world.home().join("metadata");
+    std::fs::rename(nested.join(".git"), &gitdir).unwrap();
+    std::fs::write(
+        nested.join(".git"),
+        format!("gitdir: {}\n", gitdir.display()),
+    )
+    .unwrap();
+    world.repo("group/.hidden/slimfit", origin);
+    world.repo("group/team/slimfit/dependency/slimfit", origin);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir("group"), dir("group/team").join("cycle")).unwrap();
+    let root = dir("group");
+    let (specified, code) = world.run(&["--root", root.to_str().unwrap(), "next", "--all"]);
+    assert_eq!(code, 0, "{specified}");
+    assert_eq!(specified["findings"], json!([]), "{specified}");
+    assert_eq!(
+        specified["tasks"].as_array().unwrap().len(),
+        1,
+        "{specified}"
+    );
+    assert_eq!(
+        specified["tasks"][0]["directory"],
+        json!(dir("group/team/slimfit"))
+    );
+    assert_eq!(
+        specified["tasks"][0]["keys"],
+        configured["tasks"][1]["keys"]
+    );
+}
+
+#[test]
+fn an_unavailable_root_refuses_next_with_the_fix_doctor_names() {
+    let world = World::new("noroot");
+    std::fs::remove_dir(world.home().join("checkouts")).unwrap();
     world.run(&["init"]);
     let (answer, code) = world.run(&["next", "--all"]);
     assert_eq!(code, 3, "{answer}");
-    assert_eq!(answer["faults"][0]["code"], "factorium", "{answer}");
+    assert_eq!(answer["faults"][0]["code"], "checkouts", "{answer}");
     let message = answer["faults"][0]["message"].as_str().unwrap();
-    assert!(
-        message.contains("factorium checkout list failed"),
-        "{answer}"
-    );
+    assert!(message.contains("checkout root"), "{answer}");
     assert_eq!(answer["error"], message, "{answer}");
     let fix = answer["faults"][0]["fix"].as_str().unwrap();
-    assert!(fix.contains("factorium on its PATH"), "{answer}");
+    assert!(
+        fix.contains("FRICTIONFIT_ROOT") && fix.contains("--root"),
+        "{answer}"
+    );
+    let output = world.binary(&["next", "--plan"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stderr).unwrap(),
+        answer
+    );
     let found = world.doctor(&[]);
     let finding = json!({ "finding": message, "fix": fix });
     assert_eq!(found["findings"][0], finding, "{found}");
 }
 
 #[test]
-fn next_without_all_is_refused_with_its_fix_and_exits_2() {
+fn next_without_plan_or_all_is_refused_with_its_fix_and_exits_2() {
     let (answer, code) = World::new("noall").run(&["next"]);
     assert_eq!(code, 2, "{answer}");
     assert!(
@@ -1020,7 +1011,7 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     );
     for table in [
         "started", "scanned", "friction", "working", "reported", "ran", "surveyed", "used",
-        "derived",
+        "derived", "brief", "worktree",
     ] {
         assert!(export["tables"][table].is_array(), "{export}");
     }
@@ -1113,27 +1104,14 @@ fn changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none() {
     }
     assert_eq!(cursor, read, "doctor answers the cursor of what it counted");
 
-    // `next --all --dry-run` files nothing and appends nothing; the run
-    // appends each friction it reported, once.
-    next(&world, &["--dry-run"]);
+    // A scan already up to date appends no changes in either format.
+    let dry = next(&world, &["--dry-run"]);
+    assert!(!printed_plan(&world).is_empty());
+    assert_eq!(dry["tasks"], next(&world, &[])["tasks"]);
     assert_eq!(changes(&world, &read).0, Vec::<Value>::new());
-    next(&world, &[]);
-    next(&world, &[]);
-    let (reported, _) = changes(&world, &read);
     let (export, _) = world.run(&["db", "export"]);
-    let rows = export["tables"]["reported"].as_array().unwrap();
-    assert!(!rows.is_empty(), "{export}");
-    assert_eq!(
-        of_kind(&reported, "reported").len(),
-        rows.len(),
-        "{reported:?}"
-    );
-    assert_eq!(reported.len(), rows.len(), "{reported:?}");
-    let issue = &reported[0]["to"]["issue"];
-    assert!(
-        rows.iter().any(|row| &row["issue"] == issue),
-        "{reported:?}"
-    );
+    assert_eq!(export["tables"]["reported"], json!([]));
+    assert_eq!(export["cursor"], read);
     let (none, _) = changes(&world, export["cursor"].as_str().unwrap());
     assert_eq!(none, Vec::<Value>::new());
     let (refused, code) = world.run(&["changes", "--since", "soon"]);
@@ -1286,7 +1264,7 @@ fn desks(test: &str) -> World {
 }
 
 #[test]
-fn a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is() {
+fn a_session_in_the_control_center_makes_no_friction_whichever_directory_is_configured() {
     let world = desks("control");
     let all = ["agent.rs", "desk.rs", "two.rs"];
     assert_eq!(counted(&world), all, "unset, every session counts");
@@ -1307,66 +1285,35 @@ fn a_session_in_the_control_center_makes_no_friction_whichever_directory_factori
     world.control_center(desk.to_str().unwrap());
     let answer = next(&world, &[]);
     assert_eq!(
-        answer["filed"][0]["keys"],
+        answer["tasks"][0]["keys"],
         json!(["slimfit:two.rs"]),
         "{answer}"
     );
-    assert_eq!(world.issues("slimfit").len(), 1);
-    // Answered as an empty directory, it is unset, not the root of all.
-    world.settings("echo '{\"value\": \"\"}'");
+    assert_eq!(answer["tasks"].as_array().unwrap().len(), 1);
+    world.control_center("");
     assert_eq!(counted(&world), all);
 }
 
 #[test]
-fn with_the_control_center_unknown_nothing_is_counted_nor_filed() {
+fn with_the_control_center_unavailable_nothing_is_counted_or_planned() {
     let world = desks("uncontrolled");
     assert_eq!(counted(&world).len(), 3);
-    for (script, why) in [
-        ("echo no >&2; exit 1", "failed: no"),
-        ("echo '{}'", "answered no directory"),
-    ] {
-        world.settings(script);
-        let said = format!("factorium settings owner_chat_dir {why}");
-        let (answer, code) = world.run(&["next", "--all"]);
-        assert_eq!(code, 3, "{answer}");
-        assert_eq!(answer["faults"][0]["code"], "factorium", "{answer}");
-        assert_eq!(answer["error"], said, "{answer}");
-        assert_eq!(world.issues("slimfit"), Vec::<Value>::new());
-        let answer = world.doctor(&[]);
-        assert_eq!(answer["findings"][0]["finding"], said, "{answer}");
-        assert_eq!(
-            (&answer["tools"], &answer["cursor"]),
-            (&json!([]), &Value::Null),
-            "{answer}"
-        );
-    }
-}
-
-/// In a factorium worker's session factorium refuses the control center's
-/// read: the fix is one a worker can do, and the topic it names says how.
-#[test]
-fn a_read_factorium_guards_from_a_worker_names_the_check_a_worker_can_do() {
-    let world = desks("worker-session");
-    let refusal = r#"{"error": {"code": "guarded", "message": "a worker runs only its own"}}"#;
-    let fix_when = |script: &str| {
-        world.settings(script);
-        let answer = world.doctor(&[]);
-        assert_eq!(answer["tools"], json!([]), "{answer}");
-        let (refused, code) = world.run(&["next", "--all"]);
-        assert_eq!(code, 3, "{refused}");
-        let fix = answer["findings"][0]["fix"].as_str().unwrap().to_owned();
-        assert_eq!(refused["faults"][0]["fix"], fix.as_str(), "{refused}");
-        fix
-    };
-    let guarded = fix_when(&format!("echo '{refusal}'; exit 1"));
-    assert!(guarded.contains("`frictionfit help report`"), "{guarded}");
-    assert!(guarded.contains("no key"), "{guarded}");
-    // Any other refusal is the host's to fix.
-    let other = fix_when(&format!(
-        "echo '{}'; exit 1",
-        refusal.replace("guarded", "store")
-    ));
-    assert!(other.contains("factorium on its PATH"), "{other}");
+    world.control_center(world.home().join("missing").to_str().unwrap());
+    let (refusal, code) = world.run(&["next", "--all"]);
+    assert_eq!(code, 3, "{refusal}");
+    assert_eq!(refusal["faults"][0]["code"], "checkouts");
+    let answer = world.doctor(&[]);
+    assert_eq!(answer["tools"], json!([]));
+    assert_eq!(answer["cursor"], Value::Null);
+    assert_eq!(answer["findings"][0]["fix"], refusal["faults"][0]["fix"]);
+    assert!(
+        refusal["faults"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("FRICTIONFIT_CONTROL_CENTER")
+    );
+    world.control_center("");
+    assert_eq!(counted(&world).len(), 3);
 }
 
 #[test]
@@ -1374,7 +1321,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
     let world = desks("before");
     assert_eq!(counted(&world).len(), 3);
     // The store as the version before kept it.
-    let back = "DROP TABLE derived; DROP TABLE used; DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; PRAGMA user_version = 2";
+    let back = "DROP TABLE derived; DROP TABLE used; DROP TABLE surveyed; DROP INDEX friction_survey; DROP TABLE ran; ALTER TABLE scanned DROP COLUMN placed; DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 2";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)
@@ -1389,7 +1336,7 @@ fn a_friction_kept_before_where_sessions_ran_was_kept_leaves_the_counts_without_
         "{answer}"
     );
     assert_eq!(
-        answer["filed"][0]["keys"],
+        answer["tasks"][0]["keys"],
         json!(["slimfit:two.rs"]),
         "{answer}"
     );
@@ -1413,7 +1360,7 @@ fn a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_anoth
     let world = hoisted("removed");
     let own = world.worker("slimfit", "Keep less", "Keep less.");
     let other = world.worker("hoist", "Hoist more", "Hoist more.");
-    // Below its worktree, then where factorium started it.
+    // Below its removed worktree, then back outside.
     let below = own.join("crates");
     reads_in(&world, "own.jsonl", "own", &below, 9, &["own.rs"]);
     reads_in(
@@ -1426,7 +1373,7 @@ fn a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_anoth
     );
     reads_in(&world, "other.jsonl", "other", &other, 11, &["other.rs"]);
     // Its name only begins as the worker's worktree does.
-    let beside = PathBuf::from(format!("{}0", own.display()));
+    let beside = PathBuf::from(format!("{}-extra", own.display()));
     reads_in(
         &world,
         "beside.jsonl",
@@ -1438,7 +1385,7 @@ fn a_worker_of_the_tool_makes_no_friction_once_its_worktree_is_removed_and_anoth
     assert_eq!(counted(&world), ["beside.rs", "other.rs"]);
     let answer = next(&world, &[]);
     let keys = ["slimfit:other.rs", "slimfit:beside.rs"];
-    assert_eq!(filed_keys(&answer), keys, "{answer}");
+    assert_eq!(task_keys(&answer), keys, "{answer}");
 }
 
 /// Writes into `session`'s record that `starter` started it, as Claude Code
@@ -1450,6 +1397,76 @@ fn started_by(world: &World, session: &str, starter: &str) {
         { "type": "claude_code_session", "id": starter, "via": "subprocess", "started": session } ] });
     let entries = std::fs::read_to_string(path).unwrap();
     world.write_record(&name, &format!("{line}\n{entries}"));
+}
+
+#[test]
+fn ringmaster_briefs_belong_only_to_the_worker_and_its_descendants_in_a_shared_directory() {
+    let world = hoisted("shared");
+    let start = world.doctor(&[])["cursor"].as_str().unwrap().to_owned();
+    let cwd = world.home().join("checkouts");
+    let at = format!("{}T08:00:00Z", date(1));
+    let assigned = cwd.join("slimfit").canonicalize().unwrap();
+    for (session, checkout, task, file) in [
+        (
+            "own",
+            assigned.to_str().unwrap(),
+            "PRIVATE-PROMPT",
+            "own.rs",
+        ),
+        (
+            "named",
+            "hoist",
+            "Read slimfit's src/check.rs",
+            "src/check.rs",
+        ),
+        ("other", "hoist", "Read the manual", "other.rs"),
+    ] {
+        let line = json!({"type":"user", "origin":{"kind":"human"}, "cwd":cwd,
+            "timestamp":at, "sessionId":session,
+            "message":{"content":brief(checkout, "Do this", task)}});
+        world.write_record(&format!("task-{session}.jsonl"), &format!("{line}\n"));
+        reads_in(
+            &world,
+            &format!("{session}.jsonl"),
+            session,
+            &cwd,
+            9,
+            &[file],
+        );
+    }
+    reads(&world, "child", 10, &["child.rs"]);
+    started_by(&world, "child", "own");
+    reads_in(&world, "person.jsonl", "person", &cwd, 9, &["person.rs"]);
+
+    let agy = json!({"type":"USER_INPUT","created_at":at,"content":brief("slimfit", "Try this", "PRIVATE-PROMPT")});
+    let read = agy_read_line(&at, &cwd.join("slimfit/src/agy.rs"));
+    world.write_agy("crew", &format!("{agy}\n{read}\n"), &[&cwd], None);
+    assert_eq!(counted(&world), ["other.rs", "person.rs"]);
+    let (export, _) = world.run(&["db", "export"]);
+    let (edits, _) = changes(&world, &start);
+    assert_eq!(export["tables"]["brief"].as_array().unwrap().len(), 4);
+    assert_eq!(of_kind(&edits, "brief").len(), 4);
+    for text in [
+        export.to_string(),
+        json!(edits).to_string(),
+        printed_plan(&world),
+    ] {
+        assert!(!text.contains("PRIVATE-PROMPT"), "{text}");
+    }
+
+    // A store from before brief recognition finds them once, even in
+    // starter records that had no friction of their own.
+    let sql = "DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 15;";
+    assert!(
+        Command::new("sqlite3")
+            .arg(world.0.join("store.db"))
+            .arg(sql)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(counted(&world), ["other.rs", "person.rs"]);
+    assert_eq!(world.doctor(&[])["read"], json!({"records":0,"lines":0}));
 }
 
 #[test]
@@ -1492,16 +1509,16 @@ fn a_session_another_started_counts_as_that_one_s_and_at_any_depth() {
     let left = ["helper.rs", "hoist:src/keep.rs", "user.rs"];
     assert_eq!(counted(&world), left);
 
-    // The store as the version before kept it: the records of frictions that
-    // may count are read again, once, for who started their sessions.
-    let back = "DROP TABLE derived; PRAGMA user_version = 7";
+    // Migrating also rereads the starter with no counted friction and
+    // the brief record. All ten are read once and only once.
+    let back = "DROP TABLE derived; DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 7";
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
         .arg(back)
         .status();
     assert!(status.unwrap().success());
     let answer = world.doctor(&[]);
-    let read = json!({ "records": 8, "lines": 0 });
+    let read = json!({ "records": 10, "lines": 0 });
     assert_eq!(answer["read"], read, "{answer}");
     assert_eq!(counted(&world), left);
     assert_eq!(world.doctor(&[])["read"]["records"], 0);
@@ -1528,7 +1545,7 @@ fn a_file_the_tool_s_repository_ignores_makes_no_friction_and_a_tracked_one_does
     assert_eq!(counted(&world), source);
     let answer = next(&world, &[]);
     let keys = source.map(|file| format!("slimfit:{file}"));
-    assert_eq!(filed_keys(&answer), keys, "{answer}");
+    assert_eq!(task_keys(&answer), keys, "{answer}");
 }
 
 #[test]
@@ -1583,12 +1600,10 @@ fn an_absent_gitignored_directory_is_excluded_while_tracked_and_regular_files_st
 fn a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does() {
     let world = bare("library");
     let library = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
-    let path = library.to_str().unwrap();
-    world.factorium(&["checkout", "add", "ops-library", path]);
     reads_paths(&world, &[library.join("src/keep.rs")]);
     let answer = next(&world, &[]);
     let nothing = (&json!([]), &json!([]));
-    assert_eq!((&answer["filed"], &answer["findings"]), nothing, "{answer}");
+    assert_eq!((&answer["tasks"], &answer["findings"]), nothing, "{answer}");
     // Nor is a friction of it kept while it has none.
     let (export, _) = world.run(&["db", "export"]);
     assert_eq!(export["tables"]["friction"], json!([]), "{export}");
@@ -1630,7 +1645,7 @@ fn a_worker_that_bumps_the_tool_looks_at_its_directories_without_friction() {
     }
     assert_eq!(counted(&world), files);
     let filed = next(&world, &[]);
-    assert_eq!(filed["filed"][0]["frictions"], 3, "{filed}");
+    assert_eq!(filed["tasks"][0]["frictions"], 3, "{filed}");
 }
 
 /// Commits `file`, holding `text`, in the repository at `repo`: the commit.
@@ -1695,7 +1710,7 @@ fn a_file_the_worker_s_issue_names_makes_no_friction_and_the_next_one_it_reads_d
     reads_in(&world, "other.jsonl", "other", &other, 10, &["src/keep.rs"]);
     let answer = next(&world, &[]);
     let keys = ["slimfit:src/next.rs", "slimfit:src/keep.rs"];
-    assert_eq!(filed_keys(&answer), keys, "{answer}");
+    assert_eq!(task_keys(&answer), keys, "{answer}");
 }
 
 /// Puts `file` in the index of the checkout `name`.
@@ -1749,8 +1764,7 @@ fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
     let library = format!("{NAMED_ALONE} ops-library's pass.");
     let world = made_alike("alone");
     let checkouts = world.home().join("checkouts");
-    let ops = world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
-    world.factorium(&["checkout", "add", "ops-library", ops.to_str().unwrap()]);
+    world.repo("checkouts/ops-library", "git@github.com:sunfmin/ops.git");
     let worktree = world.worker("slimfit", "MoonBit mutants fail the baseline", NAMED_ALONE);
     let ran = ".local/share/factorium-rex/worktrees/slimfit/slimfit-333-1";
     let (both, none) = (&TESTED_KEYS[..], &[][..]);
@@ -1774,13 +1788,13 @@ fn a_path_the_issue_names_alone_is_the_one_tool_s_it_names_that_tracks_it() {
         // on a store the cases before it counted in.
         ("alone", NAMED_ALONE, None, none),
     ] {
-        world.issue_body("slimfit", 1, body);
+        world.task_body("slimfit", 1, body);
         if let Some(name) = extra {
             track(&world, name, TESTED);
         }
         assert_eq!(counted_keys(&world), keys, "{test}");
         if keys.is_empty() {
-            assert_eq!(filed_keys(&next(&world, &[])), keys, "{test}");
+            assert_eq!(task_keys(&next(&world, &[])), keys, "{test}");
         }
         if let Some(name) = extra {
             let _ = std::fs::remove_file(checkouts.join(name).join(".git/index"));
@@ -1829,7 +1843,7 @@ fn a_directory_of_the_tool_s_name_in_the_issue_names_the_tool_for_a_path_alone()
             one,
         ),
     ] {
-        world.issue_body("factorium", 1, &body);
+        world.task_body("factorium", 1, &body);
         assert_eq!(counted_keys(&world), keys, "{test}");
     }
 }
@@ -1863,7 +1877,7 @@ fn a_name_the_issue_writes_beside_the_tool_s_is_the_tool_s_alone_file_of_that_na
         // Another checkout it names tracks a file of that name elsewhere.
         ("two", &two, Some("mattpocock-cli"), both),
     ] {
-        world.issue_body("slimfit", 1, body);
+        world.task_body("slimfit", 1, body);
         if let Some(name) = extra {
             track(&world, name, "src/coverage_wbtest.mbt");
         }
@@ -1899,15 +1913,14 @@ fn skeletoned(test: &str) -> World {
         "Developments/agent-cli",
         "git@github.com:sunfmin/agent-cli.git",
     );
-    let cut = "[cut]\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\"]\n";
     for dir in [clone, world.home().join("checkouts/agent-cli")] {
-        std::fs::write(dir.join("factorium.toml"), cut).unwrap();
+        std::fs::write(dir.join("factorium.toml"), "").unwrap();
     }
     world
 }
 
 /// The words of the issue whose worker `named-beside-thing.jsonl` is.
-const BESIDE_THING: &str = "In `packaging/release.sh cut` and `factorium.toml`, as agent-cli's skeleton does it (agent-cli#264, #267; its `packaging/release.sh`, and `factorium help factorium-toml`, `[cut]` `wait`):";
+const BESIDE_THING: &str = "In `packaging/release.sh cut` and `factorium.toml`, as agent-cli's skeleton does it (agent-cli#264, #267; its `packaging/release.sh`):";
 
 /// Replays `named-beside-thing.jsonl` as the session of a worker of
 /// testopt whose issue's body is `body`: the keys counted.
@@ -1937,12 +1950,12 @@ fn a_file_named_beside_the_tool_s_thing_is_the_one_below_it_and_the_root_read_fo
             "As agent-cli's skeleton does it. In `factorium.toml`.",
         ),
     ] {
-        world.issue_body("testopt", 1, body);
+        world.task_body("testopt", 1, body);
         assert_eq!(counted_keys(&world), ["agent-cli:.", skeleton], "{test}");
     }
     // Another session's read of the tool leaves the root read for a named
     // file spared.
-    world.issue_body("testopt", 1, BESIDE_THING);
+    world.task_body("testopt", 1, BESIDE_THING);
     let keep = world.home().join("Developments/agent-cli/src/keep.rs");
     reads_paths(&world, &[keep]);
     assert_eq!(
@@ -1979,72 +1992,51 @@ fn a_missed_report_s_worker_reading_another_tool_s_skill_surveys_its_when_to_use
 }
 
 #[test]
-fn a_worker_factorium_does_not_answer_for_is_never_read_as_none() {
+fn an_unreadable_brief_leaves_just_that_worker_out_until_it_returns() {
     let world = hoisted("unanswered");
     let worker = world.worker("hoist", "Hoist more", "Hoist more.");
     let files = ["src/a.rs", "src/b.rs"];
     reads_in(&world, "worker.jsonl", "worker", &worker, 9, &files);
     reads(&world, "s", 10, &["src/keep.rs"]);
-    // Its issue unknown, its frictions wait, with one finding.
-    let issue = world.0.join("factorium/issues/hoist/1.json");
-    let text = std::fs::read(&issue).unwrap();
-    std::fs::remove_file(&issue).unwrap();
+    assert_eq!(counted(&world), ["src/a.rs", "src/b.rs", "src/keep.rs"]);
+    let path = world
+        .home()
+        .join(".claude/projects/-work/brief-hoist-1-1.jsonl");
+    let text = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
     let answer = next(&world, &[]);
-    assert_eq!(filed_keys(&answer), ["slimfit:src/keep.rs"], "{answer}");
+    assert_eq!(task_keys(&answer), ["slimfit:src/keep.rs"], "{answer}");
     let findings = answer["findings"].as_array().unwrap();
     assert_eq!(findings.len(), 1, "{answer}");
     let finding = findings[0]["finding"].as_str().unwrap();
-    assert!(finding.contains("hoist#1 does not exist"), "{answer}");
-    std::fs::write(&issue, text).unwrap();
-    // The workers unknown, nothing is filed.
-    let workers = world.0.join("factorium/workers.json");
-    let text = std::fs::read(&workers).unwrap();
-    std::fs::write(&workers, "{}").unwrap();
-    let (answer, code) = world.run(&["next", "--all"]);
-    let said = "factorium workers --all answered no list of workers";
-    assert_eq!((&answer["error"], code), (&json!(said), 3), "{answer}");
-    std::fs::write(&workers, text).unwrap();
+    assert!(finding.contains("worker brief"), "{answer}");
+    std::fs::write(&path, text).unwrap();
     let answer = next(&world, &[]);
-    assert_eq!(answer["commented"][0]["frictions"], 2, "{answer}");
+    assert_eq!(answer["tasks"][0]["frictions"], 3, "{answer}");
+    assert_eq!(answer["findings"], json!([]));
 }
 
 #[test]
-fn the_watch_makes_no_friction_but_with_factorium() {
+fn old_watch_sessions_make_no_friction_except_with_their_runner() {
     let world = bare("watch");
     let factorium = world.repo(
         "checkouts/factorium",
         "git@github.com:sunfmin/factorium.git",
     );
-    // Its program is the stand-in, on the PATH already.
-    let path = factorium.to_str().unwrap();
-    world.factorium(&["checkout", "add", "factorium", path]);
-    let answer = world.factorium(&["workers", "--all"]);
-    let watch = PathBuf::from(answer["watch"]["dir"].as_str().unwrap());
+    world.checkouts(&[("factorium", &factorium)]);
+    let watch = world.dir(".local/share/factorium/watch");
     // It ran there, its subagent elsewhere.
     let source = factorium.join("src/keep.rs");
-    let files = ["factorium.toml", source.to_str().unwrap()];
+    let files = ["src/repair.rs", source.to_str().unwrap()];
     reads_in(&world, "watch.jsonl", "watch", &watch, 9, &files);
     let tmp = world.outside();
-    reads_in(&world, "watch-2.jsonl", "watch", &tmp, 10, &["gate.sh"]);
+    reads_in(&world, "watch-2.jsonl", "watch", &tmp, 10, &["src/more.rs"]);
     // Its name only begins as the watch's directory does.
     let beside = PathBuf::from(format!("{}er", watch.display()));
     reads_in(&world, "beside.jsonl", "beside", &beside, 11, &["two.rs"]);
     assert_eq!(counted(&world), ["factorium:src/keep.rs", "two.rs"]);
-    // The directory unknown is never read as no watch.
-    let workers = world.0.join("factorium/workers.json");
-    let said = "factorium workers --all answered no directory of the watch";
-    for unknown in [json!({}), json!({ "dir": "" })] {
-        let answer = json!({ "workers": [], "watch": unknown });
-        std::fs::write(&workers, answer.to_string()).unwrap();
-        let (answer, code) = world.run(&["next", "--all"]);
-        assert_eq!((&answer["error"], code), (&json!(said), 3), "{answer}");
-        let answer = world.doctor(&[]);
-        assert_eq!(answer["findings"][0]["finding"], said, "{answer}");
-        assert_eq!(answer["tools"], json!([]), "{answer}");
-    }
-    std::fs::remove_file(&workers).unwrap();
     let answer = next(&world, &[]);
-    let filed = answer["filed"].as_array().unwrap();
+    let filed = answer["tasks"].as_array().unwrap();
     let keys: Vec<&Value> = filed.iter().map(|report| &report["keys"]).collect();
     let others = [
         &json!(["factorium:src/keep.rs"]),
@@ -2053,9 +2045,9 @@ fn the_watch_makes_no_friction_but_with_factorium() {
     assert_eq!(keys, others, "{answer}");
 }
 
-/// The paths of `answer`'s filed reports, as friction keys.
-fn filed_keys(answer: &Value) -> Vec<&str> {
-    let filed = answer["filed"].as_array().unwrap().iter();
+/// The paths of `answer`'s tasks, as friction keys.
+fn task_keys(answer: &Value) -> Vec<&str> {
+    let filed = answer["tasks"].as_array().unwrap().iter();
     filed
         .flat_map(|report| report["keys"].as_array().unwrap())
         .map(|key| key.as_str().unwrap())
@@ -2079,7 +2071,7 @@ fn ends(mut command: Command) -> Value {
 }
 
 #[test]
-fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed() {
+fn a_directory_git_never_answers_in_is_a_finding_and_the_other_frictions_are_planned() {
     let world = bare("held-git");
     let held = world.dir("held").canonicalize().unwrap();
     world.watched_git();
@@ -2092,7 +2084,7 @@ fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_fi
     assert!(finding.contains(held.to_str().unwrap()), "{answer}");
     assert!(finding.contains(&format!("within {BOUND} s")), "{answer}");
     let keys = ["slimfit:src/a.rs", "slimfit:src/b.rs"];
-    assert_eq!(filed_keys(&answer), keys, "{answer}");
+    assert_eq!(task_keys(&answer), keys, "{answer}");
     let pids = world.kept("pids");
     assert_eq!(pids.len(), 1, "{pids:?}");
     let alive = Command::new("kill").args(["-0", &pids[0]]).output();
@@ -2108,8 +2100,9 @@ fn a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_fi
 #[test]
 fn a_checkout_git_never_answers_in_or_with_no_origin_leaves_out_only_its_tool() {
     let world = bare("held-checkout");
-    let (held, local) = (world.dir("held"), world.dir("local"));
-    world.checkouts(&[("stuck", &held), ("local", &local)]);
+    let held = world.repo("checkouts/held", "https://github.com/sunfmin/held");
+    let local = world.repo("checkouts/local", "");
+    world.checkouts(&[("held", &held), ("local", &local)]);
     world.watched_git();
     reads(&world, "s", 9, &["src/a.rs"]);
     let answer = ends(world.binary(&["next", "--all"]));
@@ -2123,15 +2116,15 @@ fn a_checkout_git_never_answers_in_or_with_no_origin_leaves_out_only_its_tool() 
     let local = local.canonicalize().unwrap();
     let fix = format!("git -C {} remote add origin <its URL>", local.display());
     assert_eq!(findings[1]["fix"], fix, "{answer}");
-    assert_eq!(filed_keys(&answer), ["slimfit:src/a.rs"], "{answer}");
+    assert_eq!(task_keys(&answer), ["slimfit:src/a.rs"], "{answer}");
 }
 
 /// A zero `FRICTIONFIT_BOUND` is ignored, falling back to the 5 s bound.
 #[test]
 fn a_zero_bound_falls_back_to_five_seconds() {
     let world = World::new("zero-bound");
-    let held = world.dir("held");
-    world.checkouts(&[("stuck", &held)]);
+    let held = world.repo("checkouts/held", "https://github.com/sunfmin/held");
+    world.checkouts(&[("held", &held)]);
     world.program("git", "#!/bin/sh\nexec /bin/sleep 600\n");
     let (started, code) = world.run(&["init"]);
     assert_eq!(code, 0, "{started}");
@@ -2166,9 +2159,12 @@ fn git_is_not_asked_in_a_folder_macos_guards_but_in_a_listed_checkout_there() {
         listed.join("src/keep.rs"),
     ];
     reads_paths(&world, &paths);
-    let answer = next(&world, &[]);
+    let answer = next(
+        &world,
+        &["--root", world.home().join("Documents").to_str().unwrap()],
+    );
     assert_eq!(answer["findings"], json!([]), "{answer}");
-    assert_eq!(filed_keys(&answer), ["docfit:src/keep.rs"], "{answer}");
+    assert_eq!(task_keys(&answer), ["docfit:src/keep.rs"], "{answer}");
     let asked = world.kept("asked");
     assert!(!asked.is_empty());
     assert!(
@@ -2208,7 +2204,7 @@ fn a_directory_whose_file_system_never_answers_is_one_finding_whatever_is_below_
         "{answer}"
     );
     let keys = ["slimfit:src/one.rs", "slimfit:src/two.rs"];
-    assert_eq!(filed_keys(&answer), keys, "{answer}");
+    assert_eq!(task_keys(&answer), keys, "{answer}");
 }
 
 /// Each friction key `doctor` counts, of every tool, in order.
@@ -2242,11 +2238,9 @@ fn surveyed(test: &str) -> World {
             std::fs::write(clone.join(file), "").unwrap();
         }
     }
-    // factorium's program is the stand-in, on the PATH already.
     for (name, path) in &checkouts {
-        world.factorium(&["checkout", "add", name, path.to_str().unwrap()]);
+        world.checkouts(&[(name, path)]);
     }
-    world.program("bizkernel", "#!/bin/sh\n");
     world
 }
 
@@ -2287,8 +2281,9 @@ fn runs_in(world: &World, session: &str, commands: &[(&str, &str)]) {
 fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
     let world = surveyed("survey");
     let checkout = world.home().join("checkouts/slimfit");
-    let gate = "[gate]\nfast = \"./gate.sh\"\nslow = \"FAST=0 scripts/slow.sh --all && cargo test\"\nfast_limit = 600\n[cut]\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\"]\n";
-    std::fs::write(checkout.join("factorium.toml"), gate).unwrap();
+    std::fs::create_dir_all(checkout.join("scripts")).unwrap();
+    std::fs::write(checkout.join("scripts/slow.sh"), "cargo test\n").unwrap();
+    std::fs::write(checkout.join("gate.sh"), "FAST=0 scripts/slow.sh --all\n").unwrap();
     // The same file of two checkouts, a call each.
     runs(
         &world,
@@ -2362,7 +2357,7 @@ fn a_survey_of_several_checkouts_or_of_their_configuration_is_no_friction() {
         "slimfit:scripts/soak.sh",
         "slimfit:skills/slimfit/SKILL.md",
     ];
-    assert_eq!(filed_keys(&answer), filed, "{answer}");
+    assert_eq!(task_keys(&answer), filed, "{answer}");
     let helped = world.frictions();
     let helped = helped
         .iter()
@@ -2440,9 +2435,6 @@ fn a_file_read_alone_after_a_surveyed_one_of_its_directory_is_surveyed_too() {
 #[test]
 fn a_directory_listed_beside_configuration_or_a_named_file_alone_is_no_friction() {
     let world = cloned("listed", &["tide-xcode", "md2json"]);
-    let cut = "[cut]\nsteps = [\"packaging/release.sh prepare $FACTORIUM_VERSION\"]\n";
-    let checkout = world.home().join("checkouts/tide-xcode");
-    std::fs::write(checkout.join("factorium.toml"), cut).unwrap();
     track(&world, "tide-xcode", "packaging/release.sh");
     let named = "tide-xcode's `[cut]` is an example, its test tide-xcode's `src/keep.rs`.";
     let worktree = world.worker("md2json", "Cut on Linux", named);
@@ -2535,7 +2527,7 @@ fn a_glance_at_a_checkout_named_after_the_program_studied_is_no_friction() {
     let world = rexed("glance");
     runs(&world, "glance", &GLANCE);
     assert_eq!(counted_keys(&world), Vec::<String>::new());
-    assert_eq!(filed_keys(&next(&world, &[])), Vec::<&str>::new());
+    assert_eq!(task_keys(&next(&world, &[])), Vec::<&str>::new());
 }
 
 #[test]
@@ -2592,16 +2584,11 @@ fn a_look_that_is_more_than_a_glance_is_a_friction() {
 fn downstream(test: &str) -> World {
     let world = surveyed(test);
     let origin = "git@github.com:sunfmin/opcore.git";
-    let opcore = world.repo("checkouts/opcore", origin);
+    world.repo("checkouts/opcore", origin);
     world.repo("Developments/opcore", origin);
-    world.factorium(&["checkout", "add", "opcore", opcore.to_str().unwrap()]);
     let checkout = world.home().join("checkouts/factorium");
     std::fs::create_dir_all(checkout.join("models")).unwrap();
     for (file, text) in [
-        (
-            "factorium.toml",
-            "[gate]\nfast = \"./gate.sh\"\nslow = \"./slow.sh\"\n",
-        ),
         (
             "gate.sh",
             "#!/bin/sh\n# (./slow.sh) runs the rest.\n./checks.sh\nmodels/margin.sh --names\nsh models/margin-test.sh\n",
@@ -2656,7 +2643,6 @@ fn a_directory_is_configuration_when_every_file_tracked_below_it_is() {
     let origin = "git@github.com:sunfmin/truefit.git";
     let checkout = world.repo("checkouts/truefit", origin);
     world.repo("Developments/truefit", origin);
-    world.factorium(&["checkout", "add", "truefit", checkout.to_str().unwrap()]);
     world.program("truefit", "#!/bin/sh\n");
     std::fs::create_dir_all(checkout.join("packaging")).unwrap();
     let gate = "DIST=out packaging/release.sh dry\nsh packaging/release-test.sh\n";
@@ -2666,12 +2652,11 @@ fn a_directory_is_configuration_when_every_file_tracked_below_it_is() {
         git.arg("-C").arg(&checkout).args(["add", file]);
         assert!(git.status().unwrap().success());
     };
-    track("factorium.toml", "[gate]\nfast = \"./gate.sh\"\n");
     track("gate.sh", gate);
     track("packaging/release.sh", "");
     track("packaging/release-test.sh", "");
     // A worker modelling its own repo's cut on truefit's.
-    let call = "cd ~/Developments/truefit; grep -n cut -A4 factorium.toml; wc -l packaging/*; cat packaging/release.sh";
+    let call = "cd ~/Developments/truefit; grep -n cut -A4 gate.sh; wc -l packaging/*; cat packaging/release.sh";
     runs(&world, "cut", &[call]);
     assert_eq!(counted_keys(&world), Vec::<String>::new());
     // A file no gate runs, not tracked and then tracked.
@@ -2762,9 +2747,10 @@ fn a_file_in_a_worker_s_worktree_is_its_own_tool_s_whichever_is_listed_first() {
 #[test]
 fn a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after_it_is() {
     let world = bare("unlanded");
-    let worker = |status, why, since| {
+    let mut rows = Vec::new();
+    let mut worker = |status, why, since: u64| {
         let worktree = world.worker("slimfit", "Keep less", "Keep less.");
-        world.last_worker_is(status, why, since);
+        rows.push(json!({"checkout":"slimfit", "worktree":worktree, "status":status, "why":why, "since":since}));
         worktree
     };
     // The reads are tomorrow's; a landing in 2100 comes after them.
@@ -2773,6 +2759,12 @@ fn a_read_of_a_worker_s_worktree_before_its_work_landed_is_no_friction_and_after
     let lands = worker("ended", json!("landed"), later);
     let stopped = worker("ended", json!("its account is used up"), 0);
     let landed = worker("ended", json!("landed"), 0);
+    // The former runner's answer can survive as a tool result in a record.
+    let result = json!({"workers": rows}).to_string();
+    let line = json!({"type":"user", "sessionId":"archive", "cwd":world.outside(),
+        "timestamp":format!("{}T10:00:00Z",date(1)),
+        "message":{"content":[{"type":"tool_result","content":result}]}});
+    world.write_record("archive.jsonl", &format!("{line}\n"));
     let clone = world.home().join("Developments/slimfit");
     let commands = [
         format!("cd {} && grep -rn planted .", working.display()),
@@ -2825,16 +2817,15 @@ fn agy_transcript_records_frictions_incrementally_and_respects_since() {
     assert_eq!(
         first["tools"],
         json!([{
-            "tool": "slimfit",
-            "frictions": 3,
-            "sessions": 1,
-            "keys": [
-                { "key": "slimfit:.", "frictions": 1, "sessions": 1 },
-                // The person named slimfit, and the agent then ran its help.
-                { "key": "slimfit:skills/slimfit/SKILL.md#description", "frictions": 1, "sessions": 1 },
-                { "key": "slimfit:src/keep.rs", "frictions": 1, "sessions": 1 },
-            ],
-            "reports": { "filed": 0, "open": 0 },
+        "tool": "slimfit",
+        "frictions": 3,
+        "sessions": 1,
+        "keys": [
+            { "key": "slimfit:.", "frictions": 1, "sessions": 1 },
+            // The person named slimfit, and the agent then ran its help.
+            { "key": "slimfit:skills/slimfit/SKILL.md#description", "frictions": 1, "sessions": 1 },
+            { "key": "slimfit:src/keep.rs", "frictions": 1, "sessions": 1 },
+        ],
         }]),
         "{first}"
     );
@@ -2965,11 +2956,7 @@ fn agy_sessions_in_own_repo_worker_watch_control_center_or_ignored_files_are_exc
     );
 
     // 4. Watch directory -> excluded for slimfit.
-    let watch = PathBuf::from(
-        world.factorium(&["workers", "--all"])["watch"]["dir"]
-            .as_str()
-            .unwrap(),
-    );
+    let watch = world.dir(".local/share/factorium/watch");
     write_case("conv-watch", "src/watch.rs", &[&watch], None);
 
     // 5. Control center (and its child conversation via parent_conversation_id) -> excluded.
@@ -3001,6 +2988,36 @@ fn agy_sessions_in_own_repo_worker_watch_control_center_or_ignored_files_are_exc
     world.write_agy("conv-cwd-arg", &format!("{cwd_cmd}\n"), &[], None);
 
     assert_eq!(counted(&world), ["src/other_worker.rs"]);
+}
+
+#[test]
+fn github_issues_identify_a_tool_by_origin_or_current_checkout() {
+    let world = bare("github");
+    for (session, command) in [
+        (
+            "file",
+            "gh issue create --repo sunfmin/slimfit --title 'bad docs'",
+        ),
+        (
+            "comment",
+            "cd ~/Developments/slimfit && gh issue comment 8 --body details",
+        ),
+        (
+            "other",
+            "gh issue create -R other/slimfit --title 'other repo'",
+        ),
+        ("help", "gh issue comment -R sunfmin/slimfit --help"),
+    ] {
+        runs(
+            &world,
+            session,
+            &[
+                &format!("cat ~/Developments/slimfit/src/{session}.rs"),
+                command,
+            ],
+        );
+    }
+    assert_eq!(counted(&world), ["src/help.rs", "src/other.rs"]);
 }
 
 #[test]
@@ -3105,7 +3122,9 @@ fn a_shell_change_of_the_tool_s_repository_spares_its_reads_and_one_elsewhere_do
     // them again, once, by itself.
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
-        .arg("DELETE FROM working; PRAGMA user_version = 14;")
+        .arg(
+            "DELETE FROM working; DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 14;",
+        )
         .status()
         .unwrap();
     assert!(status.success());
@@ -3229,7 +3248,8 @@ fn agy_session_editing_a_tool_outside_its_workspace_excludes_only_that_tool_even
 fn a_session_registering_a_checkout_excludes_its_earlier_root_inventory_even_across_scans() {
     let world = bare("checkout-register");
     let wxread = world.repo("Developments/wxread", "git@github.com:sunfmin/wxread.git");
-    world.checkouts(&[("wxread", &wxread)]);
+    let checkout = world.repo("checkouts/wxread", "git@github.com:sunfmin/wxread.git");
+    world.checkouts(&[("wxread", &checkout)]);
     let slimfit = world.home().join("Developments/slimfit");
     std::fs::create_dir_all(slimfit.join("src")).unwrap();
     std::fs::write(slimfit.join("src/keep.rs"), "fn f() {}\n").unwrap();
@@ -3296,7 +3316,8 @@ fn a_v10_store_migrates_and_backfills_working_on_already_scanned_agy_records_wit
     let slimfit = world.home().join("Developments/slimfit");
     let xcode = world.home().join("Developments/agent-xcode");
     let wxread = world.repo("Developments/wxread", "git@github.com:sunfmin/wxread.git");
-    world.checkouts(&[("wxread", &wxread)]);
+    let checkout = world.repo("checkouts/wxread", "git@github.com:sunfmin/wxread.git");
+    world.checkouts(&[("wxread", &checkout)]);
     let other_ws = world.dir("other-workspace");
     for path in [slimfit.join("src/keep.rs"), xcode.join("src/run.rs")] {
         std::fs::write(&path, "fn f() {}\n").unwrap();
@@ -3368,7 +3389,9 @@ fn a_v10_store_migrates_and_backfills_working_on_already_scanned_agy_records_wit
     // were discovered: `placed = 1`, `lines = 3`, `working` empty.
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
-        .arg("DELETE FROM working; PRAGMA user_version = 10;")
+        .arg(
+            "DELETE FROM working; DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 10;",
+        )
         .status()
         .unwrap();
     assert!(status.success());
@@ -3420,7 +3443,7 @@ fn a_v10_store_migrates_and_backfills_working_on_already_scanned_agy_records_wit
     // `next --all` also sees only the unrelated tool, and a follow-up scan
     // reopens 0 records.
     let plan = next(&world, &["--dry-run"]);
-    assert_eq!(filed_keys(&plan), ["agent-xcode:src/run.rs"], "{plan}");
+    assert_eq!(task_keys(&plan), ["agent-xcode:src/run.rs"], "{plan}");
     assert_eq!(world.doctor(&[])["read"]["records"], 0);
 }
 
@@ -3467,9 +3490,8 @@ fn a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_not_in_the_con
     assert_eq!(
         answer["tools"],
         json!([{
-            "tool": "mattpocock-cli", "frictions": 2, "sessions": 2,
-            "keys": [{ "key": MISSED_KEY, "frictions": 2, "sessions": 2 }],
-            "reports": { "filed": 0, "open": 0 },
+        "tool": "mattpocock-cli", "frictions": 2, "sessions": 2,
+        "keys": [{ "key": MISSED_KEY, "frictions": 2, "sessions": 2 }],
         }]),
         "only s-named and s-detour miss mattpocock-cli: {answer}"
     );
@@ -3518,24 +3540,22 @@ fn a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_not_in_the_con
 }
 
 #[test]
-fn next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_description() {
+fn next_all_groups_missed_tools_in_a_report_of_their_own_naming_the_skill_s_description() {
     let world = missing(
         "missed-next",
         &["missed-named.jsonl", "missed-detour.jsonl"],
     );
     let answer = next(&world, &[]);
     assert_eq!(answer["findings"], json!([]), "{answer}");
-    let filed = &answer["filed"];
+    let filed = &answer["tasks"];
     assert_eq!(
         (&filed[0]["tool"], &filed[0]["keys"], &filed[0]["frictions"]),
         (&json!("mattpocock-cli"), &json!([MISSED_KEY]), &json!(2)),
         "{answer}"
     );
     assert_eq!(filed.as_array().unwrap().len(), 1, "{answer}");
-    let issues = world.issues("mattpocock-cli");
-    let [report] = &issues[..] else {
-        panic!("not one report: {issues:?}");
-    };
+    let report = &filed[0];
+    assert_eq!(report["kind"], "skill");
     assert_eq!(
         report["title"],
         "friction report mattpocock-cli: missed in 2 sessions: its when-to-use sentence did not get it chosen"
@@ -3552,7 +3572,7 @@ fn next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_descr
     assert_eq!(key_lines(body), [format!("friction-key: {MISSED_KEY}")]);
     assert!(!body.contains("USER-SAID-THIS"), "{body}");
     assert!(!body.contains("重构"), "{body}");
-    // A later session that misses it is a comment on the open report.
+    // A later session joins the same task.
     let at = format!("{}T11:00:00.000Z", date(1));
     let desk = world.outside().join("desk");
     let lines = [
@@ -3567,14 +3587,12 @@ fn next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_descr
     let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
     world.write_record("s-later.jsonl", &text);
     let answer = next(&world, &[]);
-    assert_eq!(
-        (&answer["filed"], &answer["commented"][0]["keys"]),
-        (&json!([]), &json!([MISSED_KEY])),
-        "{answer}"
-    );
-    let comments = world.issues("mattpocock-cli")[0]["comments"].to_string();
-    assert!(comments.contains("Session s-later"), "{comments}");
-    assert!(!comments.contains("USER-SAID-LATER"), "{comments}");
+    let task = &answer["tasks"][0];
+    assert_eq!(task["keys"], json!([MISSED_KEY]));
+    assert_eq!(task["frictions"], 3);
+    let body = task["body"].as_str().unwrap();
+    assert!(body.contains("Session s-later"), "{body}");
+    assert!(!body.contains("USER-SAID-LATER"), "{body}");
 }
 
 /// Asserts the store of `world` keeps or counts no missed tool, naming the
@@ -3588,17 +3606,12 @@ fn misses_none(world: &World) {
     assert_eq!(answer["tools"], json!([]), "{kept:#?}");
 }
 
-/// Puts each of `tools` on factorium's list beside `missing`'s; factorium's
-/// own program is the stand-in, on the PATH already.
+/// Add tools beside the other discovered checkouts.
 fn listed(world: &World, tools: &[&str]) {
     for tool in tools {
         let origin = format!("https://github.com/sunfmin/{tool}");
         let checkout = world.repo(&format!("checkouts/{tool}"), &origin);
-        if *tool == "factorium" {
-            world.factorium(&["checkout", "add", tool, checkout.to_str().unwrap()]);
-        } else {
-            world.checkouts(&[(tool, &checkout)]);
-        }
+        world.checkouts(&[(tool, &checkout)]);
     }
 }
 
@@ -3624,6 +3637,8 @@ fn a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none() {
             "factorium",
             "factorium-rex",
             "lightbox",
+            "moonlight",
+            "ringmaster",
             "rolesmith",
             "truefit",
         ],
@@ -3632,7 +3647,17 @@ fn a_session_sent_to_the_tools_it_ran_or_at_another_step_misses_none() {
     // that other tool too.
     let protocol = ["slimfit --help", "factorium worker done"];
     runs(&world, "s-protocol", &protocol);
-    let both = ["truefit --help", "truefit model --help; lightbox --help"];
+    runs(
+        &world,
+        "worker-ask",
+        &["slimfit --help", "ringmaster ask 5"],
+    );
+    runs(
+        &world,
+        "worker-done",
+        &["slimfit --help", "ringmaster done 5"],
+    );
+    let both = ["truefit --help", "truefit model --help; moonlight --help"];
     runs(&world, "s-both", &both);
     misses_none(&world);
 }
@@ -3654,7 +3679,7 @@ fn tools_run_by_calls_of_one_message_are_no_detour_but_by_those_of_two_are() {
     assert_eq!(counted_keys(&world), [key]);
     // One the version before kept is dropped, its record read again, once.
     world.write_record("missed-not-one-message.jsonl", &one);
-    let back = "PRAGMA user_version = 11";
+    let back = "DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 11";
     let status = Command::new("sqlite3").arg(store).arg(back).status();
     assert!(status.unwrap().success());
     misses_none(&world);
@@ -3719,11 +3744,9 @@ fn a_tool_first_run_as_a_step_of_the_gate_of_the_repo_it_ran_in_is_not_missed() 
     world.worker("hoist", "Record the mutants", "Pick them and record them.");
     let hoist = world.home().join("checkouts/hoist");
     let write = |file: &str, text: &str| std::fs::write(hoist.join(file), text).unwrap();
-    write(
-        "factorium.toml",
-        "[gate]\nfast = \"./gate.sh && truefit check\"\n[cut]\nsteps = [\"docfit next\"]\n",
-    );
-    write("gate.sh", "#!/bin/sh\n./checks.sh\n");
+    write("gate.sh", "#!/bin/sh\n./checks.sh && truefit check\n");
+    std::fs::create_dir_all(hoist.join("packaging")).unwrap();
+    write("packaging/release.sh", "docfit next\n");
     write(
         "checks.sh",
         "#!/bin/sh\nif ! docfit check; then exit 1; fi\ndocfit restates --help\ndocfit ratchet\n",
@@ -3805,7 +3828,7 @@ fn a_subagent_misses_no_tool_its_main_record_or_its_prompt_ran_or_named_before()
     // One the version before kept is dropped, its record read again, once.
     world.write_record("s-after.jsonl", &main.replace("s-main", "s-after"));
     let store = world.0.join("store.db");
-    let back = "PRAGMA user_version = 8";
+    let back = "DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 8";
     let status = Command::new("sqlite3").arg(store).arg(back).status();
     assert!(status.unwrap().success());
     assert_eq!(counted_keys(&world), [key]);
@@ -3888,7 +3911,7 @@ fn a_named_tool_only_asked_for_help_or_version_is_not_missed_and_re_read_drops_i
         "INSERT INTO friction (record, line, tool, file, session, at, evidence) \
          VALUES ('{record}', 1, 'dockhand', 'skills/dockhand/SKILL.md#description', \
            's-inspect', '{}', '{{\"calls\":[\"dockhand --help\"],\"helps\":[],\"named\":true}}'); \
-         PRAGMA user_version = 12;",
+         DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 12;",
         at("10")
     );
     let status = Command::new("sqlite3").arg(&store).arg(&seed).status();
@@ -3978,8 +4001,8 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
     assert_eq!(doctor["tools"], json!([]), "{doctor}");
     assert_eq!(doctor["findings"], json!([]), "{doctor}");
     let answer = next(&world, &[]);
-    assert_eq!(answer["filed"], json!([]), "{answer}");
-    assert_eq!(answer["commented"], json!([]), "{answer}");
+    assert_eq!(answer["tasks"], json!([]), "{answer}");
+    assert_eq!(printed_plan(&world), "");
 
     let (export, _) = world.run(&["db", "export"]);
     // Each by its origin, the local-only one by its real root.
@@ -3999,7 +4022,7 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
     // `surveyed` and reports nothing.
     let status = Command::new("sqlite3")
         .arg(world.0.join("store.db"))
-        .arg("DELETE FROM surveyed; PRAGMA user_version = 13;")
+        .arg("DELETE FROM surveyed; DROP TABLE worktree; DROP TABLE brief; PRAGMA user_version = 13;")
         .status()
         .unwrap();
     assert!(status.success());
@@ -4011,8 +4034,8 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
     );
     assert_eq!(doctor["tools"], json!([]), "{doctor}");
     let answer = next(&world, &[]);
-    assert_eq!(answer["filed"], json!([]), "{answer}");
-    assert_eq!(answer["commented"], json!([]), "{answer}");
+    assert_eq!(answer["tasks"], json!([]), "{answer}");
+    assert_eq!(printed_plan(&world), "");
     let (export, _) = world.run(&["db", "export"]);
     assert_eq!(
         export["tables"]["friction"].as_array().unwrap().len(),
@@ -4035,7 +4058,7 @@ fn a_brace_listed_survey_across_unregistered_sibling_repositories_is_no_friction
     let expected = ["dockhand:cli", "dockhand:core", "dockhand:moon.mod"];
     assert_eq!(counted_keys(&world), expected);
     let answer = next(&world, &[]);
-    let mut filed = filed_keys(&answer);
+    let mut filed = task_keys(&answer);
     filed.sort();
     assert_eq!(filed, expected, "{answer}");
 }
@@ -4081,8 +4104,8 @@ fn a_cd_survey_beside_an_unregistered_sibling_repo_is_no_friction_while_cd_witho
     assert_eq!(doctor["tools"], json!([]), "{doctor}");
     assert_eq!(doctor["findings"], json!([]), "{doctor}");
     let answer = next(&world, &[]);
-    assert_eq!(answer["filed"], json!([]), "{answer}");
-    assert_eq!(answer["commented"], json!([]), "{answer}");
+    assert_eq!(answer["tasks"], json!([]), "{answer}");
+    assert_eq!(printed_plan(&world), "");
     let (export, _) = world.run(&["db", "export"]);
     let read = ["factorium-rex", "github.com/sunfmin/ringmaster"];
     assert_eq!(surveyed_checkouts(&export), read, "{export}");
@@ -4113,7 +4136,7 @@ fn a_cd_survey_beside_an_unregistered_sibling_repo_is_no_friction_while_cd_witho
     let expected = ["factorium-rex:service", "factorium-rex:service/service.mbt"];
     assert_eq!(counted_keys(&world), expected);
     let answer = next(&world, &[]);
-    let mut filed = filed_keys(&answer);
+    let mut filed = task_keys(&answer);
     filed.sort();
     assert_eq!(filed, expected, "{answer}");
 }

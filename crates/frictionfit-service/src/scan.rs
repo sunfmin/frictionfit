@@ -1,7 +1,7 @@
 //! The scan: every session record under the user's home read from where the
 //! last scan of it stopped, each friction found kept in the store with how
 //! far each record was read. `scan` is its one entry; `doctor` and
-//! `next --all` each begin with it.
+//! `next` each begin with it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -12,13 +12,14 @@ use agent_cli_runtime::db::Store;
 use rusqlite::{OpenFlags, OptionalExtension};
 
 // Apart from the imports above, so its place does not hang on the name.
-use frictionfit_core::kept::{Found, Ran, Surveyed, Used, Working};
+use frictionfit_core::kept::{Brief, Found, Ran, Surveyed, Used, Working, Worktree};
 use frictionfit_core::record::{
-    Checkout, Session, agy_entry, derived, entry, knew, not_installed, workspace_uris,
+    Checkout, Session, agy_entry, derived, entry, knew, not_installed, past_workers, task,
+    workspace_uris,
 };
 use frictionfit_core::{BINARY, Finding, Read};
 
-use crate::factorium::Host;
+use crate::host::Host;
 use crate::keep::Keeping;
 use crate::places::Places;
 use crate::{began, failed, iso};
@@ -215,6 +216,23 @@ fn scan_record(
             }
             continue;
         };
+        if line.contains("workers") && line.contains("worktree") {
+            for (path, landed) in past_workers(line) {
+                if places.historical(&path) {
+                    keeping.worktree(&Worktree {
+                        path,
+                        landed: landed.map(|time| iso(time / 1000)).unwrap_or_default(),
+                    })?;
+                }
+            }
+        }
+        if line.contains("ringmaster run ") && task(line).is_some() {
+            keeping.brief(&Brief {
+                session: entry.session.clone(),
+                record: record.clone(),
+                line: index,
+            })?;
+        }
         for cwd in &entry.cwds {
             ran.insert((entry.session.clone(), cwd.clone()));
         }

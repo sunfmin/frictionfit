@@ -1,11 +1,10 @@
-//! Which of the frictions the store keeps count: those `doctor` counts and
-//! `next --all` files. A scan keeps every read of a tool's source; whether
-//! the session was hunting for help is decided here, each time, by what
-//! factorium says then (ADR 0003, ADR 0005, ADR 0006, ADR 0009, ADR 0010,
-//! ADR 0012, ADR 0013, ADR 0014).
+//! Which frictions count for `doctor` and `next`. Evaluate the worker's
+//! brief with the current checkouts, even on a later look at a saved read.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use agent_cli_runtime::Refusal;
 use agent_cli_runtime::changes::Log;
@@ -14,22 +13,21 @@ use agent_cli_runtime::db::Store;
 use frictionfit_core::Finding;
 use frictionfit_core::glance::namesakes;
 use frictionfit_core::issue::Issue;
+use frictionfit_core::kept::Brief;
 use frictionfit_core::pin;
-use frictionfit_core::record::{Friction, shown_paths, skill};
+use frictionfit_core::record::{Friction, shown_paths, skill, task};
 use frictionfit_core::report::missed_titled;
 use frictionfit_core::shell::reads;
 use frictionfit_core::survey::{beside, is_config};
 
-use crate::factorium::{Host, PROGRAM, Worker, finding};
-use crate::gate::factorium_run;
+use crate::gate::configuration_scripts;
+use crate::host::Host;
 use crate::keep::friction;
 use crate::places::{git, ignored, is_dir, tracked, tracks_name};
 use crate::{failed, home};
 
-/// A friction, and the record line it is kept by.
+/// A friction with the reads needed to decide if it counts.
 pub(crate) struct Kept {
-    pub record: String,
-    pub line: i64,
     pub friction: Friction,
     /// Whether the session never ran the tool, and read nothing of it but
     /// its root and its README.
@@ -57,9 +55,8 @@ pub(crate) enum Which<'a> {
 }
 
 /// The frictions `which` asks for that count on `host`, by tool, each tool's
-/// in the order they happened; and the cursor of the store's changes as they
-/// were read. One not known to count, factorium or git not answering, is left
-/// out, and why is a finding.
+/// in the order they happened, and the cursor of the store's changes as they
+/// were read. A missing brief or a held git is a finding.
 pub(crate) fn counted(
     store: &mut Store,
     host: &Host,
@@ -69,18 +66,60 @@ pub(crate) fn counted(
     let Stored {
         mut kept,
         ran,
+        briefs,
+        worktrees,
         cursor,
     } = stored(store, host, which)?;
-    // The workers each session was: those in whose worktree it ran; and the
-    // sessions of the watch.
-    let mut workers: BTreeMap<&str, Vec<&Worker>> = BTreeMap::new();
-    let mut watch: BTreeSet<&str> = BTreeSet::new();
-    for (session, dir) in &ran {
-        if host.is_watch(dir) {
-            watch.insert(session);
+    // A shared directory identifies no worker. Only a session or its
+    // starter supplies a brief. Read each relevant brief once, however
+    // many descendants it has.
+    let candidates: BTreeSet<_> = kept.iter().map(|k| k.friction.session.as_str()).collect();
+    let mut recipients = BTreeMap::new();
+    for (session, brief) in &briefs {
+        if candidates.contains(session.as_str()) {
+            let (_, sessions) = recipients
+                .entry(&brief.session)
+                .or_insert((brief, Vec::new()));
+            sessions.push(session.as_str());
         }
-        if let Some(worker) = host.worker(dir) {
-            workers.entry(session).or_default().push(worker);
+    }
+    let mut dirs: BTreeMap<&str, Vec<&Path>> = BTreeMap::new();
+    let mut watch = BTreeSet::new();
+    for (session, dir) in &ran {
+        let dir = Path::new(dir);
+        dirs.entry(session).or_default().push(dir);
+        if dir
+            .ancestors()
+            .any(|dir| dir.ends_with(".local/share/factorium/watch"))
+        {
+            watch.insert(session.as_str());
+        }
+    }
+    let mut workers: BTreeMap<&str, Vec<Worker>> = BTreeMap::new();
+    let mut unknown = BTreeSet::new();
+    for (brief, sessions) in recipients.into_values() {
+        let Some((issue, files)) = read_brief(brief) else {
+            findings.push(Finding {
+                finding: format!(
+                    "cannot read the worker brief for {} in {}",
+                    brief.session, brief.record
+                ),
+                fix: "make the original session record readable and scan again".into(),
+            });
+            unknown.extend(sessions);
+            continue;
+        };
+        let issue = Rc::new(issue);
+        let cwd = dirs
+            .get(brief.session.as_str())
+            .map_or(&[][..], Vec::as_slice);
+        for checkout in assigned(host, &files, cwd) {
+            for session in &sessions {
+                workers.entry(session).or_default().push(Worker {
+                    checkout,
+                    issue: Rc::clone(&issue),
+                });
+            }
         }
     }
     // The files read of each tool that its repository ignores, or that are its
@@ -103,7 +142,6 @@ pub(crate) fn counted(
     }
     let home = home().unwrap_or_default();
     let home = home.to_string_lossy();
-    let mut issues: BTreeMap<(&str, u64), Option<Issue>> = BTreeMap::new();
     let mut pins: BTreeMap<(&str, String), Option<Vec<Pin>>> = BTreeMap::new();
     let read: Vec<Friction> = kept.iter().map(|kept| kept.friction.clone()).collect();
     kept.retain(|kept| {
@@ -154,30 +192,48 @@ pub(crate) fn counted(
         if *front && friction.evidence.calls.iter().any(studied) {
             return false;
         }
-        // A look at work that had not landed, of which no help speaks (ADR
-        // 0013).
-        let unlanded = |shown: &String| {
-            let paths = shown_paths(shown, &home);
-            (paths.iter()).any(|path| host.unlanded(path, tool, file, &friction.at))
-        };
-        if friction.evidence.calls.iter().any(unlanded) {
-            return false;
+        // Only a recorded listing tells when old work landed. A path alone
+        // tells the tool, without assuming the worker was still active.
+        if !worktrees.is_empty() {
+            let unlanded = |path: String| {
+                let path = Path::new(&path);
+                let Some((root, checkout)) = host.worktree(path) else {
+                    return false;
+                };
+                checkout.name == *tool
+                    && root.join(file) == path
+                    && worktrees
+                        .get(root)
+                        .is_some_and(|at| at.is_empty() || friction.at < *at)
+            };
+            if friction
+                .evidence
+                .calls
+                .iter()
+                .flat_map(|call| shown_paths(call, &home))
+                .any(unlanded)
+            {
+                return false;
+            }
         }
-        // The watch repairs every checkout, and uses only factorium.
-        if tool != PROGRAM && watch.contains(friction.session.as_str()) {
+        // Historical watch sessions used the old runner and repaired the
+        // other checkouts. A missing brief leaves its session undecided.
+        if unknown.contains(friction.session.as_str())
+            || (tool != "factorium" && watch.contains(friction.session.as_str()))
+        {
             return false;
         }
         let mut workers = workers.get(friction.session.as_str()).into_iter().flatten();
         // Not one of them was on the tool, or sent by its issue to what it read.
         workers.all(|worker| {
-            if worker.checkout == *tool {
+            if worker.checkout == tool {
                 return false;
             }
             // It read the tool at the commit its checkout pins (ADR 0014);
             // git held, the read waits.
-            let pinned = pins.entry((&worker.checkout, tool.clone()));
+            let pinned = pins.entry((worker.checkout, tool.clone()));
             let pinned = pinned.or_insert_with(|| {
-                (pinned_by(host, &worker.checkout, tool).map_err(|held| findings.push(held))).ok()
+                (pinned_by(host, worker.checkout, tool).map_err(|held| findings.push(held))).ok()
             });
             let Some(pinned) = pinned else {
                 return false;
@@ -188,14 +244,7 @@ pub(crate) fn counted(
             if pinned.iter().any(at_pin) {
                 return false;
             }
-            let issue = issues.entry((&worker.checkout, worker.number));
-            let issue = issue.or_insert_with(|| {
-                let issue = worker.issue();
-                issue.map_err(|why| findings.push(finding(why))).ok()
-            });
-            let Some(issue) = issue else {
-                return false;
-            };
+            let issue = &worker.issue;
             // It sent the worker to one of a detour's tools (ADR 0010).
             if let Some(other) = friction.detour() {
                 return !issue.mentions(tool) && !issue.mentions(other);
@@ -204,7 +253,7 @@ pub(crate) fn counted(
                 return false;
             }
             // Another tool's when-to-use sentence, data for its own's.
-            if missed_titled(&worker.checkout, &issue.title) && *file == skill(tool) {
+            if missed_titled(worker.checkout, &issue.title) && *file == skill(tool) {
                 return false;
             }
             let mut names = |file: &str| {
@@ -243,6 +292,43 @@ pub(crate) fn counted(
     Ok((kept, cursor))
 }
 
+/// A checkout assigned in a brief and the task it contains.
+struct Worker<'a> {
+    checkout: &'a str,
+    issue: Rc<Issue>,
+}
+
+/// Ringmaster file hints can be absolute or relative to the crew's
+/// directory. A brief without any hints can still prescribe a tool.
+fn assigned<'a>(host: &'a Host, files: &[String], cwd: &[&Path]) -> Vec<&'a str> {
+    let mut names = Vec::new();
+    for (name, dir) in host.clones.iter().chain(&host.libraries) {
+        let inside = |file: &String| {
+            let file = Path::new(file);
+            file.starts_with(dir)
+                || file.starts_with(name)
+                || (file.is_relative() && cwd.iter().any(|cwd| cwd.join(file).starts_with(dir)))
+        };
+        if files.iter().any(inside) || cwd.iter().any(|cwd| cwd.starts_with(dir)) {
+            names.push(name.as_str());
+        }
+    }
+    if names.is_empty() {
+        names.push("");
+    }
+    names
+}
+
+/// Keep the text out of the database, exports and changes.
+fn read_brief(brief: &Brief) -> Option<(Issue, Vec<String>)> {
+    let file = std::fs::File::open(&brief.record).ok()?;
+    let line = BufReader::new(file)
+        .lines()
+        .nth(brief.line as usize)?
+        .ok()?;
+    task(&line)
+}
+
 /// A tool's root, as a friction's file names it.
 const ROOT: &str = ".";
 
@@ -253,7 +339,7 @@ const ROOT: &str = ".";
 /// (ADR 0012). The finding, when git is held in one.
 fn sent(
     host: &Host,
-    worker: &Worker,
+    worker: &Worker<'_>,
     issue: &Issue,
     tool: &str,
     file: &str,
@@ -277,7 +363,7 @@ fn sent(
 /// `tool`'s alone `tracks`, its name held; the finding, when git is held in one.
 fn only(
     host: &Host,
-    worker: &Worker,
+    worker: &Worker<'_>,
     issue: &Issue,
     tool: &str,
     mut tracks: impl FnMut(&Path) -> Result<bool, Finding>,
@@ -286,7 +372,7 @@ fn only(
         return Ok(false);
     }
     for (name, clone) in host.clones.iter().chain(&host.libraries) {
-        let meant = *name == worker.checkout || issue.holds(name);
+        let meant = name == worker.checkout || issue.holds(name);
         if meant && tracks(clone)? != (name == tool) {
             return Ok(false);
         }
@@ -301,7 +387,7 @@ type Pin = (String, String);
 /// its root that names the tool, with each commit it ever held that is one
 /// of the tool's; the finding, when git is held.
 fn pinned_by(host: &Host, checkout: &str, tool: &str) -> Result<Vec<Pin>, Finding> {
-    let clone = host.clones.get(checkout).or(host.libraries.get(checkout));
+    let clone = host.directory(checkout);
     let (Some(clone), Some(tool_clone)) = (clone, host.clones.get(tool)) else {
         return Ok(Vec::new());
     };
@@ -328,7 +414,7 @@ fn pinned_by(host: &Host, checkout: &str, tool: &str) -> Result<Vec<Pin>, Findin
 fn unlearned(clone: &Path, files: &[&str]) -> Result<BTreeMap<String, bool>, Finding> {
     let ignored = ignored(clone, files)?;
     let mut spared: BTreeMap<_, _> = ignored.into_iter().map(|file| (file, false)).collect();
-    let (scripts, tracked) = (factorium_run(clone), tracked(clone, files)?);
+    let (scripts, tracked) = (configuration_scripts(clone), tracked(clone, files)?);
     let config = files
         .iter()
         .filter(|file| is_config(file, &scripts, &tracked));
@@ -352,6 +438,9 @@ struct Stored {
     kept: Vec<Kept>,
     /// Each session and a directory it, or one it was started from, ran in.
     ran: Vec<(String, String)>,
+    /// Each session and its own or an inherited brief.
+    briefs: Vec<(String, Brief)>,
+    worktrees: BTreeMap<PathBuf, String>,
     /// The cursor of the store's changes, read first: `changes --since` it
     /// answers every write after what was read, once.
     cursor: String,
@@ -379,8 +468,38 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
         .collect::<Result<_, _>>()
         .map_err(failed)?;
     let mut statement = connection
+        .prepare("SELECT path, max(landed) FROM worktree GROUP BY path")
+        .map_err(failed)?;
+    let worktrees = statement
+        .query_map([], |row| {
+            Ok((PathBuf::from(row.get::<_, String>(0)?), row.get(1)?))
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    let mut statement = connection
         .prepare(&format!(
-            "{LINEAGE} SELECT record, line, tool, file, session, at, evidence, \
+            "{LINEAGE} SELECT l.session, b.session, b.record, b.line \
+             FROM lineage l JOIN brief b ON b.session = l.whose"
+        ))
+        .map_err(failed)?;
+    let briefs = statement
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                Brief {
+                    session: row.get(1)?,
+                    record: row.get(2)?,
+                    line: row.get(3)?,
+                },
+            ))
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    let mut statement = connection
+        .prepare(&format!(
+            "{LINEAGE} SELECT tool, file, session, at, evidence, \
                NOT EXISTS (SELECT 1 FROM used u \
                  WHERE u.session = f.session AND u.tool = f.tool) \
                AND NOT EXISTS (SELECT 1 FROM friction g \
@@ -416,7 +535,7 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
     };
     let rows = statement
         .query_map((&host.control_center, from), |row| {
-            let others: String = row.get(8)?;
+            let others: String = row.get(6)?;
             let others: Vec<(String, u64, bool)> = serde_json::from_str(&others)
                 .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
             let others = others.into_iter().map(|(file, surveyed, with)| Other {
@@ -425,14 +544,18 @@ fn stored(store: &mut Store, host: &Host, which: Which) -> Result<Stored, Refusa
                 with,
             });
             Ok(Kept {
-                record: row.get(0)?,
-                line: row.get(1)?,
-                friction: friction(row, 2)?,
-                front: row.get(7)?,
+                friction: friction(row, 0)?,
+                front: row.get(5)?,
                 others: others.collect(),
             })
         })
         .map_err(failed)?;
     let kept = rows.collect::<Result<_, _>>().map_err(failed)?;
-    Ok(Stored { kept, ran, cursor })
+    Ok(Stored {
+        kept,
+        ran,
+        briefs,
+        worktrees,
+        cursor,
+    })
 }

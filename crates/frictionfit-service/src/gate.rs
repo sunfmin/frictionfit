@@ -1,39 +1,24 @@
-//! What factorium runs to gate and to cut a checkout, read from its clone:
-//! its `factorium.toml` and the scripts its commands run.
+//! Follow the checkout's gate and release scripts without executing them.
 
 use std::path::Path;
 
-use frictionfit_core::survey::{Commands, factorium_commands, runs, steps};
+use frictionfit_core::survey::{runs, steps};
 
-/// The scripts the gate and the cut of the checkout at `clone` run: those
-/// its factorium.toml names, and each file of the checkout one of those
-/// scripts runs, and so on; none when it has no factorium.toml.
-pub(crate) fn factorium_run(clone: &Path) -> Vec<String> {
-    let Commands { mut gate, cut } = commands(clone);
-    gate.extend(cut);
-    scripts(clone, &gate, |_| {})
+/// A read of a gate or release script is a read of configuration.
+pub(crate) fn configuration_scripts(clone: &Path) -> Vec<String> {
+    scripts(clone, &["gate.sh", "packaging/release.sh"], |_| {})
 }
 
-/// The steps of the gate of the checkout at `clone`, each a program and its
-/// subcommand: those of its factorium.toml's `[gate]` commands, and of every
-/// script of the checkout they run, as `factorium_run` follows them.
+/// A program first used as a step of the checkout's gate was prescribed.
 pub(crate) fn gate_steps(clone: &Path) -> Vec<(String, String)> {
-    let Commands { gate, .. } = commands(clone);
-    let mut found: Vec<_> = gate.iter().flat_map(|command| steps(command)).collect();
-    scripts(clone, &gate, |text| found.extend(steps(text)));
+    let mut found = Vec::new();
+    scripts(clone, &["gate.sh"], |text| found.extend(steps(text)));
     found
 }
 
-/// The commands the factorium.toml at `clone` holds.
-fn commands(clone: &Path) -> Commands {
-    let text = std::fs::read_to_string(clone.join("factorium.toml"));
-    text.as_deref().map(factorium_commands).unwrap_or_default()
-}
-
-/// The scripts `commands` run in `clone`, and each file of the checkout one
-/// of them runs, and so on; `visit` is given the text of each that reads.
-fn scripts(clone: &Path, commands: &[String], mut visit: impl FnMut(&str)) -> Vec<String> {
-    let mut scripts: Vec<String> = commands.iter().flat_map(|command| runs(command)).collect();
+/// Follow local scripts once, including scripts sourced by other steps.
+fn scripts(clone: &Path, roots: &[&str], mut visit: impl FnMut(&str)) -> Vec<String> {
+    let mut scripts: Vec<_> = roots.iter().map(|root| root.to_string()).collect();
     let mut next = 0;
     while let Some(script) = scripts.get(next) {
         next += 1;
@@ -42,7 +27,10 @@ fn scripts(clone: &Path, commands: &[String], mut visit: impl FnMut(&str)) -> Ve
         };
         visit(&text);
         for run in runs(&text) {
-            if clone.join(&run).is_file() && !scripts.contains(&run) {
+            if !scripts.contains(&run)
+                && !run.split('/').any(|part| part == "..")
+                && clone.join(&run).is_file()
+            {
                 scripts.push(run);
             }
         }

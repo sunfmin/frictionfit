@@ -5,7 +5,7 @@
 use crate::shell::{reads, simple_commands};
 
 /// The files and directories of a checkout other tools keep about it, read
-/// as data, never to learn the tool: how factorium and its fits run it and
+/// as data, never to learn the tool: how the gate and its fits run and
 /// what the fits recorded, what agent-cli made it from, and what it installs
 /// for the agents that work on it, and git's own configuration of it. The
 /// skill it publishes, under `skills/`, is none of them.
@@ -29,7 +29,7 @@ pub const CONFIG: [&str; 16] = [
 ];
 
 /// Whether `file`, of a checkout that tracks `tracked` and whose gate
-/// and cut run `scripts`, is its configuration: one of `CONFIG` or below it,
+/// and release run `scripts`, is its configuration: one of `CONFIG` or below it,
 /// one of those scripts, or a directory with tracked files below it, each of
 /// them its configuration.
 pub fn is_config(file: &str, scripts: &[String], tracked: &[String]) -> bool {
@@ -60,54 +60,6 @@ pub fn beside(file: &str, surveyed: &str) -> bool {
         (Some((dir, _)), Some((of, name))) => dir == of && name.contains('.'),
         _ => false,
     }
-}
-
-/// The shell commands factorium runs to gate and to cut a checkout.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Commands {
-    pub gate: Vec<String>,
-    pub cut: Vec<String>,
-}
-
-/// The commands of a checkout whose `factorium.toml` is `text`: those of
-/// `[gate]`, and the `steps` of `[cut]`.
-pub fn factorium_commands(text: &str) -> Commands {
-    let mut found = Commands::default();
-    let mut table = "";
-    // Whether the line before left `steps`, an array, open.
-    let mut open = false;
-    for line in text.lines() {
-        let mut value = line.trim();
-        if !open {
-            if value.starts_with('[') {
-                table = value;
-                continue;
-            }
-            let Some((key, assigned)) = value.split_once('=') else {
-                continue;
-            };
-            value = assigned.trim();
-            let array = value.starts_with('[');
-            let commands = match table {
-                // Its arrays name files and resources, no command.
-                "[gate]" => !array,
-                "[cut]" => key.trim() == "steps",
-                _ => false,
-            };
-            if !commands {
-                continue;
-            }
-            open = array;
-        }
-        let (commands, closed) = strings(value);
-        open &= !closed;
-        let of = match table {
-            "[gate]" => &mut found.gate,
-            _ => &mut found.cut,
-        };
-        of.extend(commands);
-    }
-    found
 }
 
 /// The steps the shell commands `text` (a command line, or a whole script)
@@ -155,68 +107,9 @@ pub fn runs(text: &str) -> Vec<String> {
     scripts
 }
 
-/// The strings of one line of a TOML value, up to its comment, and whether
-/// the line closes the array they are in.
-fn strings(line: &str) -> (Vec<String>, bool) {
-    let mut strings = Vec::new();
-    let mut chars = line.chars();
-    while let Some(quote) = chars.next() {
-        match quote {
-            '#' => break,
-            ']' => return (strings, true),
-            '"' | '\'' => {
-                let mut string = String::new();
-                while let Some(c) = chars.next().filter(|c| *c != quote) {
-                    // In "…", a backslash keeps the character after it.
-                    let escaped = c == '\\' && quote == '"';
-                    string.extend(if escaped { chars.next() } else { Some(c) });
-                }
-                strings.push(string);
-            }
-            _ => {}
-        }
-    }
-    (strings, false)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn factorium_s_commands_are_gate_s_and_cut_s_steps() {
-        let single_line = "[gate]\nfast = \"./gate.sh\"\nslow = 'FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh'\nfast_limit = 600\nregenerated = [\"docs/made.md\"]\n[cut]\nformula = \"me/tap/web\"\nsteps = [\"packaging/release.sh cut $FACTORIUM_VERSION\", 'cut/next.sh']\n[idle]\nsteps = [\"./soak.sh\"]\n";
-        let multi_line = "[cut]\nsteps = [ # in order\n  \"git commit -am \\\"Release [$V]\\\" && ./tag.sh\",\n  # \"./old.sh\",\n  'cut/install'\n]\nformula = \"me/tap/web\"\n[idle]\ntasks = \"./idle.sh\"\n";
-        for (case, text, expected) in [
-            (
-                "single-line",
-                single_line,
-                Commands {
-                    gate: vec![
-                        "./gate.sh".into(),
-                        "FAST=0 scripts/slow.sh --all && cargo test; bash ci/run.sh".into(),
-                    ],
-                    cut: vec![
-                        "packaging/release.sh cut $FACTORIUM_VERSION".into(),
-                        "cut/next.sh".into(),
-                    ],
-                },
-            ),
-            (
-                "multi-line cut steps",
-                multi_line,
-                Commands {
-                    gate: vec![],
-                    cut: vec![
-                        "git commit -am \"Release [$V]\" && ./tag.sh".into(),
-                        "cut/install".into(),
-                    ],
-                },
-            ),
-        ] {
-            assert_eq!(factorium_commands(text), expected, "{case}");
-        }
-    }
 
     #[test]
     fn a_script_runs_the_relative_paths_it_calls_gives_a_shell_or_sources() {
@@ -239,7 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn configuration_is_the_fits_files_the_agent_setup_and_the_scripts_factorium_runs() {
+    fn configuration_is_the_fits_files_the_agent_setup_and_the_scripts_the_checkout_runs() {
         let scripts = vec![String::from("scripts/slow.sh")];
         for file in [
             "factorium.toml",

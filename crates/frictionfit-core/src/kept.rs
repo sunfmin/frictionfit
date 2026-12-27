@@ -71,10 +71,8 @@ impl Working {
 }
 
 /// A directory a session ran in, by its real path, a row of the table
-/// `ran`: while factorium says the control center is that directory or one
-/// above it, doctor counts none of the session's frictions; where it says a
-/// worker's worktree is, the session is that worker's, and where it says the
-/// watch runs, the watch's.
+/// `ran`. Doctor can then apply the current control center and recognize
+/// the directories in older records.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
 pub struct Ran {
@@ -153,26 +151,31 @@ impl Surveyed {
     }
 }
 
-/// A friction `next --all` filed or commented, a row of the table
-/// `reported`: the friction, by its key, and the report it went into.
+/// A worktree in a recorded worker listing. An empty time means that
+/// snapshot had no landing. A later observation may supply the time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(not(flux), derive(schemars::JsonSchema))]
-pub struct Reported {
-    pub record: String,
-    pub line: i64,
-    pub tool: String,
-    pub file: String,
-    pub issue: u64,
+pub struct Worktree {
+    pub path: String,
+    pub landed: String,
 }
 
-impl Reported {
-    /// The kind of thing a friction reported is, as its changes name it.
-    pub const KIND: &'static str = "reported";
+impl Worktree {
+    pub const KIND: &'static str = "worktree";
+}
 
-    /// Its id: the friction's, `<record>:<line>:<tool>:<file>`.
-    pub fn id(&self) -> String {
-        id(&self.record, self.line, &self.tool, &self.file)
-    }
+/// A worker's first brief. Keep its location so a later count can read
+/// the task without copying a prompt into the store or the change log.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(not(flux), derive(schemars::JsonSchema))]
+pub struct Brief {
+    pub session: String,
+    pub record: String,
+    pub line: i64,
+}
+
+impl Brief {
+    pub const KIND: &'static str = "brief";
 }
 
 /// The id of the friction of `record`'s line `line` that read `tool`'s

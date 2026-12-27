@@ -12,58 +12,49 @@ sources = ["docs/adr/*.md"]
 # fails this command, never an empty list behind sed's exit 0.
 tests = "list=$(cargo nextest list --workspace --message-format oneline) && printf '%s\\n' \"$list\" | sed 's/ /::/'"
 
-# ADR 0001's promises. frictionfit is still agent-cli's skeleton (an entry
-# store): no scanner, filer or report exists to test, so each is kept until a
-# date by which they should be built; past it each is an `unchecked-promise`
-# task, given its test then.
+# ADR 0001's checks cover the scan and grouping. Printing a plan leaves
+# historical filing records intact. No command writes to an issue tracker.
 [[promise]]
 name = "never-forbids-a-read"
 says = "reading source stays allowed"
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:5"
-kept = "frictionfit is still a skeleton: it reads no session records and installs nothing, so nothing yet could forbid or record a read"
-kept_until = "2027-03-05"
+check = ["test each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new"]
 
 [[promise]]
 name = "reads-only-this-host"
-says = "reads that host's session records and files on that host's checkouts"
+says = "reads that host's session records"
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:6"
-kept = "frictionfit is still a skeleton: it reads no session records or checkouts yet"
-kept_until = "2027-03-05"
+check = ["test the_checkout_root_can_be_given_configured_or_left_at_developments", "test agy_transcript_records_frictions_incrementally_and_respects_since"]
 
 [[promise]]
 name = "tools-are-checkouts-only"
-says = "**Tools**: only programs whose repository is a checkout on this host, by origin URL (`factorium checkout list`)."
+says = "**Tools**: only programs whose repository is a checkout on this host, by origin URL"
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:8"
-kept = "frictionfit is still a skeleton: it finds no frictions and resolves no tools yet"
-kept_until = "2027-03-05"
+check = ["test the_checkout_root_can_be_given_configured_or_left_at_developments", "test a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does", "test an_unavailable_root_refuses_next_with_the_fix_doctor_names"]
 
 [[promise]]
 name = "keeps-only-scanned-records"
-says = "Which tools have reports is read from the issues alone; the store keeps what was scanned and which report took each friction."
+says = "the store keeps what was scanned and which report took each friction."
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:11"
-# A report closed in factorium alone turns the key's next friction into a
-# new report, and a rerun files nothing again.
-check = ["test a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it"]
+check = ["test repeated_plans_merge_new_sessions_and_skip_frictions_reported_by_old_versions"]
 
 [[promise]]
 name = "evidence-never-output-or-user"
 says = "never tool output or user messages"
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:12"
-kept = "frictionfit is still a skeleton: it gathers no evidence and files no reports yet"
-kept_until = "2027-03-05"
+check = ["test evidence_masks_a_token_and_quotes_no_tool_output_nor_user_message", "test ringmaster_briefs_belong_only_to_the_worker_and_its_descendants_in_a_shared_directory"]
 
 [[promise]]
 name = "doctor-is-read-only"
-says = "`doctor` (read only: frictions of the last 30 days per tool, reports filed, reports open)"
+says = "`doctor` (read only: frictions of the last 30 days per tool"
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:14"
-kept = "frictionfit is still a skeleton: its doctor is the generated one, reading the entry store; the frictions doctor that must file nothing is not built yet"
-kept_until = "2027-03-05"
+check = ["test each_tool_s_frictions_carry_its_help_and_a_second_scan_reads_nothing_new", "test changes_since_a_read_answer_each_write_after_it_once_and_a_dry_run_none"]
 
 [[promise]]
-name = "one-open-report-a-tool"
-says = "A tool has at most one open report, its frictions grouped by session"
+name = "one-report-per-tool-and-kind"
+says = "its frictions grouped by session"
 source = "docs/adr/0001-frictionfit-turns-source-reads-into-reports.md:10"
-check = ["test a_tool_s_new_frictions_are_a_comment_on_its_open_report_and_after_it_closes_a_report_naming_it", "test a_report_holds_every_file_s_key_line_and_its_evidence_by_session"]
+check = ["test repeated_plans_merge_new_sessions_and_skip_frictions_reported_by_old_versions", "test a_report_holds_every_file_s_key_line_and_its_evidence_by_session", "test a_ringmaster_plan_is_empty_or_has_one_self_contained_task_per_tool_and_kind", "test next_all_groups_one_task_per_tool_with_a_key_line_per_file_and_evidence"]
 
 # ADR 0002's.
 [[promise]]
@@ -76,33 +67,33 @@ check = ["test changes_since_a_read_answer_each_write_after_it_once_and_a_dry_ru
 name = "every-session-s-directory-is-kept"
 says = "Every session's is kept, not only the control center's"
 source = "docs/adr/0002-a-change-of-the-store-is-a-thing-a-follower-acts-on.md:8"
-check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is"]
+check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_is_configured"]
 
 # ADR 0003's.
 [[promise]]
 name = "control-center-makes-no-friction"
 says = "So a session that ran in the control center or below it, its subagents with it, makes no frictions, of any tool."
 source = "docs/adr/0003-a-control-center-session-makes-no-frictions.md:3"
-check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is"]
+check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_is_configured"]
 
 [[promise]]
 name = "unknown-control-center-files-nothing"
-says = "factorium not answering is never read as unset: `next --all` is refused, and `doctor` counts nothing."
+says = "`next --all` is refused, and `doctor` counts nothing."
 source = "docs/adr/0003-a-control-center-session-makes-no-frictions.md:5"
-check = ["test with_the_control_center_unknown_nothing_is_counted_nor_filed"]
+check = ["test with_the_control_center_unavailable_nothing_is_counted_or_planned"]
 
 [[promise]]
 name = "the-counts-follow-the-setting"
 says = "the setting changed, the counts follow with no rescan."
 source = "docs/adr/0003-a-control-center-session-makes-no-frictions.md:7"
-check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_factorium_says_it_is"]
+check = ["test a_session_in_the_control_center_makes_no_friction_whichever_directory_is_configured"]
 
 # ADR 0004's.
 [[promise]]
 name = "a-held-git-is-a-finding"
 says = "a directory git does not answer in within 5 seconds is taken as in no repository, and is a finding that names it; the scan goes on."
 source = "docs/adr/0004-no-directory-a-record-names-holds-up-a-scan.md:5"
-check = ["test a_directory_git_never_answers_in_is_a_finding_and_the_others_frictions_are_filed"]
+check = ["test a_directory_git_never_answers_in_is_a_finding_and_the_other_frictions_are_planned"]
 
 [[promise]]
 name = "no-git-in-a-guarded-folder"
@@ -121,7 +112,7 @@ check = ["test a_directory_whose_file_system_never_answers_is_one_finding_whatev
 name = "the-counts-follow-each-rule"
 says = "the store keeps every read, and the counts follow with no rescan."
 source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:3"
-check = ["test a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does", "test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
+check = ["test a_checkout_with_no_program_gets_no_report_and_one_that_builds_one_does", "test an_unreadable_brief_leaves_just_that_worker_out_until_it_returns"]
 
 [[promise]]
 name = "a-removed-worktree-s-worker-works-on-the-tool"
@@ -155,15 +146,15 @@ check = ["test a_file_the_worker_s_issue_names_makes_no_friction_and_the_next_on
 
 [[promise]]
 name = "the-watch-repairs-without-friction"
-says = "reads its `factorium.toml`, logs and scripts to repair it, not to use the tool."
+says = "logs and scripts to repair it, not to use the tool."
 source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:10"
-check = ["test the_watch_makes_no_friction_but_with_factorium"]
+check = ["test old_watch_sessions_make_no_friction_except_with_their_runner"]
 
 [[promise]]
 name = "unknown-workers-file-nothing"
 says = "One issue it does not answer is a finding, and its worker's frictions wait for the next run."
 source = "docs/adr/0005-a-read-no-help-could-spare-is-no-friction.md:13"
-check = ["test a_worker_factorium_does_not_answer_for_is_never_read_as_none"]
+check = ["test an_unreadable_brief_leaves_just_that_worker_out_until_it_returns"]
 
 # ADR 0006's.
 [[promise]]
@@ -195,7 +186,7 @@ check = ["test a_cd_survey_beside_an_unregistered_sibling_repo_is_no_friction_wh
 name = "filing-elsewhere-still-counts"
 says = "A session that files nothing on the tool, or files on another checkout only, still makes its frictions."
 source = "docs/adr/0007-a-session-that-files-on-a-tool-was-diagnosing-it.md:9"
-check = ["test a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhere_was_not"]
+check = ["test a_session_that_files_on_the_tool_was_diagnosing_it_and_one_that_files_elsewhere_was_not", "test github_issues_identify_a_tool_by_origin_or_current_checkout"]
 
 # ADR 0008's.
 [[promise]]
@@ -208,7 +199,7 @@ check = ["test a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_no
 name = "what-the-person-said-is-never-kept"
 says = "What the person said is matched against the tools' names and never kept"
 source = "docs/adr/0008-a-missed-tool-is-a-friction-of-its-when-to-use-sentence.md:18"
-check = ["test a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_not_in_the_control_center", "test next_all_files_missed_tools_in_a_report_of_their_own_naming_the_skill_s_description"]
+check = ["test a_tool_named_by_the_person_or_run_after_a_detour_is_missed_but_not_in_the_control_center", "test next_all_groups_missed_tools_in_a_report_of_their_own_naming_the_skill_s_description"]
 
 # ADR 0010's.
 [[promise]]
@@ -235,40 +226,6 @@ name = "a-started-session-is-its-starter-s"
 says = "every directory its starter ran in and every tool its starter worked on, at any depth"
 source = "docs/adr/0011-a-session-another-started-counts-as-its-starter-s.md:5"
 check = ["test a_session_another_started_counts_as_that_one_s_and_at_any_depth"]
-
-# The programs frictionfit drives, each held to its stand-in the tests run
-# (`truefit help contract`).
-[contract]
-standins = ["crates/frictionfit/tests/fakes/factorium"]
-
-# factorium: its checkouts (the tools), the control center's directory
-# (`settings owner_chat_dir`), its workers (`workers --all`; a case's world
-# starts none, so only their empty list is compared, and the watch's directory) and the issues friction reports are filed as
-# (crates/frictionfit-service/src/factorium.rs, every call to it).
-# Each case's steps run on both sides through tests/contracts/seq, in a
-# world of its own (home, database, a repository and its origin), printing
-# only what frictionfit reads of each answer.
-[[standin]]
-name = "factorium"
-run = ["crates/frictionfit/tests/contracts/seq", "crates/frictionfit/tests/fakes/factorium"]
-real = ["crates/frictionfit/tests/contracts/seq", "factorium"]
-needs = "factorium on PATH, git and jq"
-ready = ["factorium", "--version"]
-version = ["factorium", "--version"]
-# The only failure frictionfit tells apart is a refusal (an exit not 0),
-# kept as a finding; the stand-in refuses as factorium does where the real
-# one would (a checkout not on the list: the case's `issue add nope`; a
-# setting there is not: `settings nope`), so no fault needs selecting. A filing whose keeping then fails is filed
-# once still: the next run reads its report from the issues and comments.
-no_faults = { why = "frictionfit tells only a refusal apart, which the stand-in answers where factorium does (the cases' issue add on a checkout not on the list and settings of a name there is not); no call needs a selected fault", sha256 = "9276fd0c8bb1cdbd939097c696f6a63fed8eb33fe4d75e68308505ae6498e1a2" }
-
-[[standin.case]]
-name = "a-report-filed-commented-closed"
-dir = "crates/frictionfit/tests/contracts/issues"
-
-[[standin.case]]
-name = "the-control-center-unset-set-refused"
-dir = "crates/frictionfit/tests/contracts/settings"
 
 # ADR 0009's.
 [[promise]]
