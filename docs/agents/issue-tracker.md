@@ -1,8 +1,8 @@
-# Issue tracker: factorium
+# Work and issues
 
-Issues for this repo live in factorium's local tracker on mac-studio, not on GitHub: factorium does not read GitHub issues.
+Use GitHub issues for work that will outlive the crew.
 
-- Read: `factorium issue list frictionfit`, `factorium issue show frictionfit <n>`
-- Write: `factorium issue add frictionfit <title> --body-file - [--blocked-by <n> --why <what it needs>]`, `factorium issue comment frictionfit <n> <text>`, `factorium issue block --by <n> --why <why> frictionfit <n>`
+- Find or inspect work with `gh issue list` and `gh issue view <number>` in this checkout.
+- Record deferred work with `gh issue create`. Include evidence, blockers and the check that would show it is done. Add progress with `gh issue comment <number>`.
 
-`frictionfit` is this repo's name in `factorium checkout list`. A ready issue is taken by a worker at once, so give its blockers when you add it. There are no labels.
+A director in a Rex pane uses `ringmaster start` for another agent or pipes `frictionfit next --plan` to `ringmaster plan --crew 'improve tool help' --plan-file -`. Workers use `ringmaster ask` for decisions and `ringmaster done` to report. Review activity with `ringmaster log` or `ringmaster changes --since <cursor>`. A service can print a plan for a director. It never starts workers.

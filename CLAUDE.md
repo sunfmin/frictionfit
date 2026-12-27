@@ -15,7 +15,7 @@ Never run `rolesmith update` during a task here: a role's revision moves only in
 
 ### Issue tracker
 
-Issues live in factorium's local tracker (`factorium issue … frictionfit`). See `docs/agents/issue-tracker.md`.
+One director coordinates work with `ringmaster` in one directory on one branch. The director runs `./gate.sh` once and pushes the default branch when it passes. Keep work for later in GitHub issues. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
