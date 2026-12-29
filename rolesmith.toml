@@ -2,5 +2,5 @@
 name = "rust-cli-coder"
 source = "felix"
 url = "https://github.com/sunfmin/lore"
-rev = "c9ada309bb6b39fc698c346a7385b302c51b0794"
+rev = "ce88388ae897eeef20a739cc65bf712d7fbeb59e"
 into = ["claude-code"]
